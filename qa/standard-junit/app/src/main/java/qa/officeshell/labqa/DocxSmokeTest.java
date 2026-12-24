@@ -193,7 +193,9 @@ public final class DocxSmokeTest {
         try{return QaAxProbe.reportFailure(instr.getUiAutomation(),phase);}
         catch(RuntimeException ignored){return false; /* no raw diagnostic content */}
     }
-    private static boolean fallbackAllowed(QaCharacterMarkerLocator.ResultCode reason){
+    private static boolean fallbackAllowed(QaCharacterMarkerLocator.Result result){
+        if(result.contradictoryTarget())return false;
+        QaCharacterMarkerLocator.ResultCode reason=result.code;
         // A missing/unusable range is different from positive ambiguity, wrong window,
         // failed mode restoration, or a stale scan. Those never authorize fallback.
         return reason==QaCharacterMarkerLocator.ResultCode.NO_TEXT||
@@ -203,12 +205,22 @@ public final class DocxSmokeTest {
     }
     private static boolean unsafeAx(QaCharacterMarkerLocator.ResultCode reason){
         return reason==QaCharacterMarkerLocator.ResultCode.RESTORE_FAILED||reason==QaCharacterMarkerLocator.ResultCode.TIMEOUT||
-            reason==QaCharacterMarkerLocator.ResultCode.ERROR||reason==QaCharacterMarkerLocator.ResultCode.MODE_UNAVAILABLE;
+            reason==QaCharacterMarkerLocator.ResultCode.ERROR||reason==QaCharacterMarkerLocator.ResultCode.MODE_UNAVAILABLE||reason==QaCharacterMarkerLocator.ResultCode.PROFILE_MISMATCH;
     }
     private static boolean unsafeColor(QaColorMarkerLocator.Result color){
         if(color==null)return false;
         return color.code==QaColorMarkerLocator.Code.RESTORE_FAILED||color.code==QaColorMarkerLocator.Code.TIMEOUT||
-            color.code==QaColorMarkerLocator.Code.ERROR||color.code==QaColorMarkerLocator.Code.MODE_UNAVAILABLE;
+            color.code==QaColorMarkerLocator.Code.ERROR||color.code==QaColorMarkerLocator.Code.MODE_UNAVAILABLE||color.code==QaColorMarkerLocator.Code.PROFILE_MISMATCH;
+    }
+    private QaCharacterMarkerLocator.Result exactMarker(QaCharacterMarkerLocator.Marker token){
+        android.util.DisplayMetrics metrics=ctx.getResources().getDisplayMetrics();
+        return QaMarkerProfile.metrics(metrics.densityDpi,metrics.density)?QaCharacterMarkerLocator.locateStable(instr.getUiAutomation(),token):QaCharacterMarkerLocator.Result.fail(QaCharacterMarkerLocator.ResultCode.PROFILE_MISMATCH);
+    }
+    private QaColorMarkerLocator.Result colorMarker(QaColorMarkerLocator.Phase phase,QaColorMarkerGeometry.Region original,QaColorMarkerGeometry.Region edited){
+        android.util.DisplayMetrics metrics=ctx.getResources().getDisplayMetrics();
+        return QaMarkerProfile.metrics(metrics.densityDpi,metrics.density)?
+            QaColorMarkerLocator.locateStable(instr.getUiAutomation(),metrics.density,phase,original,edited):
+            QaColorMarkerLocator.Result.fail(QaColorMarkerLocator.Code.PROFILE_MISMATCH);
     }
     private MarkerPoint visibleMarker(QaColorMarkerLocator.Phase phase){
         boolean initial=phase==QaColorMarkerLocator.Phase.ORIGINAL;
@@ -216,16 +228,16 @@ public final class DocxSmokeTest {
         long deadline=SystemClock.elapsedRealtime()+WAIT;boolean safeDiagnostic=true;
         QaCharacterMarkerLocator.Marker token=initial?QaCharacterMarkerLocator.Marker.ORIGINAL:QaCharacterMarkerLocator.Marker.INSERTED;
         for(int attempt=0;attempt<2&&SystemClock.elapsedRealtime()<deadline;attempt++){
-            QaCharacterMarkerLocator.Result ax=QaCharacterMarkerLocator.locateStable(instr.getUiAutomation(),token);
+            QaCharacterMarkerLocator.Result ax=exactMarker(token);
             boolean exact=ax.code==QaCharacterMarkerLocator.ResultCode.FOUND;
             // Color may establish a baseline for a later fallback even when exact AX succeeds.
             boolean canColor=colorEligible&&(initial||colorOriginal!=null)&&(!reopen||colorEdited!=null);
-            if(!exact&&fallbackAllowed(ax.code)&&initial&&canColor&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
+            if(!exact&&fallbackAllowed(ax)&&initial&&canColor&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
             QaColorMarkerLocator.Result color=null;
             // The color baseline is optional when exact AX and per-character pixels
             // succeed. Reacquire exact geometry after any optional screenshot scan.
-            if(canColor&&(exact?!reopen:fallbackAllowed(ax.code))){
-                color=QaColorMarkerLocator.locateStable(instr.getUiAutomation(),ctx.getResources().getDisplayMetrics().density,phase,colorOriginal,colorEdited);
+            if(canColor&&(exact?!reopen:fallbackAllowed(ax))){
+                color=colorMarker(phase,colorOriginal,colorEdited);
                 if(color.code==QaColorMarkerLocator.Code.FOUND){if(initial)colorOriginal=color.region;else if(!reopen)colorEdited=color.region;}
             }
             if(exact&&initial&&color!=null&&!unsafeColor(color)){
@@ -233,21 +245,26 @@ public final class DocxSmokeTest {
                 // coordinates after a failed fresh AX acquisition, even at deadline.
                 color=null;
                 if(SystemClock.elapsedRealtime()<deadline){
-                    ax=QaCharacterMarkerLocator.locateStable(instr.getUiAutomation(),token);
+                    ax=exactMarker(token);
                     exact=ax.code==QaCharacterMarkerLocator.ResultCode.FOUND;
-                    if(!exact&&canColor&&fallbackAllowed(ax.code)&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
-                    if(!exact&&canColor&&fallbackAllowed(ax.code)&&SystemClock.elapsedRealtime()<deadline)
-                        color=QaColorMarkerLocator.locateStable(instr.getUiAutomation(),ctx.getResources().getDisplayMetrics().density,phase,null,null);
+                    if(!exact&&canColor&&fallbackAllowed(ax)&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
+                    if(!exact&&canColor&&fallbackAllowed(ax)&&SystemClock.elapsedRealtime()<deadline)
+                        color=colorMarker(phase,null,null);
                     if(color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)colorOriginal=color.region;
                 }else{ax=QaCharacterMarkerLocator.Result.fail(QaCharacterMarkerLocator.ResultCode.TIMEOUT);exact=false;}
             }
-            Log.i("OfflineOfficeMarker","QA_MARKER1 phase="+phase.name()+" ax="+ax.code.name()+" color="+(color==null?"NOT_CHECKED":color.code.name()));
+            Log.i("OfflineOfficeMarker","QA_MARKER2 phase="+phase.name()+" ax="+ax.code.name()+
+                " color="+(color==null?"NOT_CHECKED":color.code.name())+
+                " ax_path="+ax.path.name()+" ax_pixels="+ax.pixel.name()+
+                " color_shape="+(color==null?"NOT_CHECKED":color.shape.name())+
+                " color_scale="+(color==null?"NOT_CHECKED":color.scale.name())+
+                " color_viewport="+(color==null?"NOT_CHECKED":color.viewport.name()));
             // Never resume an interaction after the accessibility state is unrestored or a
             // bounded worker may still be in flight, even if an earlier optional scan succeeded.
             if(unsafeAx(ax.code)||unsafeColor(color)){safeDiagnostic=false;break;}
             if(exact)return new MarkerPoint(ax.hit.x,ax.hit.y);
             if(color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)return new MarkerPoint(color.region.tapX(),color.region.tapY());
-            if(!fallbackAllowed(ax.code))break;
+            if(!fallbackAllowed(ax))break;
             if(attempt==0&&SystemClock.elapsedRealtime()<deadline){
                 UiObject2 surface=device.wait(Until.findObject(By.pkg(APP).clazz("android.webkit.WebView")),2500);
                 QaTrace.require(surface!=null,WEB_SURFACE_MISSING);

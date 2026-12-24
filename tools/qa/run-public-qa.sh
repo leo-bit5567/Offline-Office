@@ -18,6 +18,7 @@ PASSED_DOCX=0
 PASSED_SAF=0
 PASSED_INDEPENDENT=0
 ACCEL=0
+DISPLAY_PROFILE=not_run
 GRADLE_SUBSTAGE=not_applicable
 GRADLE_FAILURE=not_applicable
 DOCX_COMMAND=not_run
@@ -75,8 +76,9 @@ finish(){
  if [[ -n "$WORK" && -d "$WORK" ]]; then rm -rf -- "$WORK" >/dev/null 2>&1 || true;fi
  # Never emit raw process output, paths, key fingerprints, package bytes, screenshots or provider data.
  # Phase is assigned literals only; commit output allowed only when exact validated hex.
- local report
- report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker")
+ local report display_profile=not_run
+ case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
+ report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$display_profile" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker")
  printf '%s\n' "$report" >&3
  if [[ -n "$SUMMARY_PATH" ]];then printf '%s\n' "$report" >> "$SUMMARY_PATH";fi
  exit "$rc"
@@ -289,6 +291,12 @@ test -f "$AVD_CONFIG"
 grep -Fxq 'abi.type=x86_64' "$AVD_CONFIG"
 grep -Fxq 'image.sysdir.1=system-images/android-35/google_apis/x86_64/' "$AVD_CONFIG"
 grep -Fxq 'target=android-35' "$AVD_CONFIG"
+# Calibrate only the fresh synthetic AVD, not a user device or a wm override.
+PHASE=emulator_display_profile
+DISPLAY_PROFILE=prepare_failed
+python3 tools/qa/synthetic-avd-display.py prepare "$AVD_CONFIG" >>"$LOG" 2>&1
+DISPLAY_PROFILE=prepared
+PHASE=emulator_boot
 "$EMULATOR" -avd office-synthetic -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -wipe-data -no-boot-anim -port 5554 -memory 3072 >"$WORK/emulator.log" 2>&1 &
 EMU_PID=$!
 # Require hardware acceleration; no -accel off, no TCG, no software CPU fallback.
@@ -300,6 +308,11 @@ done
 [[ "$("$ADB" -s emulator-5554 shell getprop ro.product.cpu.abi |tr -d '\r')" == x86_64 ]]
 [[ "$("$ADB" -s emulator-5554 shell getprop ro.build.version.sdk |tr -d '\r')" == 35 ]]
 ACCEL=1
+PHASE=emulator_display_profile
+DISPLAY_PROFILE=verify_failed
+python3 tools/qa/synthetic-avd-display.py verify "$AVD_CONFIG" "$ADB" >>"$LOG" 2>&1
+DISPLAY_PROFILE=verified
+PHASE=emulator_boot
 "$ADB" -s emulator-5554 shell input keyevent 82 >>"$LOG" 2>&1
 "$ADB" -s emulator-5554 shell svc wifi disable >>"$LOG" 2>&1
 "$ADB" -s emulator-5554 shell svc data disable >>"$LOG" 2>&1

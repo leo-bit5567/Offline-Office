@@ -8,12 +8,18 @@ ax=importlib.util.module_from_spec(spec);spec.loader.exec_module(ax)
 runtime=ax.runtime
 PHASES=("ORIGINAL","EDITED","REOPENED")
 STAGES=("DOCUMENT_VISIBLE","EDIT_VISIBLE","REOPEN_VISIBLE")
-AX=set("FOUND NO_ROOT WRONG_WINDOW NO_WEBVIEW MULTIPLE_WEBVIEWS NO_TEXT DUPLICATE_TEXT NO_CHARACTER_DATA INVALID_GEOMETRY PIXEL_NOT_CORROBORATED SCREENSHOT_UNAVAILABLE WINDOW_OCCLUDED AMBIGUOUS LIMIT TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED STALE ERROR".split())
-COLOR=set("NOT_CHECKED FOUND NO_WEBVIEW AMBIGUOUS_WEBVIEW WRONG_WINDOW WINDOW_OCCLUDED SCREENSHOT_UNAVAILABLE SHAPE_REJECTED NOT_EXPANDED REOPEN_MISMATCH STALE TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED ERROR".split())
+AX=set("FOUND NO_ROOT WRONG_WINDOW NO_WEBVIEW MULTIPLE_WEBVIEWS NO_TEXT DUPLICATE_TEXT NO_CHARACTER_DATA INVALID_GEOMETRY PIXEL_NOT_CORROBORATED SCREENSHOT_UNAVAILABLE PROFILE_MISMATCH WINDOW_OCCLUDED AMBIGUOUS LIMIT TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED STALE ERROR".split())
+COLOR=set("NOT_CHECKED FOUND NO_WEBVIEW AMBIGUOUS_WEBVIEW WRONG_WINDOW WINDOW_OCCLUDED SCREENSHOT_UNAVAILABLE PROFILE_MISMATCH SHAPE_REJECTED NOT_EXPANDED REOPEN_MISMATCH STALE TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED ERROR".split())
+AX_PATH=set("NONE ALL_VISIBLE VIRTUAL_GEOMETRY VIRTUAL_VISIBILITY VIRTUAL_BOTH TARGET_OFFSCREEN TARGET_HIDDEN TARGET_GEOMETRY TARGET_SCROLL_CLIPPED MIXED".split())
+AX_PIXELS=set("NOT_CHECKED CORROBORATED INVALID_RANGE OUTSIDE_SCREEN PIXEL_LIMIT LOW_RESOLUTION BLANK_OR_OCCLUDED NO_GLYPH_LIKE_INK ERROR".split())
+COLOR_SHAPE=set("NOT_CHECKED FOUND NO_COLOR BAD_VIEWPORT PIXEL_LIMIT EDGE MULTIPLE_ROWS SHAPE NOT_EXPANDED REOPEN_MISMATCH STALE ERROR ORIGINAL_PROFILE".split())
+COLOR_SCALE=set("NOT_CHECKED LOW MEDIUM HIGH".split())
+COLOR_VIEWPORT=set("NOT_CHECKED SMALL MEDIUM LARGE".split())
+KEYS=("phase","ax","color","ax_path","ax_pixels","color_shape","color_scale","color_viewport")
 STATUS=ax.STATUS
 LIMIT=16*1024
 PREFIX=r"\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+I\s+OfflineOfficeMarker:\s*"
-WIRE=re.compile(PREFIX+r"QA_MARKER1 phase=([A-Z_]+) ax=([A-Z_]+) color=([A-Z_]+)\s*")
+WIRE=re.compile(PREFIX+r"QA_MARKER2 "+" ".join(key+r"=([A-Z_]+)" for key in KEYS)+r"\s*")
 def scope(path):
     try:
         s=runtime.summary_read(path,runtime.DOCX)
@@ -29,9 +35,9 @@ def scope(path):
     except Exception:return 0,0
 
 def result(allowed,required,status,rows=None):
-    return {"schema":1,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or []}
+    return {"schema":2,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or []}
 def validate(s):
-    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations"} or type(s["schema"]) is not int or s["schema"]!=1 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
+    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations"} or type(s["schema"]) is not int or s["schema"]!=2 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
     a,r=s["allowed"],s["required"]
     if type(a) is not int or type(r) is not int or not 0<=r<=a<=3 or a-r>1 or s["status"] not in STATUS or (a==0)!=(s["status"]=="NOT_APPLICABLE"):raise ValueError()
     rows=s["observations"]
@@ -42,8 +48,9 @@ def validate(s):
     if not 1<=len(rows)<=6:raise ValueError()
     order=[]
     for row in rows:
-        if not isinstance(row,dict) or set(row)!={"phase","ax","color"} or any(type(v) is not str for v in row.values()):raise ValueError()
-        if row["phase"] not in PHASES[:a] or row["ax"] not in AX or row["color"] not in COLOR:raise ValueError()
+        if not isinstance(row,dict) or set(row)!=set(KEYS) or any(type(v) is not str for v in row.values()):raise ValueError()
+        if row["phase"] not in PHASES[:a] or row["ax"] not in AX or row["color"] not in COLOR or row["ax_path"] not in AX_PATH or row["ax_pixels"] not in AX_PIXELS or row["color_shape"] not in COLOR_SHAPE or row["color_scale"] not in COLOR_SCALE or row["color_viewport"] not in COLOR_VIEWPORT:raise ValueError()
+        if row["color"]=="NOT_CHECKED" and any(row[k]!="NOT_CHECKED" for k in ("color_shape","color_scale","color_viewport")):raise ValueError()
         order.append(row["phase"])
     if any(order.count(p)>2 for p in PHASES):raise ValueError()
     # Contiguous stage prefix beginning with ORIGINAL; one or two observations per phase.
@@ -59,7 +66,7 @@ def interpret(raw,allowed,required):
             if line in {"--------- beginning of main","--------- beginning of system","--------- beginning of crash",""}:continue
             m=WIRE.fullmatch(line)
             if not m:raise ValueError()
-            rows.append(dict(zip(("phase","ax","color"),m.groups())))
+            rows.append(dict(zip(KEYS,m.groups())))
             if len(rows)>6:raise ValueError()
         return validate(result(allowed,required,"OBSERVED" if rows else "UNAVAILABLE",rows))
     except (UnicodeError,ValueError):return result(allowed,required,"MALFORMED")
@@ -70,7 +77,7 @@ def report(s):
     s=validate(s)
     lines=["- DOCX marker locator attempts (diagnostic only): "+s["status"]]
     for row in s["observations"]:
-        lines.append("- DOCX marker attempt: "+row["phase"]+" / AX "+row["ax"]+" / color "+row["color"])
+        lines.append("- DOCX marker attempt: "+row["phase"]+" / AX "+row["ax"]+" / color "+row["color"]+" / AX path "+row["ax_path"]+" / AX pixels "+row["ax_pixels"]+" / color shape "+row["color_shape"]+" / color scale "+row["color_scale"]+" / color viewport "+row["color_viewport"])
     return "\n".join(lines)
 def main(argv):
     if len(argv)==5 and argv[1]=="capture":

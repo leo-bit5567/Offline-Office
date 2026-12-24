@@ -14,10 +14,27 @@ import java.util.concurrent.*;
 /** Source-owned unique synthetic color-key proof only. No OCR dependency, no screenshot persistence,
  * no image sharing, no production app code, no generic document text assertion. */
 final class QaColorMarkerLocator {
-    enum Code { FOUND, NO_WEBVIEW, AMBIGUOUS_WEBVIEW, WRONG_WINDOW, WINDOW_OCCLUDED, SCREENSHOT_UNAVAILABLE, SHAPE_REJECTED, NOT_EXPANDED, REOPEN_MISMATCH, STALE, TIMEOUT, MODE_UNAVAILABLE, RESTORE_FAILED, ERROR }
+    enum Code { FOUND, NO_WEBVIEW, AMBIGUOUS_WEBVIEW, WRONG_WINDOW, WINDOW_OCCLUDED, SCREENSHOT_UNAVAILABLE, PROFILE_MISMATCH, SHAPE_REJECTED, NOT_EXPANDED, REOPEN_MISMATCH, STALE, TIMEOUT, MODE_UNAVAILABLE, RESTORE_FAILED, ERROR }
     enum Phase { ORIGINAL, EDITED, REOPENED }
     static final String ORIGINAL_SHA256="6ddfdcd0bf94b4ba8a5f39d6f5f8abe57c056f16b6752dde23604323dbf0adbf";
-    static final class Result {final Code code;final QaColorMarkerGeometry.Region region;final int window;Result(Code c,QaColorMarkerGeometry.Region r,int w){code=c;region=r;window=w;}static Result fail(Code c){return new Result(c,null,-1);} }
+    enum Shape { NOT_CHECKED, FOUND, NO_COLOR, BAD_VIEWPORT, PIXEL_LIMIT, EDGE, MULTIPLE_ROWS, SHAPE, NOT_EXPANDED, REOPEN_MISMATCH, STALE, ERROR, ORIGINAL_PROFILE }
+    enum Scale { NOT_CHECKED, LOW, MEDIUM, HIGH }
+    enum Viewport { NOT_CHECKED, SMALL, MEDIUM, LARGE }
+    static final class Result {
+        final Code code;final QaColorMarkerGeometry.Region region;final int window;
+        final Shape shape;final Scale scale;final Viewport viewport;
+        Result(Code c,QaColorMarkerGeometry.Region r,int w,Shape shape,Scale scale,Viewport viewport){code=c;region=r;window=w;this.shape=shape;this.scale=scale;this.viewport=viewport;}
+        static Result fail(Code c){return new Result(c,null,-1,Shape.NOT_CHECKED,Scale.NOT_CHECKED,Viewport.NOT_CHECKED);}
+        Result failure(Code c,Shape s){return new Result(c,null,-1,s,scale,viewport);}
+    }
+    private static Scale scale(float density){
+        if(!Float.isFinite(density)||density<=0)return Scale.NOT_CHECKED;
+        return density<=1.5f?Scale.LOW:density<=2.5f?Scale.MEDIUM:Scale.HIGH;
+    }
+    private static Viewport viewportSize(Rect viewport){
+        if(viewport==null||viewport.isEmpty())return Viewport.NOT_CHECKED;
+        int min=Math.min(viewport.width(),viewport.height());return min<=320?Viewport.SMALL:min<=720?Viewport.MEDIUM:Viewport.LARGE;
+    }
     private static final String APP="org.example.officeshell.office.qa",WEB="android.webkit.WebView";
     private static final long WALK_MS=3500,SCAN_MS=6000;private static final int MAX_NODES=768,MAX_DEPTH=24,MAX_CHILD=1536;
     private static boolean ours(AccessibilityNodeInfo n){return n!=null&&n.getPackageName()!=null&&APP.contentEquals(n.getPackageName());}
@@ -52,15 +69,16 @@ final class QaColorMarkerLocator {
         Bitmap raw=null,copy=null;QaColorMarkerGeometry.Region region;
         try{
             raw=automation.takeScreenshot();if(raw==null)return Result.fail(Code.SCREENSHOT_UNAVAILABLE);
-            int w=raw.getWidth(),h=raw.getHeight();if(w<=0||h<=0||w>4096||h>4096||(long)w*h>12_000_000L)return Result.fail(Code.SCREENSHOT_UNAVAILABLE);
+            int w=raw.getWidth(),h=raw.getHeight();if(!QaMarkerProfile.screenshot(w,h))return new Result(Code.PROFILE_MISMATCH,null,-1,Shape.NOT_CHECKED,scale(density),viewportSize(first.viewport));
             if(raw.getConfig()==Bitmap.Config.HARDWARE){copy=raw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return Result.fail(Code.SCREENSHOT_UNAVAILABLE);}final Bitmap image=copy==null?raw:copy;
             QaColorMarkerGeometry.Pixels px=new QaColorMarkerGeometry.Pixels(){public int width(){return image.getWidth();}public int height(){return image.getHeight();}public void row(int y,int x,int count,int[] into){image.getPixels(into,0,count,x,y,count,1);}};
             region=QaColorMarkerGeometry.scan(px,box(first.viewport),density);
         }catch(RuntimeException e){return Result.fail(Code.SCREENSHOT_UNAVAILABLE);}finally{if(copy!=null)copy.recycle();if(raw!=null)raw.recycle();}
-        if(!QaColorMarkerGeometry.good(region))return Result.fail(Code.SHAPE_REJECTED);
-        Walker second=viewport(automation);if(second==null||second.limited||second.found!=1||second.window!=first.window||!first.viewport.equals(second.viewport))return Result.fail(Code.STALE);
-        if(!windowClear(automation,second.window,region.box()))return Result.fail(Code.WINDOW_OCCLUDED);
-        return new Result(Code.FOUND,region,second.window);
+        Result measured=new Result(Code.FOUND,region,first.window,Shape.valueOf(region.code.name()),scale(density),viewportSize(first.viewport));
+        if(!QaColorMarkerGeometry.good(region))return measured.failure(Code.SHAPE_REJECTED,measured.shape);
+        Walker second=viewport(automation);if(second==null||second.limited||second.found!=1||second.window!=first.window||!first.viewport.equals(second.viewport))return measured.failure(Code.STALE,Shape.STALE);
+        if(!windowClear(automation,second.window,region.box()))return measured.failure(Code.WINDOW_OCCLUDED,measured.shape);
+        return measured;
     }
     private static Result bounded(UiAutomation automation,float density){
         ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-color-marker");t.setDaemon(true);return t;});Future<Result> f=worker.submit(()->scan(automation,density));
@@ -69,17 +87,18 @@ final class QaColorMarkerLocator {
     /** Caller MUST establish exact source SHA and real editor ready and preserve intended-paragraph export/reopen.
      * Color proves a unique rendered region, not token semantics. No broad/ambiguous/clipped acceptance. */
     static Result locateStable(UiAutomation automation,float density,Phase phase,QaColorMarkerGeometry.Region original,QaColorMarkerGeometry.Region edited){
+        if(!QaMarkerProfile.density(density))return new Result(Code.PROFILE_MISMATCH,null,-1,Shape.NOT_CHECKED,scale(density),Viewport.NOT_CHECKED);
         AccessibilityServiceInfo info;try{info=automation.getServiceInfo();}catch(RuntimeException e){return Result.fail(Code.MODE_UNAVAILABLE);}if(info==null)return Result.fail(Code.MODE_UNAVAILABLE);
         int orig=info.flags,mask=AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;Result result=Result.fail(Code.ERROR);boolean restored=false;
         try{info.flags=orig|mask;automation.setServiceInfo(info);AccessibilityServiceInfo check=automation.getServiceInfo();
             if(check==null||(check.flags&mask)!=mask)result=Result.fail(Code.MODE_UNAVAILABLE);
             else {Result a=bounded(automation,density);if(a.code!=Code.FOUND)result=a;else{SystemClock.sleep(120);Result b=bounded(automation,density);
-                if(b.code!=Code.FOUND)result=b;else if(a.window!=b.window||!QaColorMarkerGeometry.stable(a.region,b.region))result=Result.fail(Code.STALE);
-                else if(phase==Phase.ORIGINAL)result=QaColorMarkerGeometry.original(b.region)?b:Result.fail(Code.SHAPE_REJECTED);
-                else if(phase==Phase.EDITED)result=QaColorMarkerGeometry.expanded(original,b.region)?b:Result.fail(Code.NOT_EXPANDED);
-                else result=QaColorMarkerGeometry.reopened(original,edited,b.region)?b:Result.fail(Code.REOPEN_MISMATCH);
+                if(b.code!=Code.FOUND)result=b;else if(a.window!=b.window||!QaColorMarkerGeometry.stable(a.region,b.region))result=b.failure(Code.STALE,Shape.STALE);
+                else if(phase==Phase.ORIGINAL)result=QaColorMarkerGeometry.original(b.region)?b:b.failure(Code.SHAPE_REJECTED,Shape.ORIGINAL_PROFILE);
+                else if(phase==Phase.EDITED)result=QaColorMarkerGeometry.expanded(original,b.region)?b:b.failure(Code.NOT_EXPANDED,Shape.NOT_EXPANDED);
+                else result=QaColorMarkerGeometry.reopened(original,edited,b.region)?b:b.failure(Code.REOPEN_MISMATCH,Shape.REOPEN_MISMATCH);
             }}
         }catch(RuntimeException e){result=Result.fail(Code.ERROR);}finally{try{AccessibilityServiceInfo restore=automation.getServiceInfo();if(restore!=null){restore.flags=orig;automation.setServiceInfo(restore);AccessibilityServiceInfo verified=automation.getServiceInfo();restored=verified!=null&&verified.flags==orig;}}catch(RuntimeException e){restored=false;}}
-        return restored?result:Result.fail(Code.RESTORE_FAILED);
+        return restored?result:result.failure(Code.RESTORE_FAILED,result.shape);
     }
 }
