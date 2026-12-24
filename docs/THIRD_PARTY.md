@@ -8,3 +8,7 @@ This public tree intentionally does not distribute third-party editor code/asset
 - AndroidX/Kotlin/coroutines, JUnit and test libraries are referenced as pinned Gradle dependencies, not vendored here. Audit transitive licenses and checksum metadata from clean official repositories before distributing any built app.
 
 Do not remove upstream notices from any future reviewed component. No new project LICENSE is assigned; public browsing of source alone is not an explicit open-source license grant. The owner must determine project license policy separately after third-party review.
+
+## Native PDF provenance update
+
+The exact project JNI source, verified PDFium/HarfBuzz/NDK and Debian DejaVu Sans provenance, missing supplemental notices and fail-closed local rebuild recipe are now available in [PDF-NATIVE.md](PDF-NATIVE.md). The historical bridges reproduced byte-for-byte on both ABIs; PDFium uses verified prebuilt archive members and was not independently rebuilt from source. No native binary or font file is published, and final transitive license/security review remains required.

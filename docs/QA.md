@@ -13,3 +13,7 @@ Private logs, original signer identities, unpublished APK hashes, screenshots an
 ## Source regeneration checkpoint
 
 All 21 required fixture paths are now deterministically generated from project-owned synthetic source. Two independent generations in the pinned environment matched byte-for-byte; independent ZIP/XML and document reread checks passed. Original fixture-dependent production classes and test assertions were compiled with Kotlin 2.2.21, ECJ and JUnit 4.13.2; 36/36 tests passed on the regenerated fixtures. These edited pairs are synthetic lexical package mutations, not actual interactive editor saves. No full Android Gradle build or device test is implied. See [fixture recipe](FIXTURES.md) for reproduction.
+
+## Native PDF reproducibility checkpoint
+
+Rebuilding the two JNI bridges from recovered project source, pinned HarfBuzz and NDK reproduced historical v9 bytes exactly; verified official PDFium prebuilt members also matched. The local QA stage verified all 29 runtime notice hashes and the exact Debian DejaVu Sans font, rejected corrupted archives before compilation and refused existing output directories. Independent PDFium source-to-binary rebuild and real Android runtime are not verified. See [native PDF recipe](PDF-NATIVE.md).

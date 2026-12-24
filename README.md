@@ -15,7 +15,7 @@ A lightweight Android-only office suite with offline editing, local Save Copy an
 | PPTX | Bounded ordinary slide, simple table and notes text editing; exact package verification | Compiled local WASM omitted; full structural/format fidelity unsupported |
 | ODT / ODS | Scoped editing and native package validation | Complete format fidelity and device QA; ODP/legacy unsupported |
 | EPUB | Bounded EPUB3 text/RTL preview, resource/chapter/metadata edits, validated export | Full pagination/styled preview and device tests |
-| PDF | ARM64/x86_64 bridge interface, bounded existing ordinary-run edit path and stage validation | Native libraries, fonts and full source provenance omitted; physical runtime and broad object/script coverage unverified |
+| PDF | ARM64/x86_64 bridge interface, bounded existing ordinary-run edit path and stage validation | Native libraries/fonts omitted; exact JNI source and historical dependency recipe now documented. Physical runtime and broad object/script coverage unverified |
 | Notebook | Editable native ink notebook, private persistence | Stylus/device UI and broader compatibility unverified |
 | Android UI and recovery | Adaptive home, file intake, local recents, one active hot editor and up to 20 private entries | Device performance, lifecycle/SAF and process death; external writes are not atomic |
 
