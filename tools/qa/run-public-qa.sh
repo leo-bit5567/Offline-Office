@@ -20,6 +20,10 @@ PASSED_INDEPENDENT=0
 ACCEL=0
 GRADLE_SUBSTAGE=not_applicable
 GRADLE_FAILURE=not_applicable
+DOCX_COMMAND=not_run
+DOCX_PARSER=not_run
+SAF_COMMAND=not_run
+SAF_PARSER=not_run
 # Optional private stage marker. Standalone invocation has no side effect if unset.
 deck_mark() {
  if [[ -n "${OFFICE_DECK_QA_STAGE_FILE:-}" ]];then
@@ -33,6 +37,14 @@ finish(){
  local rc=$?
  trap - EXIT
  local deck_stage=not_applicable marker="" gradle_stage=not_applicable gradle_category=not_applicable
+ local runtime_docx="- DOCX runner diagnostics: $DOCX_COMMAND / $DOCX_PARSER" runtime_saf="- SAF runner diagnostics: $SAF_COMMAND / $SAF_PARSER"
+ # Read only schema-checked, enum-only reports before private workspace cleanup.
+ if [[ -n "$WORK" && -f "$WORK/docx-summary.json" && ! -L "$WORK/docx-summary.json" ]];then
+  runtime_docx=$(python3 "$HERE/verify-instrumentation.py" report "$WORK/docx-summary.json" qa.officeshell.labqa.DocxSmokeTest 2>/dev/null || printf '%s' "- DOCX runner diagnostics: $DOCX_COMMAND / $DOCX_PARSER / unavailable")
+ fi
+ if [[ -n "$WORK" && -f "$WORK/saf-summary.json" && ! -L "$WORK/saf-summary.json" ]];then
+  runtime_saf=$(python3 "$HERE/verify-instrumentation.py" report "$WORK/saf-summary.json" qa.officeshell.labqa.SafFaultTest 2>/dev/null || printf '%s' "- SAF runner diagnostics: $SAF_COMMAND / $SAF_PARSER / unavailable")
+ fi
  if [[ "$PHASE" == gradle_build ]];then
   case "$GRADLE_SUBSTAGE" in disk_before_gradle|app_gradle|verify_jvm|runner_gradle|verify_apk_paths|complete) gradle_stage="$GRADLE_SUBSTAGE";;esac
   case "$GRADLE_FAILURE" in insufficient_disk|dependency_verification|dependency_resolution|graph_mismatch|sdk_configuration|daemon_failure|task_failure|unknown|jvm_inventory|missing_apk|not_applicable) gradle_category="$GRADLE_FAILURE";;esac
@@ -56,7 +68,7 @@ finish(){
  # Never emit raw process output, paths, key fingerprints, package bytes, screenshots or provider data.
  # Phase is assigned literals only; commit output allowed only when exact validated hex.
  local report
- report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT")
+ report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf")
  printf '%s\n' "$report" >&3
  if [[ -n "$SUMMARY_PATH" ]];then printf '%s\n' "$report" >> "$SUMMARY_PATH";fi
  exit "$rc"
@@ -286,18 +298,46 @@ python3 tools/qa/verify-webview.py "$WORK/webview.txt" >>"$LOG" 2>&1
 PHASE=install
 "$ADB" -s emulator-5554 install "$APP" >>"$LOG" 2>&1
 "$ADB" -s emulator-5554 install "$TEST" >>"$LOG" 2>&1
+# Retain the exact 480-second time limit. Even a nonzero adb/timeout exit gets a
+# bounded diagnostic parse before the failing return; no raw output leaves WORK.
+run_runtime(){
+ local kind="$1" klass="$2" total="$3" command_rc=0 parser_rc=0 passed=0
+ local raw="$WORK/$kind-test.txt" summary="$WORK/$kind-summary.json"
+ local native_args=()
+ if [[ "$kind" == docx ]];then DOCX_COMMAND=running;DOCX_PARSER=pending;else SAF_COMMAND=running;SAF_PARSER=pending;fi
+ timeout 480 "$ADB" -s emulator-5554 shell am instrument -w -r -e class "$klass" -e expectedSha "$APP_SHA" -e expectedSignerSha "$APP_SIGNER" qa.officeshell.labqa.junit/androidx.test.runner.AndroidJUnitRunner >"$raw" 2>&1 || command_rc=$?
+ local command_label=OK
+ if [[ "$command_rc" == 124 ]];then command_label=TIMEOUT;elif [[ "$command_rc" != 0 ]];then command_label=ADB_COMMAND_EXIT;fi
+ if [[ "$kind" == docx ]];then DOCX_COMMAND="$command_label";else SAF_COMMAND="$command_label";fi
+ if [[ "$kind" == docx ]];then
+  # Optional existing native fixed breadcrumbs, never a pass gate or public raw log.
+  if timeout 15 "$ADB" -s emulator-5554 logcat -d -v threadtime -s 'OfflineOfficeWeb:I' '*:S' >"$WORK/docx-native.txt" 2>&1;then
+   native_args=("$WORK/docx-native.txt")
+  fi
+ fi
+ python3 tools/qa/verify-instrumentation.py diagnose "$raw" "$total" "$klass" "$command_rc" "$summary" "${native_args[@]}" >>"$LOG" 2>&1 || parser_rc=$?
+ if ! passed=$(python3 tools/qa/verify-instrumentation.py count "$summary" "$klass" 2>/dev/null);then passed=0;parser_rc=1;fi
+ if [[ "$kind" == docx ]];then
+  case "$passed" in 0|1|2|3)PASSED_DOCX="$passed";;*)PASSED_DOCX=0;parser_rc=1;;esac
+ else
+  case "$passed" in 0|1|2|3|4|5|6)PASSED_SAF="$passed";;*)PASSED_SAF=0;parser_rc=1;;esac
+ fi
+ local parser_label=PASS
+ if [[ "$parser_rc" != 0 ]];then parser_label=REFUSED;fi
+ if [[ "$kind" == docx ]];then DOCX_PARSER="$parser_label";else SAF_PARSER="$parser_label";fi
+ if [[ "$command_rc" != 0 ]];then return "$command_rc";fi
+ return "$parser_rc"
+}
 PHASE=visible_docx
-timeout 480 "$ADB" -s emulator-5554 shell am instrument -w -r -e class qa.officeshell.labqa.DocxSmokeTest -e expectedSha "$APP_SHA" -e expectedSignerSha "$APP_SIGNER" qa.officeshell.labqa.junit/androidx.test.runner.AndroidJUnitRunner >"$WORK/docx-test.txt" 2>&1
-python3 tools/qa/verify-instrumentation.py "$WORK/docx-test.txt" 3 qa.officeshell.labqa.DocxSmokeTest >>"$LOG" 2>&1
-PASSED_DOCX=3
+run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3
+[[ "$PASSED_DOCX" == 3 ]]
 PHASE=independent_export
 "$ADB" -s emulator-5554 pull /sdcard/Android/data/org.example.officeshell.office.qa/files/qa-junit-results/edited-output.docx "$WORK/edited-output.docx" >>"$LOG" 2>&1
 [[ "$(sha256sum "$FIXTURE" |cut -d' ' -f1)" == "$ORIGINAL_SHA" ]]
 "$PY" tools/qa/verify-docx-export.py "$FIXTURE" "$WORK/edited-output.docx" >>"$LOG" 2>&1
 PASSED_INDEPENDENT=1
 PHASE=saf_faults
-timeout 480 "$ADB" -s emulator-5554 shell am instrument -w -r -e class qa.officeshell.labqa.SafFaultTest -e expectedSha "$APP_SHA" -e expectedSignerSha "$APP_SIGNER" qa.officeshell.labqa.junit/androidx.test.runner.AndroidJUnitRunner >"$WORK/saf-test.txt" 2>&1
-python3 tools/qa/verify-instrumentation.py "$WORK/saf-test.txt" 6 qa.officeshell.labqa.SafFaultTest >>"$LOG" 2>&1
-PASSED_SAF=6
+run_runtime saf qa.officeshell.labqa.SafFaultTest 6
+[[ "$PASSED_SAF" == 6 ]]
 PHASE=complete
 STATUS=PASS

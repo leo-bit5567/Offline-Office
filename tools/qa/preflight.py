@@ -34,6 +34,8 @@ REQUIRED_FILES=[
  "qa/standard-junit/gradle/verification-metadata.xml","qa/standard-junit/app/gradle.lockfile",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/DocxSmokeTest.java",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/SafFaultTest.java",
+ "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java",
+ "tools/qa/verify-instrumentation.py","tools/qa/run-public-qa.sh",
  "app/src/main/java/org/example/officeshell/SafDocumentCopy.java",
  "app/src/main/java/org/example/officeshell/SafCopyGate.java",
  "tools/qa/observed/DECKCRAFT-ASSET-SHA256SUMS","tools/qa/observed/PDF-QA-SHA256SUMS"

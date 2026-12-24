@@ -147,11 +147,23 @@ class Static(unittest.TestCase):
             suite.set("skipped","0");suite[0].set("name","unknown");ET.ElementTree(suite).write(report)
             with self.assertRaises(ValueError):jvm.verify(r,inventory)
     def test_instrumentation_false_green(self):
-        klass="qa.officeshell.labqa.DocxSmokeTest";names=sorted(instr.EXPECTED[klass])
-        text="\n".join(f"INSTRUMENTATION_STATUS: class={klass}\nINSTRUMENTATION_STATUS: test={n}\nINSTRUMENTATION_STATUS_CODE: 0" for n in names)+"\nOK (3 tests)\nINSTRUMENTATION_CODE: -1\n"
-        instr.verify(text,3,klass)
-        for bad in ["INSTRUMENTATION_CODE: -1",text.replace("STATUS_CODE: 0","STATUS_CODE: -2",1),text.replace(names[0],"unknown"),text+"\nFAILURES!!!"]:
-            with self.assertRaises(AssertionError):instr.verify(bad,3,klass)
+        for klass in sorted(instr.EXPECTED):
+            count=len(instr.EXPECTED[klass])
+            def status(name,code):return f"INSTRUMENTATION_STATUS: class={klass}\nINSTRUMENTATION_STATUS: test={name}\nINSTRUMENTATION_STATUS_CODE: {code}\n"
+            def trace(name,event,stage,reason="NONE"):
+                rows={"office_protocol":"OFFICE_QA1","office_group":instr.group(klass),"office_case":name,"office_event":event,"office_stage":stage,"office_reason":reason}
+                return "".join(f"INSTRUMENTATION_STATUS: {k}={v}\n" for k,v in rows.items())+"INSTRUMENTATION_STATUS_CODE: 2\n"
+            def case(name):
+                seq=instr.SEQUENCES[klass][name]
+                return status(name,1)+trace(name,"BEGIN",seq[0])+"".join(trace(name,"STAGE",x) for x in seq[1:])+trace(name,"PASS",seq[-1])+status(name,0)
+            names=list(reversed(sorted(instr.EXPECTED[klass]))) # Actual execution order is unrestricted.
+            trailer=f"OK ({count} tests)\nINSTRUMENTATION_CODE: -1\n"
+            text="".join(case(n) for n in names)+trailer
+            instr.verify(text,count,klass)
+            bad=["INSTRUMENTATION_CODE: -1",text.replace("STATUS_CODE: 0","STATUS_CODE: -2",1),text.replace(names[0],"unknown",1),text+"\nFAILURES!!!", "".join(status(n,0) for n in names)+trailer,
+                 text+trailer,text.replace(status(names[0],1),"",1),text.replace(trace(names[0],"BEGIN","CASE_START"),"",1),text.replace("office_stage=SETUP_CONTEXT","office_stage=IDENTITY_APK",1),trailer+text.removesuffix(trailer)]
+            for i,raw in enumerate(bad):
+                with self.subTest(klass=klass,case=i),self.assertRaises(AssertionError):instr.verify(raw,count,klass)
     def test_webview_active_version(self):
         self.assertTrue(webview.enabled_version("Current WebView package (name, version): (com.android.webview, 133.0.1)"))
         with self.assertRaises(AssertionError):webview.enabled_version("Current WebView package (name, version): (com.android.webview, 91.0.1)")

@@ -1,0 +1,83 @@
+package qa.officeshell.labqa;
+
+import android.os.Bundle;
+import androidx.test.platform.app.InstrumentationRegistry;
+import org.junit.AssumptionViolatedException;
+import org.junit.rules.TestWatcher;
+import org.junit.runner.Description;
+import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.util.Set;
+
+/** Fixed, small diagnostic vocabulary carried in standard instrumentation status bundles.
+ * No exception messages, user data, file paths, URLs, hashes, screenshots or hierarchy text. */
+final class QaTrace extends TestWatcher {
+    enum Group { DOCX, SAF }
+    enum Stage {
+        CASE_START, SETUP_CONTEXT, SETUP_EVIDENCE, IDENTITY_PACKAGE, IDENTITY_PERMISSIONS,
+        IDENTITY_APK, IDENTITY_SIGNER, IDENTITY_WEBVIEW, RESOLVE_EXACT, RESOLVE_GENERIC,
+        RESOLVE_UNRELATED, RESOLVE_SEND, LAUNCH_ORIGINAL, EDITOR_READY, DOCUMENT_VISIBLE,
+        EDIT_INPUT, EDIT_VISIBLE, IME_CHECK, SOURCE_READ, CONTROL_PREPARE, SAVE_ENABLED,
+        PICKER_ROOT, PICKER_SAVE, SAVE_VERIFIED, OUTPUT_DISCOVERY, OUTPUT_READ, OUTPUT_VERIFY,
+        ORIGINAL_UNCHANGED, EVIDENCE_WRITE, REOPEN_LAUNCH, REOPEN_READY, REOPEN_VISIBLE,
+        SAF_CONTEXT, SAF_GATE, SAF_SOURCE, SAF_MODE, SAF_GRANT_ABSENT, SAF_NEGATIVE_READ,
+        SAF_GRANT_PRESENT, SAF_POSITIVE_READ, SAF_CREATE_OUTPUT, SAF_SET_FAULT, SAF_COPY,
+        SAF_GRANT_STILL_PRESENT, SAF_OUTPUT_CHECK, SAF_REVOKE, SAF_RETRY_MODE, SAF_RETRY_CREATE,
+        SAF_RETRY_COPY, SAF_RETRY_VERIFY, SAF_REFUSE_ORIGINAL, SAF_REFUSE_FILE, BODY_COMPLETE,
+        CLEANUP, COMPLETE
+    }
+    enum Reason {
+        NONE, ASSERTION_REJECTED, SECURITY_DENIED, IO_FAILURE, REFLECTION_FAILURE,
+        INTERRUPTED, UNEXPECTED_FAILURE, ASSUMPTION_SKIPPED, CONTEXT_MISSING, EVIDENCE_UNAVAILABLE,
+        PACKAGE_MISMATCH, NETWORK_PERMISSION_PRESENT, APK_HASH_MISMATCH, SIGNER_MISMATCH,
+        WEBVIEW_UNAVAILABLE, RESOLVER_MISSING, UNRELATED_RESOLVED, LAUNCH_FAILED,
+        EDITOR_FAILED, EDITOR_READY_TIMEOUT, DOCUMENT_NAME_MISSING, NODE_TIMEOUT, NODE_GEOMETRY, CONTROL_MISSING, CONTROL_DISABLED, CONTROL_LABEL,
+        WEB_SURFACE_MISSING, INPUT_FAILED, PICKER_ROOT_MISSING, SAVE_STATUS_ABSENT,
+        OUTPUT_COUNT, OUTPUT_NAME_INVALID, CONTENT_REJECTED, ORIGINAL_CHANGED, SOURCE_GRANT_MISMATCH,
+        DESTINATION_GRANT_MISMATCH, GATE_RESULT_MISMATCH
+    }
+    private static final Set<String> DOCX=Set.of("a_standardRunnerDiscoveryAndExactIdentity","b_exactGenericResolver","c_actualGrantedDocxVisibleEditSaveReopen");
+    private static final Set<String> SAF=Set.of("exactFixtureGrantNegativeThenPositive","grantedWriteRefusalDoesNotVerifyOrModifyOriginal","readbackMismatchAndNondeletableOutputNeverVerify","revokedDestinationRefusedBeforeWrite","sameStagedBytesRetryInNewGrantedOutput","originalAndFileUriRefusedBeforeAnyWrite");
+    private final Group group;
+    private String method;
+    private Stage current=Stage.CASE_START;
+    private boolean active;
+    QaTrace(Group group){this.group=group;}
+    boolean active(){return active;}
+    boolean bodyComplete(){return current==Stage.BODY_COMPLETE;}
+    private void send(String event,Reason reason){
+        Bundle b=new Bundle();b.putString("office_protocol","OFFICE_QA1");b.putString("office_group",group.name());
+        b.putString("office_case",method);b.putString("office_event",event);b.putString("office_stage",current.name());b.putString("office_reason",reason.name());
+        InstrumentationRegistry.getInstrumentation().sendStatus(2,b);
+    }
+    @Override protected void starting(Description description){
+        method=description.getMethodName();
+        if(!(group==Group.DOCX?DOCX:SAF).contains(method))throw new AssertionError("Unexpected QA test method");
+        active=true;current=Stage.CASE_START;send("BEGIN",Reason.NONE);
+    }
+    void stage(Stage stage){
+        // Identity helper is also invoked directly by SAF; its outer active trace is passed explicitly.
+        if(!active)return;
+        if(stage==current||stage==Stage.CASE_START)throw new AssertionError("Repeated QA stage");
+        current=stage;send("STAGE",Reason.NONE);
+    }
+    static void require(boolean condition,Reason reason){if(!condition)throw new FixedFailure(reason);}
+    private static final class FixedFailure extends AssertionError {
+        final Reason reason;FixedFailure(Reason reason){super(reason.name());this.reason=reason;}
+    }
+    private static Reason classify(Throwable failure){
+        if(failure instanceof FixedFailure)return ((FixedFailure)failure).reason;
+        if(failure instanceof SecurityException)return Reason.SECURITY_DENIED;
+        if(failure instanceof IOException)return Reason.IO_FAILURE;
+        if(failure instanceof InterruptedException)return Reason.INTERRUPTED;
+        if(failure instanceof InvocationTargetException||failure instanceof ReflectiveOperationException)return Reason.REFLECTION_FAILURE;
+        if(failure instanceof AssertionError)return Reason.ASSERTION_REJECTED;
+        return Reason.UNEXPECTED_FAILURE;
+    }
+    @Override protected void failed(Throwable failure,Description description){if(active){send("FAIL",classify(failure));active=false;}}
+    @Override protected void skipped(AssumptionViolatedException failure,Description description){if(active){send("FAIL",Reason.ASSUMPTION_SKIPPED);active=false;}}
+    @Override protected void succeeded(Description description){
+        if(current!=Stage.COMPLETE){send("FAIL",Reason.ASSERTION_REJECTED);active=false;throw new AssertionError("Incomplete QA stage sequence");}
+        send("PASS",Reason.NONE);active=false;
+    }
+}

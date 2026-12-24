@@ -13,7 +13,7 @@ class Tests(unittest.TestCase):
    if symlink:
     outside=r/'external-marker';outside.write_bytes(data);marker.symlink_to(outside)
    elif data is not None:marker.write_bytes(data)
-   env=dict(os.environ,WORK=str(w),OFFICE_DECK_QA_STAGE_FILE=str(marker),PHASE=phase,STATUS='FAILED',ADB='',EMU_PID='',SUMMARY_PATH='',PASSED_JVM='0',PASSED_DOCX='0',PASSED_SAF='0',PASSED_INDEPENDENT='0',ACCEL='0')
+   env=dict(os.environ,WORK=str(w),OFFICE_DECK_QA_STAGE_FILE=str(marker),PHASE=phase,STATUS='FAILED',ADB='',EMU_PID='',SUMMARY_PATH='',PASSED_JVM='0',PASSED_DOCX='0',PASSED_SAF='0',PASSED_INDEPENDENT='0',ACCEL='0',DOCX_COMMAND='not_run',DOCX_PARSER='not_run',SAF_COMMAND='not_run',SAF_PARSER='not_run')
    p=subprocess.run(['bash','-c','set -euo pipefail\nexec 3>&1\n'+finish+'trap finish EXIT\nexit 101'],env=env,capture_output=True,text=True)
    self.assertEqual(p.returncode,101);self.assertEqual(p.stderr,'')
    self.assertNotIn(str(r),p.stdout);self.assertNotIn('PRIVATE_TOKEN_SENTINEL',p.stdout)

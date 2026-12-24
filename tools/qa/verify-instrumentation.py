@@ -1,33 +1,206 @@
 #!/usr/bin/env python3
-"""Reject shell exit-zero false positives; require exact AndroidJUnitRunner successful methods."""
-import re,sys
+"""Exact standard JUnit result plus bounded enum-only per-case runtime diagnostics."""
+import json,re,sys
 from pathlib import Path
-EXPECTED={
- "qa.officeshell.labqa.DocxSmokeTest":{
-  "a_standardRunnerDiscoveryAndExactIdentity","b_exactGenericResolver","c_actualGrantedDocxVisibleEditSaveReopen"},
- "qa.officeshell.labqa.SafFaultTest":{
-  "exactFixtureGrantNegativeThenPositive","grantedWriteRefusalDoesNotVerifyOrModifyOriginal",
-  "readbackMismatchAndNondeletableOutputNeverVerify","revokedDestinationRefusedBeforeWrite",
-  "sameStagedBytesRetryInNewGrantedOutput","originalAndFileUriRefusedBeforeAnyWrite"}
-}
-def verify(raw,count,klass):
-    assert klass in EXPECTED and count==len(EXPECTED[klass])
-    assert len(raw)<2*1024*1024
-    assert not re.search(r"FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed|shortMsg=",raw,re.I)
-    assert re.search(r"(?m)^INSTRUMENTATION_CODE: -1\s*$",raw)
-    assert re.search(r"(?m)^OK \("+str(count)+r" tests?\)\s*$",raw)
-    current={};completed=[]
+
+DOCX="qa.officeshell.labqa.DocxSmokeTest";SAF="qa.officeshell.labqa.SafFaultTest"
+BASE="CASE_START SETUP_CONTEXT SETUP_EVIDENCE IDENTITY_PACKAGE IDENTITY_PERMISSIONS IDENTITY_APK IDENTITY_SIGNER IDENTITY_WEBVIEW".split()
+SBASE=BASE+"SAF_CONTEXT SAF_GATE SAF_SOURCE SAF_MODE".split()
+SEND="ORIGINAL_UNCHANGED BODY_COMPLETE CLEANUP COMPLETE".split()
+SEQUENCES={
+ DOCX:{
+  "a_standardRunnerDiscoveryAndExactIdentity":BASE+["COMPLETE"],
+  "b_exactGenericResolver":BASE+"RESOLVE_EXACT RESOLVE_GENERIC RESOLVE_UNRELATED RESOLVE_SEND COMPLETE".split(),
+  "c_actualGrantedDocxVisibleEditSaveReopen":BASE+"LAUNCH_ORIGINAL EDITOR_READY DOCUMENT_VISIBLE EDIT_INPUT EDIT_VISIBLE IME_CHECK SOURCE_READ CONTROL_PREPARE SAVE_ENABLED PICKER_ROOT PICKER_SAVE SAVE_VERIFIED OUTPUT_DISCOVERY OUTPUT_READ OUTPUT_VERIFY ORIGINAL_UNCHANGED EVIDENCE_WRITE REOPEN_LAUNCH REOPEN_READY REOPEN_VISIBLE CLEANUP COMPLETE".split()},
+ SAF:{
+  "exactFixtureGrantNegativeThenPositive":SBASE+"SAF_GRANT_ABSENT SAF_NEGATIVE_READ SAF_GRANT_PRESENT SAF_POSITIVE_READ".split()+SEND,
+  "grantedWriteRefusalDoesNotVerifyOrModifyOriginal":SBASE+"SAF_CREATE_OUTPUT SAF_SET_FAULT SAF_COPY SAF_GRANT_STILL_PRESENT SAF_OUTPUT_CHECK".split()+SEND,
+  "readbackMismatchAndNondeletableOutputNeverVerify":SBASE+"SAF_CREATE_OUTPUT SAF_SET_FAULT SAF_COPY SAF_OUTPUT_CHECK".split()+SEND,
+  "revokedDestinationRefusedBeforeWrite":SBASE+"SAF_CREATE_OUTPUT SAF_REVOKE SAF_COPY SAF_OUTPUT_CHECK".split()+SEND,
+  "sameStagedBytesRetryInNewGrantedOutput":SBASE+"SAF_CREATE_OUTPUT SAF_SET_FAULT SAF_COPY SAF_OUTPUT_CHECK SAF_RETRY_MODE SAF_RETRY_CREATE SAF_RETRY_COPY SAF_RETRY_VERIFY".split()+SEND,
+  "originalAndFileUriRefusedBeforeAnyWrite":SBASE+"SAF_GRANT_PRESENT SAF_REFUSE_ORIGINAL SAF_REFUSE_FILE".split()+SEND}}
+EXPECTED={k:set(v) for k,v in SEQUENCES.items()}
+LABELS={DOCX:{"a_standardRunnerDiscoveryAndExactIdentity":"Identity","b_exactGenericResolver":"Resolver","c_actualGrantedDocxVisibleEditSaveReopen":"Edit/save/reopen"},
+        SAF:{"exactFixtureGrantNegativeThenPositive":"Source grant","grantedWriteRefusalDoesNotVerifyOrModifyOriginal":"Write refusal","readbackMismatchAndNondeletableOutputNeverVerify":"Readback mismatch","revokedDestinationRefusedBeforeWrite":"Revoked destination","sameStagedBytesRetryInNewGrantedOutput":"Same-stage retry","originalAndFileUriRefusedBeforeAnyWrite":"Original/file URI refusal"}}
+REASONS=set("NONE ASSERTION_REJECTED SECURITY_DENIED IO_FAILURE REFLECTION_FAILURE INTERRUPTED UNEXPECTED_FAILURE ASSUMPTION_SKIPPED CONTEXT_MISSING EVIDENCE_UNAVAILABLE PACKAGE_MISMATCH NETWORK_PERMISSION_PRESENT APK_HASH_MISMATCH SIGNER_MISMATCH WEBVIEW_UNAVAILABLE RESOLVER_MISSING UNRELATED_RESOLVED LAUNCH_FAILED EDITOR_FAILED EDITOR_READY_TIMEOUT DOCUMENT_NAME_MISSING NODE_TIMEOUT NODE_GEOMETRY CONTROL_MISSING CONTROL_DISABLED CONTROL_LABEL WEB_SURFACE_MISSING INPUT_FAILED PICKER_ROOT_MISSING SAVE_STATUS_ABSENT OUTPUT_COUNT OUTPUT_NAME_INVALID CONTENT_REJECTED ORIGINAL_CHANGED SOURCE_GRANT_MISMATCH DESTINATION_GRANT_MISMATCH GATE_RESULT_MISMATCH".split())
+CASE_STATES={"NOT_STARTED","PASSED","FAILED","SKIPPED","INCOMPLETE","UNVERIFIED"}
+SUMMARY_REASONS=REASONS|{"NOT_STARTED","UNTRACED_FAILURE","INCOMPLETE","PROTOCOL_INVALID"}
+COMMANDS={"OK","TIMEOUT","ADB_COMMAND_EXIT"};RESULTS={"PASS","TEST_FAILURE","RUNNER_ERROR","PARSER_REFUSAL","TIMEOUT","ADB_COMMAND_EXIT"}
+PROTOCOLS={"COMPLETE","VALID_PREFIX","INVALID","UNAVAILABLE"}
+NATIVE_STATES={"LOADING_MODULE","OPENING_DOCUMENT","WAITING_FOR_SURFACE","READY","FAILED","NO_EVENTS","UNAVAILABLE","NOT_APPLICABLE"}
+NATIVE_FAILURES={"NONE","NO_EVENTS","UNAVAILABLE","NOT_APPLICABLE","OPEN_FAILED","OPEN_EVAL","TIMEOUT","MODULE_ERROR","RENDERER_GONE","STAGED_READ","ASSET_MISSING","WEBVIEW_SETUP","STAGED_MISSING","MAIN_LOAD","LOCAL_LOAD","LOCAL_HTTP"}
+TRACE_KEYS={"office_protocol","office_group","office_case","office_event","office_stage","office_reason"}
+MAX_RAW=2*1024*1024;MAX_SUMMARY=8192
+
+def need(ok,msg="Instrumentation protocol refused"):
+    if not ok:raise AssertionError(msg)
+
+def group(klass):return "DOCX" if klass==DOCX else "SAF"
+def empty(klass,rc):
+    return {"schema":1,"group":group(klass),"command":"OK" if rc==0 else "TIMEOUT" if rc==124 else "ADB_COMMAND_EXIT","result":"PARSER_REFUSAL","protocol":"UNAVAILABLE","passed":0,
+            "cases":{n:{"state":"NOT_STARTED","stage":"NOT_STARTED","reason":"NOT_STARTED"} for n in SEQUENCES[klass]},
+            "native_state":"NOT_APPLICABLE" if klass==SAF else "UNAVAILABLE","native_failure":"NOT_APPLICABLE" if klass==SAF else "UNAVAILABLE"}
+
+def native_summary(raw):
+    if raw is None:return "UNAVAILABLE","UNAVAILABLE"
+    state="NO_EVENTS";failure="NO_EVENTS"
     for line in raw.splitlines():
-        m=re.fullmatch(r"INSTRUMENTATION_STATUS: (class|test)=(.*)",line.strip())
-        if m:current[m[1]]=m[2]
-        m=re.fullmatch(r"INSTRUMENTATION_STATUS_CODE: (-?\d+)",line.strip())
-        if m:
-            code=int(m[1]);assert code in (0,1,2),code
-            if code==0:
-                assert current.get("class")==klass and current.get("test") in EXPECTED[klass]
-                completed.append(current["test"])
-            current={}
-    assert len(completed)==count and set(completed)==EXPECTED[klass]
+        # Only existing fixed app tag+message forms; no log content is forwarded.
+        match=re.fullmatch(r".*?OfflineOfficeWeb:\s*DOCX state=([A-Z_]+)\s*",line)
+        if match and match[1] in NATIVE_STATES-{"NO_EVENTS","UNAVAILABLE","NOT_APPLICABLE"}:
+            state=match[1]
+            if state=="LOADING_MODULE":failure="NONE"
+        match=re.fullmatch(r".*?OfflineOfficeWeb:\s*DOCX failure=([A-Z_]+(?:_-?\d{1,5})?)\s*",line)
+        if match:
+            value=match[1]
+            if value in NATIVE_FAILURES-{"NONE","NO_EVENTS","UNAVAILABLE","NOT_APPLICABLE"}:failure=value
+            else:
+                numbered=re.fullmatch(r"(MAIN_LOAD|LOCAL_LOAD|LOCAL_HTTP)_-?\d{1,5}",value)
+                if numbered:failure=numbered[1]
+    return state,failure
+
+def diagnose(raw,count,klass,rc=0,native=None):
+    need(klass in EXPECTED and count==len(EXPECTED[klass]) and type(rc) is int and 0<=rc<=255)
+    report=empty(klass,rc)
+    if klass==DOCX:report["native_state"],report["native_failure"]=native_summary(native)
+    # Nothing from raw text may be returned except mapped enum values.
+    if raw is None or len(raw)>MAX_RAW:
+        report["result"]=report["command"] if rc else "PARSER_REFUSAL"
+        return report
+    cases=report["cases"];active=None;bundle={};started=set();completed=set();trace_terminal=None;index=-1;ok=[];terminal=[];last_completion=-1
+    runner_error=bool(re.search(r"INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|Process crashed|shortMsg=",raw,re.I))
+    test_error=bool(re.search(r"FAILURES!!!",raw,re.I))
+    try:
+        for ln,line in enumerate(raw.splitlines()):
+            line=line.strip()
+            m=re.fullmatch(r"OK \((\d+) tests?\)",line)
+            if m:ok.append((ln,int(m[1])));continue
+            m=re.fullmatch(r"INSTRUMENTATION_CODE: (-?\d+)",line)
+            if m:terminal.append((ln,int(m[1])));continue
+            m=re.fullmatch(r"INSTRUMENTATION_STATUS: ([^=]+)=(.*)",line)
+            if m:
+                key,value=m.groups()
+                if key.startswith("office_"):need(key in TRACE_KEYS)
+                if key in TRACE_KEYS or key in ("class","test"):
+                    need(key not in bundle);bundle[key]=value
+                continue
+            m=re.fullmatch(r"INSTRUMENTATION_STATUS_CODE: (-?\d+)",line)
+            if not m:continue
+            code=int(m[1]);need(code in (1,0,2,-1,-2,-3,-4))
+            trace_present=any(k in bundle for k in TRACE_KEYS)
+            if trace_present:
+                need(code==2 and set(bundle)==TRACE_KEYS and active is not None and trace_terminal is None)
+                need(bundle["office_protocol"]=="OFFICE_QA1" and bundle["office_group"]==group(klass) and bundle["office_case"]==active)
+                event,stage,reason=(bundle[k] for k in ("office_event","office_stage","office_reason"))
+                seq=SEQUENCES[klass][active];need(reason in REASONS)
+                if event=="BEGIN":
+                    need(index==-1 and stage==seq[0] and reason=="NONE");index=0
+                    cases[active].update(stage=stage,reason="NONE")
+                elif event=="STAGE":
+                    need(index>=0 and index+1<len(seq) and stage==seq[index+1] and reason=="NONE");index+=1
+                    cases[active]["stage"]=stage
+                elif event=="PASS":
+                    need(index==len(seq)-1 and stage==seq[index] and reason=="NONE");trace_terminal="PASS"
+                elif event=="FAIL":
+                    need(index>=0 and stage==seq[index] and reason!="NONE");trace_terminal="FAIL";cases[active]["reason"]=reason
+                else:need(False)
+            elif code==2:
+                # Standard runner progress may omit identity; it does not count as a trace or test.
+                if bundle:need(active is not None and bundle.get("class",klass)==klass and bundle.get("test",active)==active)
+            else:
+                test=bundle.get("test");need(bundle.get("class")==klass and test in EXPECTED[klass])
+                if code==1:
+                    need(active is None and test not in started and test not in completed)
+                    active=test;started.add(test);index=-1;trace_terminal=None
+                    cases[test].update(state="INCOMPLETE",stage="CASE_START",reason="INCOMPLETE")
+                else:
+                    if code==-3 and active is None:
+                        # JUnit ignored tests may have no start; never count them as passed.
+                        need(test not in started and test not in completed)
+                        cases[test].update(state="SKIPPED",stage="CASE_START",reason="UNTRACED_FAILURE")
+                    else:
+                        need(active==test and test not in completed)
+                        if code==0:
+                            need(trace_terminal=="PASS" and index==len(SEQUENCES[klass][test])-1)
+                            cases[test].update(state="PASSED",stage="COMPLETE",reason="NONE")
+                        else:
+                            need(trace_terminal!="PASS")
+                            cases[test]["state"]="SKIPPED" if code in (-3,-4) else "FAILED"
+                            if trace_terminal!="FAIL":cases[test]["reason"]="UNTRACED_FAILURE"
+                        active=None;trace_terminal=None;index=-1
+                    completed.add(test);last_completion=ln
+                    if code!=0:test_error=True
+            bundle={}
+        # Prefix of a killed/failed runner may end between status lines. Never accept as PASS.
+        if bundle or active is not None:
+            if active is not None and cases[active]["reason"]=="NONE":cases[active]["reason"]="INCOMPLETE"
+        all_pass=all(v["state"]=="PASSED" for v in cases.values())
+        terminal_ok=len(ok)==1 and ok[0][1]==count and len(terminal)==1 and terminal[0][1]==-1 and last_completion<ok[0][0]<terminal[0][0]
+        # Contradictory/duplicate success terminals or wrong order are malformed, not partial passes.
+        if len(ok)>1 or len(terminal)>1 or (ok and terminal and not last_completion<ok[0][0]<terminal[0][0]):need(False)
+        report["passed"]=sum(v["state"]=="PASSED" for v in cases.values())
+        report["protocol"]="COMPLETE" if not bundle and active is None and len(completed)==count and len(terminal)==1 else "VALID_PREFIX"
+        if rc:report["result"]=report["command"]
+        elif all_pass and terminal_ok and report["protocol"]=="COMPLETE" and not runner_error and not test_error and set(started)==EXPECTED[klass]:report["result"]="PASS"
+        elif runner_error:report["result"]="RUNNER_ERROR"
+        elif test_error or any(v["state"] in ("FAILED","SKIPPED") for v in cases.values()):report["result"]="TEST_FAILURE"
+        else:report["result"]="PARSER_REFUSAL"
+    except (AssertionError,ValueError,KeyError,IndexError):
+        # On contradictory protocol, do not claim even an apparent partial pass.
+        for v in cases.values():v.update(state="UNVERIFIED",stage="NOT_STARTED",reason="PROTOCOL_INVALID")
+        report["passed"]=0;report["protocol"]="INVALID";report["result"]=report["command"] if rc else "PARSER_REFUSAL"
+    return report
+
+def verify(raw,count,klass):
+    report=diagnose(raw,count,klass)
+    need(report["result"]=="PASS")
+    return report
+
+def read_bounded(path,limit):
+    try:
+        p=Path(path)
+        if p.is_symlink() or not p.is_file() or p.stat().st_size>limit:return None
+        data=p.read_bytes()
+        if len(data)>limit:return None
+        return data.decode("utf-8","strict")
+    except (OSError,UnicodeError):return None
+
+def validate_summary(summary,klass):
+    need(klass in EXPECTED and isinstance(summary,dict) and set(summary)=={"schema","group","command","result","protocol","passed","cases","native_state","native_failure"})
+    need(type(summary["schema"]) is int and summary["schema"]==1 and summary["group"]==group(klass))
+    need(summary["command"] in COMMANDS and summary["result"] in RESULTS and summary["protocol"] in PROTOCOLS)
+    need(summary["native_state"] in NATIVE_STATES and summary["native_failure"] in NATIVE_FAILURES)
+    cases=summary["cases"];need(isinstance(cases,dict) and set(cases)==EXPECTED[klass])
+    for case,data in cases.items():
+        need(isinstance(data,dict) and set(data)=={"state","stage","reason"})
+        need(data["state"] in CASE_STATES and data["stage"] in set(SEQUENCES[klass][case])|{"NOT_STARTED"} and data["reason"] in SUMMARY_REASONS)
+        if data["state"]=="PASSED":need(data["stage"]=="COMPLETE" and data["reason"]=="NONE")
+    need(type(summary["passed"]) is int and summary["passed"]==sum(v["state"]=="PASSED" for v in cases.values()))
+    if summary["result"]=="PASS":need(summary["command"]=="OK" and summary["protocol"]=="COMPLETE" and summary["passed"]==len(EXPECTED[klass]))
+    return summary
+
+def summary_read(path,klass):
+    raw=read_bounded(path,MAX_SUMMARY);need(raw is not None)
+    return validate_summary(json.loads(raw),klass)
+
+def public_report(summary,klass):
+    s=validate_summary(summary,klass);g=group(klass)
+    lines=[f"- {g} runner: {s['command']}; result {s['result']}; protocol {s['protocol']}"]
+    for name in SEQUENCES[klass]:
+        d=s["cases"][name];lines.append(f"- {g} {LABELS[klass][name]}: {d['state']} / {d['stage']} / {d['reason']}")
+    if klass==DOCX:lines.append(f"- DOCX native breadcrumb (diagnostic only): {s['native_state']} / {s['native_failure']}")
+    return "\n".join(lines)
+
+def main(argv):
+    if argv[1]=="diagnose":
+        need(len(argv) in (7,8));raw=read_bounded(argv[2],MAX_RAW);count=int(argv[3]);klass=argv[4];rc=int(argv[5]);native=read_bounded(argv[7],MAX_RAW) if len(argv)==8 else None
+        s=diagnose(raw,count,klass,rc,native);validate_summary(s,klass)
+        Path(argv[6]).write_text(json.dumps(s,separators=(",",":"))+"\n",encoding="utf-8")
+        return 0 if s["result"]=="PASS" else 1
+    if argv[1] in ("count","report"):
+        need(len(argv)==4);s=summary_read(argv[2],argv[3]);print(s["passed"] if argv[1]=="count" else public_report(s,argv[3]));return 0
+    need(len(argv)==4);raw=read_bounded(argv[1],MAX_RAW);need(raw is not None);verify(raw,int(argv[2]),argv[3]);return 0
+
 if __name__=="__main__":
-    try:verify(Path(sys.argv[1]).read_text(errors="strict"),int(sys.argv[2]),sys.argv[3])
+    try:sys.exit(main(sys.argv))
     except Exception:sys.exit("Instrumentation result not fully verified")

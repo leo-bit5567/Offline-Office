@@ -14,6 +14,8 @@ import java.io.*;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import static org.junit.Assert.*;
+import static qa.officeshell.labqa.QaTrace.Stage.*;
+import static qa.officeshell.labqa.QaTrace.Reason.*;
 
 /**
  * Standard AndroidJUnitRunner synthetic provider probes of the actual installed app gate.
@@ -26,20 +28,24 @@ public final class SafFaultTest {
     private Method write;
     private byte[] original;
     private final Uri source=FixtureProvider.SOURCE;
+    @Rule public final QaTrace trace=new QaTrace(QaTrace.Group.SAF);
 
     @Before public void setup() throws Exception {
-        DocxSmokeTest identity=new DocxSmokeTest();identity.setup();identity.identity();
-        app=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        DocxSmokeTest identity=new DocxSmokeTest();identity.setup(trace);identity.identity(trace);
+        trace.stage(SAF_CONTEXT);app=InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertEquals(ControlProvider.CANDIDATE,app.getPackageName());
         assertEquals(app.getPackageManager().getPackageUid(ControlProvider.CANDIDATE,0),Process.myUid());
         // The class is intentionally kept by audited R8 rules. No fallback to a test implementation.
-        Class<?> gate=Class.forName("org.example.officeshell.SafDocumentCopy",true,app.getClassLoader());
+        trace.stage(SAF_GATE);Class<?> gate=Class.forName("org.example.officeshell.SafDocumentCopy",true,app.getClassLoader());
         write=gate.getMethod("write",Context.class,Uri.class,Uri.class,byte[].class);
-        original=originalBytes();
-        call("set-mode","ok");
+        trace.stage(SAF_SOURCE);original=originalBytes();
+        trace.stage(SAF_MODE);call("set-mode","ok");
     }
     @After public void cleanup(){
+        boolean complete=trace.bodyComplete();
+        if(complete)trace.stage(CLEANUP);
         if(app!=null){call("set-mode","ok");call("revoke-fixture",null);}
+        if(complete)trace.stage(COMPLETE);
     }
     private Bundle call(String method,String arg){
         Bundle b=app.getContentResolver().call(ControlProvider.BASE,method,arg,null);
@@ -61,15 +67,14 @@ public final class SafFaultTest {
     private Object copy(Uri from,Uri to,byte[] staged)throws Exception{return write.invoke(null,app,from,to,staged);}
     private Object field(Object result,String field)throws Exception{return result.getClass().getField(field).get(result);}
     private void assertResult(Object result,String status,String phase,boolean mayBePartial)throws Exception{
-        assertEquals(status,((Enum<?>)field(result,"status")).name());
-        assertEquals(phase,((Enum<?>)field(result,"phase")).name());
-        assertEquals(mayBePartial,field(result,"destinationMayBePartial"));
+        QaTrace.require(status.equals(((Enum<?>)field(result,"status")).name())&&phase.equals(((Enum<?>)field(result,"phase")).name())&&Boolean.valueOf(mayBePartial).equals(field(result,"destinationMayBePartial")),GATE_RESULT_MISMATCH);
     }
-    private void unchanged()throws IOException{assertArrayEquals("Original bytes unchanged",original,originalBytes());}
+    private void unchanged()throws IOException{trace.stage(ORIGINAL_UNCHANGED);QaTrace.require(Arrays.equals(original,originalBytes()),ORIGINAL_CHANGED);trace.stage(BODY_COMPLETE);}
 
     @Test public void exactFixtureGrantNegativeThenPositive()throws Exception{
-        call("revoke-fixture",null);
-        assertFalse("Explicit input URI grant absent",grant(source,Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        trace.stage(SAF_GRANT_ABSENT);call("revoke-fixture",null);
+        QaTrace.require(!grant(source,Intent.FLAG_GRANT_READ_URI_PERMISSION),SOURCE_GRANT_MISMATCH);
+        trace.stage(SAF_NEGATIVE_READ);
         boolean denied=false;
         try(InputStream in=app.getContentResolver().openInputStream(source)){
             // Null without a definite permission-denied exception is not accepted.
@@ -80,46 +85,46 @@ public final class SafFaultTest {
             denied=!grant(source,Intent.FLAG_GRANT_READ_URI_PERMISSION);
         }
         assertTrue("No source grant must be refused",denied);
-        call("grant-fixture",null);
-        assertTrue(grant(source,Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        assertArrayEquals(original,read(source));unchanged();
+        trace.stage(SAF_GRANT_PRESENT);call("grant-fixture",null);
+        QaTrace.require(grant(source,Intent.FLAG_GRANT_READ_URI_PERMISSION),SOURCE_GRANT_MISMATCH);
+        trace.stage(SAF_POSITIVE_READ);assertArrayEquals(original,read(source));unchanged();
     }
     @Test public void grantedWriteRefusalDoesNotVerifyOrModifyOriginal()throws Exception{
-        String id=destination();Uri target=OutputProvider.uri(id);
+        trace.stage(SAF_CREATE_OUTPUT);String id=destination();Uri target=OutputProvider.uri(id);
         assertTrue(grant(target,Intent.FLAG_GRANT_WRITE_URI_PERMISSION));assertEquals(0,size(id));
-        call("set-mode","write-fail");
-        assertResult(copy(source,target,original),"WRITE_FAILED","WRITE",true);
-        assertTrue("Grant still present distinguishes provider FNF from revoked grant",grant(target,Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
-        assertEquals("Fixture refused before writing",0,size(id));unchanged();
+        trace.stage(SAF_SET_FAULT);call("set-mode","write-fail");
+        trace.stage(SAF_COPY);assertResult(copy(source,target,original),"WRITE_FAILED","WRITE",true);
+        trace.stage(SAF_GRANT_STILL_PRESENT);QaTrace.require(grant(target,Intent.FLAG_GRANT_WRITE_URI_PERMISSION),DESTINATION_GRANT_MISMATCH);
+        trace.stage(SAF_OUTPUT_CHECK);assertEquals("Fixture refused before writing",0,size(id));unchanged();
     }
     @Test public void readbackMismatchAndNondeletableOutputNeverVerify()throws Exception{
-        String id=destination();Uri target=OutputProvider.uri(id);
-        call("set-mode","readback-mismatch");
-        assertResult(copy(source,target,original),"NOT_VERIFIED","READBACK",true);
-        assertArrayEquals("Actual output exists even though provider returns mismatch",original,outputBytes(id));
+        trace.stage(SAF_CREATE_OUTPUT);String id=destination();Uri target=OutputProvider.uri(id);
+        trace.stage(SAF_SET_FAULT);call("set-mode","readback-mismatch");
+        trace.stage(SAF_COPY);assertResult(copy(source,target,original),"NOT_VERIFIED","READBACK",true);
+        trace.stage(SAF_OUTPUT_CHECK);assertArrayEquals("Actual output exists even though provider returns mismatch",original,outputBytes(id));
         assertEquals((long)original.length,size(id));unchanged();
     }
     @Test public void revokedDestinationRefusedBeforeWrite()throws Exception{
-        String id=destination();Uri target=OutputProvider.uri(id);
+        trace.stage(SAF_CREATE_OUTPUT);String id=destination();Uri target=OutputProvider.uri(id);
         assertTrue(grant(target,Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
-        call("revoke-output",id);
+        trace.stage(SAF_REVOKE);call("revoke-output",id);
         assertFalse(grant(target,Intent.FLAG_GRANT_WRITE_URI_PERMISSION));assertFalse(grant(target,Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        assertResult(copy(source,target,original),"PERMISSION_LOST","PRECHECK",false);
-        assertEquals(0,size(id));unchanged();
+        trace.stage(SAF_COPY);assertResult(copy(source,target,original),"PERMISSION_LOST","PRECHECK",false);
+        trace.stage(SAF_OUTPUT_CHECK);assertEquals(0,size(id));unchanged();
     }
     @Test public void sameStagedBytesRetryInNewGrantedOutput()throws Exception{
-        byte[] stage=original.clone();String id=destination();
-        call("set-mode","readback-mismatch");
-        assertResult(copy(source,OutputProvider.uri(id),stage),"NOT_VERIFIED","READBACK",true);
-        assertArrayEquals(original,stage);
-        call("set-mode","ok");String retry=destination();
-        assertResult(copy(source,OutputProvider.uri(retry),stage),"VERIFIED","COMPLETE",false);
-        assertArrayEquals(stage,outputBytes(retry));assertArrayEquals(original,stage);unchanged();
+        trace.stage(SAF_CREATE_OUTPUT);byte[] stage=original.clone();String id=destination();
+        trace.stage(SAF_SET_FAULT);call("set-mode","readback-mismatch");
+        trace.stage(SAF_COPY);assertResult(copy(source,OutputProvider.uri(id),stage),"NOT_VERIFIED","READBACK",true);
+        trace.stage(SAF_OUTPUT_CHECK);assertArrayEquals(original,stage);
+        trace.stage(SAF_RETRY_MODE);call("set-mode","ok");trace.stage(SAF_RETRY_CREATE);String retry=destination();
+        trace.stage(SAF_RETRY_COPY);assertResult(copy(source,OutputProvider.uri(retry),stage),"VERIFIED","COMPLETE",false);
+        trace.stage(SAF_RETRY_VERIFY);assertArrayEquals(stage,outputBytes(retry));assertArrayEquals(original,stage);unchanged();
     }
     @Test public void originalAndFileUriRefusedBeforeAnyWrite()throws Exception{
-        call("grant-fixture",null);
-        assertResult(copy(source,source,original),"REFUSED","PRECHECK",false);
-        assertResult(copy(source,Uri.parse("file:///nonexistent-synthetic-output.docx"),original),"REFUSED","PRECHECK",false);
+        trace.stage(SAF_GRANT_PRESENT);call("grant-fixture",null);
+        trace.stage(SAF_REFUSE_ORIGINAL);assertResult(copy(source,source,original),"REFUSED","PRECHECK",false);
+        trace.stage(SAF_REFUSE_FILE);assertResult(copy(source,Uri.parse("file:///nonexistent-synthetic-output.docx"),original),"REFUSED","PRECHECK",false);
         unchanged();
     }
 }
