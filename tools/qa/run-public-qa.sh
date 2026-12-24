@@ -18,6 +18,8 @@ PASSED_DOCX=0
 PASSED_SAF=0
 PASSED_INDEPENDENT=0
 ACCEL=0
+GRADLE_SUBSTAGE=not_applicable
+GRADLE_FAILURE=not_applicable
 # Optional private stage marker. Standalone invocation has no side effect if unset.
 deck_mark() {
  if [[ -n "${OFFICE_DECK_QA_STAGE_FILE:-}" ]];then
@@ -30,7 +32,11 @@ exec 3>&1
 finish(){
  local rc=$?
  trap - EXIT
- local deck_stage=not_applicable marker=""
+ local deck_stage=not_applicable marker="" gradle_stage=not_applicable gradle_category=not_applicable
+ if [[ "$PHASE" == gradle_build ]];then
+  case "$GRADLE_SUBSTAGE" in disk_before_gradle|app_gradle|verify_jvm|runner_gradle|verify_apk_paths|complete) gradle_stage="$GRADLE_SUBSTAGE";;esac
+  case "$GRADLE_FAILURE" in insufficient_disk|dependency_verification|dependency_resolution|graph_mismatch|sdk_configuration|daemon_failure|task_failure|unknown|jvm_inventory|missing_apk|not_applicable) gradle_category="$GRADLE_FAILURE";;esac
+ fi
  # Read a bounded private marker before cleanup. Never allow arbitrary stage data in public output.
  if [[ "$PHASE" == deckcraft_build ]];then
   deck_stage=unavailable
@@ -50,7 +56,7 @@ finish(){
  # Never emit raw process output, paths, key fingerprints, package bytes, screenshots or provider data.
  # Phase is assigned literals only; commit output allowed only when exact validated hex.
  local report
- report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$rc" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT")
+ report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT")
  printf '%s\n' "$report" >&3
  if [[ -n "$SUMMARY_PATH" ]];then printf '%s\n' "$report" >> "$SUMMARY_PATH";fi
  exit "$rc"
@@ -174,18 +180,42 @@ export PATH="$JAVA_HOME/bin:$WORK/tools/gradle/bin:$ANDROID_HOME/platform-tools:
 python3 tools/qa/check-provider-sdk-licenses.py "$PROVIDER_SDK" "$ANDROID_HOME" >>"$LOG" 2>&1
 ADB="$ANDROID_HOME/platform-tools/adb"
 PHASE=gradle_build
+GRADLE_SUBSTAGE=disk_before_gradle
+GRADLE_FAILURE=insufficient_disk
 space 4194304
+GRADLE_FAILURE=not_applicable
 # Strict metadata + enforcement-only graph guard for app; runner native strict lock in its own build script.
 # No --write-locks / --write-verification-metadata or dependency bypass.
 G="$WORK/tools/gradle/bin/gradle"
 GFLAGS=(--no-daemon --max-workers=2 --dependency-verification=strict -Pandroid.builder.sdkDownload=false)
-"$G" "${GFLAGS[@]}" --init-script "$PWD/tools/qa/public-jvm-fixture-scope.gradle" -PofficeAbi=x86_64 :app:testDebugUnitTest :app:assembleRelease >>"$LOG" 2>&1
+checked_gradle(){
+ local private_log="$WORK/gradle-command.log" rc
+ # Separate private command log, never emitted to public summary.
+ if "$G" "$@" >"$private_log" 2>&1;then
+  cat "$private_log" >>"$LOG"
+ else
+  rc=$?
+  GRADLE_FAILURE=$(python3 tools/qa/classify-gradle-failure.py "$private_log" 2>/dev/null || echo unknown)
+  cat "$private_log" >>"$LOG"
+  return "$rc"
+ fi
+}
+GRADLE_SUBSTAGE=app_gradle
+checked_gradle "${GFLAGS[@]}" --init-script "$PWD/tools/qa/public-jvm-fixture-scope.gradle" -PofficeAbi=x86_64 :app:testDebugUnitTest :app:assembleRelease
+GRADLE_SUBSTAGE=verify_jvm
+GRADLE_FAILURE=jvm_inventory
 python3 tools/qa/verify-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
+GRADLE_FAILURE=not_applicable
 PASSED_JVM=117
-"$G" -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease >>"$LOG" 2>&1
+GRADLE_SUBSTAGE=runner_gradle
+checked_gradle -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease
+GRADLE_SUBSTAGE=verify_apk_paths
+GRADLE_FAILURE=missing_apk
 APP_UNSIGNED="$PWD/app/build/outputs/apk/release/app-release-unsigned.apk"
 TEST_UNSIGNED="$PWD/qa/standard-junit/app/build/outputs/apk/release/app-release-unsigned.apk"
 [[ -s "$APP_UNSIGNED" && -s "$TEST_UNSIGNED" ]]
+GRADLE_FAILURE=not_applicable
+GRADLE_SUBSTAGE=complete
 PHASE=sign_disposable
 BT="$ANDROID_HOME/build-tools/36.0.0"
 PASS=$(python3 -c 'import secrets;print(secrets.token_hex(24))')
