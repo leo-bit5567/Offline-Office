@@ -36,7 +36,15 @@ public final class LaunchProtocolHostTest {
         eq(QaLaunchProtocol.shellResult(started()+"Status: timeout\n"+rc(0),""),ShellResult.RESULT_MALFORMED);
         eq(QaLaunchProtocol.shellResult("x".repeat(QaLaunchProtocol.MAX_OUTPUT+1),""),ShellResult.OUTPUT_LIMIT);
         rejects(()->QaLaunchProtocol.script("original; evil",false,A));rejects(()->QaLaunchProtocol.script("original",false,A+";evil"));
-        String script=QaLaunchProtocol.script("original",false,A);check(!script.contains(" -W ")&&script.contains("--es launchNonce "+A));
+        String script=QaLaunchProtocol.script("original",false,A);
+        // Pinned Android 15 (android-15.0.0_r1) Intent.parseCommandArgs recognizes
+        // -n, --activity-clear-task, --es, --ez. runStartActivity itself adds NEW_TASK.
+        // Exact token inventory catches any accidental unsupported option before device QA.
+        String[] expected={"am","start","-n",COMP,"--activity-clear-task","--es","fixture","original","--ez","generic","false","--es","launchNonce",A};
+        check(Arrays.equals(script.split("\\n",2)[0].split(" "),expected));
+        String output="out-"+B+".docx";String[] expectedOutput={"am","start","-n",COMP,"--activity-clear-task","--es","fixture",output,"--ez","generic","true","--es","launchNonce",B};
+        check(Arrays.equals(QaLaunchProtocol.script(output,true,B).split("\\n",2)[0].split(" "),expectedOutput));
+        check(!script.contains(" -W ")&&!script.contains("--activity-new-task"));
         // Execute actual fixed script via local sh against mocked am command, no Android/ADB.
         for(int code:new int[]{0,1}){
             ProcessBuilder pb=new ProcessBuilder("/bin/sh");pb.environment().put("PATH",args[0]+File.pathSeparator+System.getenv("PATH"));pb.environment().put("MOCK_RC",Integer.toString(code));

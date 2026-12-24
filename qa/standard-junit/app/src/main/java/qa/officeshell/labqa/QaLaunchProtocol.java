@@ -16,7 +16,7 @@ final class QaLaunchProtocol {
     /** Sent to the stdin of an explicitly launched shell, not interpolated into Runtime.exec. */
     static String script(String id,boolean generic,String nonce){
         if(!validId(id)||!validNonce(nonce))throw new IllegalArgumentException("Invalid synthetic launch request");
-        return "am start -n "+COMPONENT+" --activity-clear-task --activity-new-task --es fixture "+id+" --ez generic "+generic+" --es launchNonce "+nonce+"\n"+
+        return "am start -n "+COMPONENT+" --activity-clear-task --es fixture "+id+" --ez generic "+generic+" --es launchNonce "+nonce+"\n"+
                 "qa_rc=$?\nprintf '\\nOFFICE_QA_AM_EXIT=%d\\n' \"$qa_rc\"\nexit \"$qa_rc\"\n";
     }
     static ShellResult shellResult(String stdout,String stderr){
