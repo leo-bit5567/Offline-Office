@@ -13,6 +13,7 @@ webview=module("wv","verify-webview.py")
 provider=module("provider","check-provider-sdk-licenses.py")
 installer=module("installer","install-tools.py")
 jvm=module("jvm","verify-jvm-results.py")
+apk=module("apk","verify-apk-assets.py")
 
 def fake_tools():
     result={}
@@ -110,6 +111,28 @@ class Static(unittest.TestCase):
             verify_dir(r,expected)
             (r/"extra").write_bytes(b"unreviewed")
             with self.assertRaises(ValueError):verify_dir(r,expected)
+    def test_apk_exact_transitive_native_inventory(self):
+        # Synthetic substitute only for the test library payload: production constant remains exact.
+        import zipfile
+        from unittest.mock import patch
+        d=b"synthetic";h=hashlib.sha256(d).hexdigest()
+        gradle_name="lib/x86_64/libandroidx.graphics.path.so"
+        lock={"outputs":{"web":{"docx/index.html":h},"deck":{"deck/index.html":h},"pdf":{
+             "jniLibs/x86_64/libofflinepdf.so":h,"jniLibs/x86_64/libpdfium.so":h}}}
+        names=["assets/docx/index.html","assets/deck/index.html","lib/x86_64/libofflinepdf.so",
+               "lib/x86_64/libpdfium.so",gradle_name]
+        with tempfile.TemporaryDirectory() as td, patch.object(apk,"GRADLE_NATIVE",{gradle_name:h}):
+            f=Path(td)/"test.apk"
+            def create(entries):
+                with zipfile.ZipFile(f,"w") as z:
+                    for n,v in entries:z.writestr(n,v)
+            create([(n,d) for n in names]);apk.verify(lock,f)
+            for changed in (
+                [(n,d) for n in names]+[("lib/x86_64/unknown.so",d)],
+                [(n,b"changed" if n==gradle_name else d) for n in names],
+                [(n,d) for n in names if n!=gradle_name]):
+                create(changed)
+                with self.assertRaises(AssertionError):apk.verify(lock,f)
     def test_jvm_exact_inventory(self):
         import xml.etree.ElementTree as ET
         with tempfile.TemporaryDirectory() as td:
