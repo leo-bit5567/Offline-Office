@@ -8,7 +8,7 @@ final class QaLaunchProtocol {
     static final int MAX_OUTPUT=16*1024;
     static final String COMPONENT="qa.officeshell.labqa.junit/qa.officeshell.labqa.HarnessActivity";
     enum ShellResult { ACCEPTED, PERMISSION_DENIED, COMPONENT_MISSING, COMMAND_REJECTED, RESULT_MALFORMED, OUTPUT_LIMIT }
-    enum Receipt { NONE, STARTED, CONTROL_GRANT_READY, DISPATCHED, INVALID_REQUEST, SOURCE_PREPARE_FAILED, CONTROL_GRANT_DENIED, CONTROL_GRANT_FAILED, TARGET_START_DENIED, TARGET_START_FAILED }
+    enum Receipt { NONE, STARTED, CONTROL_GRANT_READY, CONTROL_ONLY_READY, DISPATCHED, INVALID_REQUEST, SOURCE_PREPARE_FAILED, CONTROL_GRANT_DENIED, CONTROL_GRANT_FAILED, TARGET_START_DENIED, TARGET_START_FAILED }
     private static final Pattern EXIT=Pattern.compile("(?m)^OFFICE_QA_AM_EXIT=([0-9]{1,3})$");
     private QaLaunchProtocol(){}
     static boolean validId(String id){return "original".equals(id)||(id!=null&&id.matches("out-[0-9a-f]{32}\\.docx"));}
@@ -17,6 +17,12 @@ final class QaLaunchProtocol {
     static String script(String id,boolean generic,String nonce){
         if(!validId(id)||!validNonce(nonce))throw new IllegalArgumentException("Invalid synthetic launch request");
         return "am start -n "+COMPONENT+" --activity-clear-task --es fixture "+id+" --ez generic "+generic+" --es launchNonce "+nonce+"\n"+
+                "qa_rc=$?\nprintf '\\nOFFICE_QA_AM_EXIT=%d\\n' \"$qa_rc\"\nexit \"$qa_rc\"\n";
+    }
+    /** Fixed separate SAF control-only launch; no document URI, target launch or caller supplied command. */
+    static String controlOnlyScript(String nonce){
+        if(!validNonce(nonce))throw new IllegalArgumentException("Invalid synthetic control request");
+        return "am start -n "+COMPONENT+" --activity-clear-task --ez controlOnly true --es launchNonce "+nonce+"\n"+
                 "qa_rc=$?\nprintf '\\nOFFICE_QA_AM_EXIT=%d\\n' \"$qa_rc\"\nexit \"$qa_rc\"\n";
     }
     static ShellResult shellResult(String stdout,String stderr){
@@ -50,7 +56,7 @@ final class QaLaunchProtocol {
     }
     static boolean canAdvance(Receipt prior,Receipt next){
         if(prior==Receipt.STARTED)return next==Receipt.CONTROL_GRANT_READY||next==Receipt.INVALID_REQUEST||next==Receipt.SOURCE_PREPARE_FAILED||next==Receipt.CONTROL_GRANT_DENIED||next==Receipt.CONTROL_GRANT_FAILED;
-        if(prior==Receipt.CONTROL_GRANT_READY)return next==Receipt.DISPATCHED||next==Receipt.TARGET_START_DENIED||next==Receipt.TARGET_START_FAILED;
+        if(prior==Receipt.CONTROL_GRANT_READY)return next==Receipt.CONTROL_ONLY_READY||next==Receipt.DISPATCHED||next==Receipt.TARGET_START_DENIED||next==Receipt.TARGET_START_FAILED;
         return false;
     }
 }

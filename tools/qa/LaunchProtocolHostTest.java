@@ -45,10 +45,15 @@ public final class LaunchProtocolHostTest {
         String output="out-"+B+".docx";String[] expectedOutput={"am","start","-n",COMP,"--activity-clear-task","--es","fixture",output,"--ez","generic","true","--es","launchNonce",B};
         check(Arrays.equals(QaLaunchProtocol.script(output,true,B).split("\\n",2)[0].split(" "),expectedOutput));
         check(!script.contains(" -W ")&&!script.contains("--activity-new-task"));
+        String control=QaLaunchProtocol.controlOnlyScript(B);
+        String[] expectedControl={"am","start","-n",COMP,"--activity-clear-task","--ez","controlOnly","true","--es","launchNonce",B};
+        check(Arrays.equals(control.split("\\n",2)[0].split(" "),expectedControl));
+        check(!control.contains("--es fixture")&&!control.contains("--ez generic")&&!control.contains("--activity-new-task"));
+        rejects(()->QaLaunchProtocol.controlOnlyScript(B+";evil"));
         // Execute actual fixed script via local sh against mocked am command, no Android/ADB.
-        for(int code:new int[]{0,1}){
+        for(String command:new String[]{script,control})for(int code:new int[]{0,1}){
             ProcessBuilder pb=new ProcessBuilder("/bin/sh");pb.environment().put("PATH",args[0]+File.pathSeparator+System.getenv("PATH"));pb.environment().put("MOCK_RC",Integer.toString(code));
-            java.lang.Process proc=pb.start();try(OutputStream in=proc.getOutputStream()){in.write(script.getBytes(StandardCharsets.UTF_8));}
+            java.lang.Process proc=pb.start();try(OutputStream in=proc.getOutputStream()){in.write(command.getBytes(StandardCharsets.UTF_8));}
             String out=new String(proc.getInputStream().readAllBytes(),StandardCharsets.UTF_8),err=new String(proc.getErrorStream().readAllBytes(),StandardCharsets.UTF_8);
             check(proc.waitFor(5,TimeUnit.SECONDS));eq(proc.exitValue(),code);eq(QaLaunchProtocol.shellResult(out,err),code==0?ShellResult.ACCEPTED:ShellResult.PERMISSION_DENIED);
         }
@@ -62,6 +67,7 @@ public final class LaunchProtocolHostTest {
         check(LaunchReceipt.begin(helper,B));eq(LaunchReceipt.read(helper,A),Receipt.NONE);eq(LaunchReceipt.read(helper,B),Receipt.STARTED);
         check(LaunchReceipt.advance(helper,B,Receipt.CONTROL_GRANT_DENIED));check(!LaunchReceipt.advance(helper,B,Receipt.DISPATCHED));eq(LaunchReceipt.read(helper,B),Receipt.CONTROL_GRANT_DENIED);
         check(LaunchReceipt.begin(helper,A));check(LaunchReceipt.advance(helper,A,Receipt.SOURCE_PREPARE_FAILED));check(!LaunchReceipt.advance(helper,A,Receipt.DISPATCHED));
+        check(LaunchReceipt.begin(helper,B));check(LaunchReceipt.advance(helper,B,Receipt.CONTROL_GRANT_READY));check(LaunchReceipt.advance(helper,B,Receipt.CONTROL_ONLY_READY));eq(LaunchReceipt.read(helper,B),Receipt.CONTROL_ONLY_READY);check(!LaunchReceipt.advance(helper,B,Receipt.DISPATCHED));
         eq(QaLaunchProtocol.receiptFor(A,B,"DISPATCHED"),Receipt.NONE);eq(QaLaunchProtocol.receiptFor(A,A,"arbitrary"),Receipt.NONE);
         System.out.println("Host launch protocol checks passed: "+checks);
     }

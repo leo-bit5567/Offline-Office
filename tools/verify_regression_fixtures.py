@@ -67,7 +67,16 @@ def verify(root):
         assert z.infolist()[0].filename=="mimetype" and z.infolist()[0].compress_type==ZIP_STORED
         assert {"OEBPS/one.xhtml","OEBPS/two.xhtml","OEBPS/chart.png","OEBPS/style.css"}.issubset(z.namelist())
         assert "EPUB-EDIT-ME-001" in z.read("OEBPS/one.xhtml").decode() and "اللغة العربية — اختبار" in z.read("OEBPS/one.xhtml").decode()
-    assert len(Document(root/"qa/standard-junit/app/src/main/assets/office-rich.docx").tables)==1
+    qa=root/"qa/standard-junit/app/src/main/assets/office-rich.docx"
+    assert len(Document(qa).tables)==1
+    ns={"w":"http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    q=etree.fromstring(read(qa)["word/document.xml"])
+    keyed=q.xpath("//w:color[translate(@w:val,'abcdef','ABCDEF')='D000A0']",namespaces=ns)
+    if len(keyed)!=1 or keyed[0].getparent().tag!="{"+ns["w"]+"}rPr" or keyed[0].getparent().getparent().tag!="{"+ns["w"]+"}r":
+        raise ValueError("Synthetic QA marker color must be unique in a text run")
+    colored=keyed[0].getparent().getparent()
+    if "".join(colored.xpath(".//w:t/text()",namespaces=ns))!="EDIT-ME-001: replace this sentence.":
+        raise ValueError("Synthetic QA marker color bound to wrong text")
     print("PASS: edited-pair exact part changes, PPTX lexical and relationship guards, notes/table adversaries, DOCX revisions/comment/footnote, XLSX formulas/chart/validation/name, ODF image/mimetype, EPUB baseline, QA DOCX")
 
 if __name__=="__main__":

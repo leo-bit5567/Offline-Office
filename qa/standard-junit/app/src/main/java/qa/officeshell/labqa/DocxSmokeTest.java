@@ -9,6 +9,8 @@ import android.graphics.Rect;
 import android.os.*;
 import android.net.Uri;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.KeyEvent;
+import android.util.Log;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.webkit.WebView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -30,6 +32,8 @@ public final class DocxSmokeTest {
     static final long WAIT=90000;
     private static final String READY="DOCX ready. Save a separate copy when finished.";
     Instrumentation instr;Context ctx;UiDevice device;File evidence;
+    private QaColorMarkerGeometry.Region colorOriginal,colorEdited;
+    private boolean colorEligible,initialProbe;
     @Rule public final QaTrace trace=new QaTrace(QaTrace.Group.DOCX);
     @Before public void setup()throws Exception{setup(trace);}
     void setup(QaTrace t)throws Exception{
@@ -50,13 +54,21 @@ public final class DocxSmokeTest {
     @Test public void c_actualGrantedDocxVisibleEditSaveReopen()throws Exception{
         identity();
         try{
-            trace.stage(LAUNCH_ORIGINAL);launcher("original",false);
+            trace.stage(LAUNCH_ORIGINAL);launcher("original",false,QaColorMarkerLocator.ORIGINAL_SHA256);
+            colorEligible=QaColorMarkerLocator.ORIGINAL_SHA256.equals(sha(original()));
+            QaTrace.require(colorEligible,CONTENT_REJECTED);
             trace.stage(EDITOR_READY);editorReady("office-rich.docx");
-            trace.stage(DOCUMENT_VISIBLE);UiObject2 marker=documentText(MARKER);
-            trace.stage(EDIT_INPUT);marker.click();device.waitForIdle(500);String input=device.executeShellCommand("input text "+TOKEN);QaTrace.require(!input.contains("Error")&&!input.contains("Exception"),INPUT_FAILED);
-            trace.stage(EDIT_VISIBLE);await(By.pkg(APP).textContains(TOKEN));
+            trace.stage(DOCUMENT_VISIBLE);MarkerPoint marker=visibleMarker(QaColorMarkerLocator.Phase.ORIGINAL);
+            trace.stage(EDIT_INPUT);
+            QaTrace.require(APP.equals(device.getCurrentPackageName()),INPUT_FAILED);
+            QaTrace.require(device.click(marker.x,marker.y),INPUT_FAILED);
+            device.waitForIdle(500);
+            QaTrace.require(device.pressKeyCode(KeyEvent.KEYCODE_MOVE_END),INPUT_FAILED);
+            String input=device.executeShellCommand("input text "+TOKEN);QaTrace.require(!input.contains("Error")&&!input.contains("Exception"),INPUT_FAILED);
+            trace.stage(EDIT_VISIBLE);hideImeIfVisible();visibleMarker(QaColorMarkerLocator.Phase.EDITED);
             trace.stage(IME_CHECK);hideImeIfVisible();
             trace.stage(SOURCE_READ);byte[] before=original();String originalHash=sha(before);
+            QaTrace.require(QaColorMarkerLocator.ORIGINAL_SHA256.equals(originalHash),CONTENT_REJECTED);
             trace.stage(CONTROL_PREPARE);setMode("ok");Set<String> ids=outputs();
             // A visible disabled control must not be clicked while private recovery serializes.
             trace.stage(SAVE_ENABLED);saveEnabled().click();
@@ -68,9 +80,12 @@ public final class DocxSmokeTest {
             trace.stage(OUTPUT_VERIFY);try{DocxIndependent.verify(before,exported,TOKEN);}catch(Exception|AssertionError rejected){QaTrace.require(false,CONTENT_REJECTED);}
             trace.stage(ORIGINAL_UNCHANGED);QaTrace.require(originalHash.equals(sha(original())),ORIGINAL_CHANGED);
             trace.stage(EVIDENCE_WRITE);try(FileOutputStream s=new FileOutputStream(new File(evidence,"edited-output.docx"))){s.write(exported);s.getFD().sync();}
-            trace.stage(REOPEN_LAUNCH);launcher(id,false);
+            String exportedSha=sha(exported);
+            trace.stage(REOPEN_LAUNCH);launcher(id,false,exportedSha);
             trace.stage(REOPEN_READY);editorReady(outputName);
-            trace.stage(REOPEN_VISIBLE);documentText(TOKEN);
+            trace.stage(REOPEN_VISIBLE);visibleMarker(QaColorMarkerLocator.Phase.REOPENED);
+            Uri reopened=OutputProvider.uri(id);QaTrace.require(ctx.checkUriPermission(reopened,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED,LAUNCH_SOURCE_GRANT_MISSING);
+            proveSourceRead(id,reopened,exportedSha);QaTrace.require(QaColorMarkerLocator.ORIGINAL_SHA256.equals(sha(original())),ORIGINAL_CHANGED);
             trace.stage(CLEANUP);setMode("ok");
             trace.stage(COMPLETE);
         }finally{
@@ -93,7 +108,7 @@ public final class DocxSmokeTest {
         t.stage(IDENTITY_WEBVIEW);PackageInfo w=WebView.getCurrentWebViewPackage();QaTrace.require(w!=null&&w.versionName!=null,WEBVIEW_UNAVAILABLE);
     }
     boolean resolves(PackageManager pm,Intent i){return pm.queryIntentActivities(i,PackageManager.MATCH_DEFAULT_ONLY).stream().anyMatch(x->APP.equals(x.activityInfo.packageName));}
-    void launcher(String id,boolean generic)throws Exception{
+    void launcher(String id,boolean generic,String expectedSha)throws Exception{
         QaTrace.require(QaLaunchProtocol.validId(id),LAUNCH_FAILED);
         String nonce=UUID.randomUUID().toString().replace("-","");
         // No -W: the helper forwards immediately and may never draw the activity that -W waits for.
@@ -102,12 +117,12 @@ public final class DocxSmokeTest {
         Uri source="original".equals(id)?FixtureProvider.SOURCE:OutputProvider.uri(id);
         long end=SystemClock.elapsedRealtime()+10000;
         while(SystemClock.elapsedRealtime()<end){
-            if(ctx.checkUriPermission(source,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED){proveSourceRead(id,source);return;}
+            if(ctx.checkUriPermission(source,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED){proveSourceRead(id,source,expectedSha);return;}
             SystemClock.sleep(100);
         }
         QaTrace.require(false,LAUNCH_SOURCE_GRANT_MISSING);
     }
-    private void proveSourceRead(String id,Uri source)throws Exception{
+    private void proveSourceRead(String id,Uri source,String expectedSha)throws Exception{
         // Independent, byte- and time-bounded read of the actual URI the app was granted.
         ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-source-read");t.setDaemon(true);return t;});
         Future<Boolean> read=worker.submit(()->{
@@ -116,7 +131,7 @@ public final class DocxSmokeTest {
                 if(in==null)throw new IOException("Synthetic source unavailable");direct=DocxIndependent.read(in,4*1024*1024);
             }
             byte[] expected="original".equals(id)?original():bytes(Uri.withAppendedPath(Uri.withAppendedPath(ControlProvider.BASE,"output"),id));
-            return direct.length>0&&Arrays.equals(direct,expected);
+            return DocxIndependent.exactSourceBytes(direct,expected,expectedSha);
         });
         try{QaTrace.require(read.get(10,TimeUnit.SECONDS),LAUNCH_SOURCE_BYTES_MISMATCH);}
         catch(TimeoutException timeout){QaTrace.require(false,LAUNCH_SOURCE_READ_TIMEOUT);}
@@ -136,6 +151,7 @@ public final class DocxSmokeTest {
             try{state=QaLaunchProtocol.Receipt.valueOf(raw);}catch(IllegalArgumentException|NullPointerException malformed){QaTrace.require(false,HELPER_RECEIPT_FAILED);return;}
             switch(state){
                 case DISPATCHED:return;
+                case CONTROL_ONLY_READY:QaTrace.require(false,HELPER_RECEIPT_FAILED);return;
                 case NONE:case STARTED:case CONTROL_GRANT_READY:break;
                 case INVALID_REQUEST:QaTrace.require(false,HELPER_INVALID_REQUEST);return;
                 case SOURCE_PREPARE_FAILED:QaTrace.require(false,HELPER_SOURCE_PREPARE_FAILED);return;
@@ -170,22 +186,80 @@ public final class DocxSmokeTest {
         QaTrace.require(device.hasObject(By.pkg(APP).res("document_name").text(expectedName)),DOCUMENT_NAME_MISSING);
         QaTrace.require(false,EDITOR_READY_TIMEOUT);
     }
-    private UiObject2 documentText(String token)throws Exception{
-        // First wait for an actual accessible, nonzero text node. If offscreen after native ready,
-        // perform only bounded real user swipes inside the visible WebView, not DOM injection.
-        long deadline=SystemClock.elapsedRealtime()+WAIT;
-        BySelector text=By.pkg(APP).textContains(token);
-        for(int i=0;i<4;i++){
-            UiObject2 node=device.wait(Until.findObject(text),Math.min(6000,Math.max(1,deadline-SystemClock.elapsedRealtime())));
-            if(node!=null){Rect b=node.getVisibleBounds();if(b.width()>0&&b.height()>0)return node;}
-            if(i==3)break;
-            UiObject2 surface=device.wait(Until.findObject(By.pkg(APP).clazz("android.webkit.WebView")),5000);
-            QaTrace.require(surface!=null,WEB_SURFACE_MISSING);Rect b=surface.getVisibleBounds();
-            QaTrace.require(b.width()>20&&b.height()>40,WEB_SURFACE_MISSING);
-            device.swipe(b.centerX(),b.top+b.height()*4/5,b.centerX(),b.top+b.height()/5,18);
+    private static final class MarkerPoint{
+        final int x,y; MarkerPoint(int x,int y){this.x=x;this.y=y;}
+    }
+    private boolean diagnostic(QaAxProbe.Phase phase){
+        try{return QaAxProbe.reportFailure(instr.getUiAutomation(),phase);}
+        catch(RuntimeException ignored){return false; /* no raw diagnostic content */}
+    }
+    private static boolean fallbackAllowed(QaCharacterMarkerLocator.ResultCode reason){
+        // A missing/unusable range is different from positive ambiguity, wrong window,
+        // failed mode restoration, or a stale scan. Those never authorize fallback.
+        return reason==QaCharacterMarkerLocator.ResultCode.NO_TEXT||
+            reason==QaCharacterMarkerLocator.ResultCode.NO_CHARACTER_DATA||
+            reason==QaCharacterMarkerLocator.ResultCode.INVALID_GEOMETRY||
+            reason==QaCharacterMarkerLocator.ResultCode.PIXEL_NOT_CORROBORATED;
+    }
+    private static boolean unsafeAx(QaCharacterMarkerLocator.ResultCode reason){
+        return reason==QaCharacterMarkerLocator.ResultCode.RESTORE_FAILED||reason==QaCharacterMarkerLocator.ResultCode.TIMEOUT||
+            reason==QaCharacterMarkerLocator.ResultCode.ERROR||reason==QaCharacterMarkerLocator.ResultCode.MODE_UNAVAILABLE;
+    }
+    private static boolean unsafeColor(QaColorMarkerLocator.Result color){
+        if(color==null)return false;
+        return color.code==QaColorMarkerLocator.Code.RESTORE_FAILED||color.code==QaColorMarkerLocator.Code.TIMEOUT||
+            color.code==QaColorMarkerLocator.Code.ERROR||color.code==QaColorMarkerLocator.Code.MODE_UNAVAILABLE;
+    }
+    private MarkerPoint visibleMarker(QaColorMarkerLocator.Phase phase){
+        boolean initial=phase==QaColorMarkerLocator.Phase.ORIGINAL;
+        boolean reopen=phase==QaColorMarkerLocator.Phase.REOPENED;
+        long deadline=SystemClock.elapsedRealtime()+WAIT;boolean safeDiagnostic=true;
+        QaCharacterMarkerLocator.Marker token=initial?QaCharacterMarkerLocator.Marker.ORIGINAL:QaCharacterMarkerLocator.Marker.INSERTED;
+        for(int attempt=0;attempt<2&&SystemClock.elapsedRealtime()<deadline;attempt++){
+            QaCharacterMarkerLocator.Result ax=QaCharacterMarkerLocator.locateStable(instr.getUiAutomation(),token);
+            boolean exact=ax.code==QaCharacterMarkerLocator.ResultCode.FOUND;
+            // Color may establish a baseline for a later fallback even when exact AX succeeds.
+            boolean canColor=colorEligible&&(initial||colorOriginal!=null)&&(!reopen||colorEdited!=null);
+            if(!exact&&fallbackAllowed(ax.code)&&initial&&canColor&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
+            QaColorMarkerLocator.Result color=null;
+            // The color baseline is optional when exact AX and per-character pixels
+            // succeed. Reacquire exact geometry after any optional screenshot scan.
+            if(canColor&&(exact?!reopen:fallbackAllowed(ax.code))){
+                color=QaColorMarkerLocator.locateStable(instr.getUiAutomation(),ctx.getResources().getDisplayMetrics().density,phase,colorOriginal,colorEdited);
+                if(color.code==QaColorMarkerLocator.Code.FOUND){if(initial)colorOriginal=color.region;else if(!reopen)colorEdited=color.region;}
+            }
+            if(exact&&initial&&color!=null&&!unsafeColor(color)){
+                // Optional baseline scan may invalidate geometry; never use its stale
+                // coordinates after a failed fresh AX acquisition, even at deadline.
+                color=null;
+                if(SystemClock.elapsedRealtime()<deadline){
+                    ax=QaCharacterMarkerLocator.locateStable(instr.getUiAutomation(),token);
+                    exact=ax.code==QaCharacterMarkerLocator.ResultCode.FOUND;
+                    if(!exact&&canColor&&fallbackAllowed(ax.code)&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
+                    if(!exact&&canColor&&fallbackAllowed(ax.code)&&SystemClock.elapsedRealtime()<deadline)
+                        color=QaColorMarkerLocator.locateStable(instr.getUiAutomation(),ctx.getResources().getDisplayMetrics().density,phase,null,null);
+                    if(color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)colorOriginal=color.region;
+                }else{ax=QaCharacterMarkerLocator.Result.fail(QaCharacterMarkerLocator.ResultCode.TIMEOUT);exact=false;}
+            }
+            Log.i("OfflineOfficeMarker","QA_MARKER1 phase="+phase.name()+" ax="+ax.code.name()+" color="+(color==null?"NOT_CHECKED":color.code.name()));
+            // Never resume an interaction after the accessibility state is unrestored or a
+            // bounded worker may still be in flight, even if an earlier optional scan succeeded.
+            if(unsafeAx(ax.code)||unsafeColor(color)){safeDiagnostic=false;break;}
+            if(exact)return new MarkerPoint(ax.hit.x,ax.hit.y);
+            if(color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)return new MarkerPoint(color.region.tapX(),color.region.tapY());
+            if(!fallbackAllowed(ax.code))break;
+            if(attempt==0&&SystemClock.elapsedRealtime()<deadline){
+                UiObject2 surface=device.wait(Until.findObject(By.pkg(APP).clazz("android.webkit.WebView")),2500);
+                QaTrace.require(surface!=null,WEB_SURFACE_MISSING);
+                Rect b=surface.getVisibleBounds();QaTrace.require(b.width()>20&&b.height()>40,WEB_SURFACE_MISSING);
+                // One bounded, actual user scroll. No JS/DOM access or whole-box click.
+                device.swipe(b.centerX(),b.top+b.height()*3/4,b.centerX(),b.top+b.height()/4,18);
+                device.waitForIdle(500);
+            }
         }
-        long remaining=Math.max(1,deadline-SystemClock.elapsedRealtime());UiObject2 node=device.wait(Until.findObject(text),remaining);
-        QaTrace.require(node!=null,NODE_TIMEOUT);return visible(node);
+        if(safeDiagnostic&&initial&&!initialProbe){initialProbe=true;diagnostic(QaAxProbe.Phase.INITIAL);}
+        if(safeDiagnostic&&reopen)diagnostic(QaAxProbe.Phase.REOPEN);
+        QaTrace.require(false,NODE_TIMEOUT);return null;
     }
     private void hideImeIfVisible(){
         // Only press Back when a genuine visible input-method accessibility window is observed.

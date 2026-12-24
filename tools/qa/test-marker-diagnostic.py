@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Synthetic marker wire and actual shell control tests; no Android runtime or image data."""
+import importlib.util,json,os,pathlib,re,subprocess,tempfile,unittest
+HERE=pathlib.Path(__file__).parent
+def load(name):
+    sp=importlib.util.spec_from_file_location(name,HERE/(name+".py"))
+    mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);return mod
+cap=load("capture-marker-diagnostic");fixture=load("test-runtime-diagnostics")
+v=fixture.v
+def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND"):
+    return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER1 phase={phase} ax={ax} color={color}\n"
+def full():
+    return wire()+wire("EDITED","FOUND","NOT_CHECKED")+wire("REOPENED","FOUND","NOT_CHECKED")
+def failure(stage,reason="NODE_TIMEOUT"):
+    a,b,c=v.SEQUENCES[v.DOCX]
+    return fixture.case(v.DOCX,a)+fixture.case(v.DOCX,b)+fixture.case(v.DOCX,c,stage,reason)+"FAILURES!!!\nINSTRUMENTATION_CODE: -1\n"
+
+class Marker(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.root=pathlib.Path(self.temp.name)
+        self.adb=self.root/"fake-adb";self.adb.write_text("""#!/bin/sh
+case "$*" in
+ *OfflineOfficeMarker:I*) echo used >> "$MARK_CALLS"; if [ "${MARK_DELAY:-0}" = 1 ]; then exec sleep 4; fi; cat "$MARK_RAW";exit "${MARK_RC:-0}";;
+ *OfflineOfficeAX:I*) exit 0;;
+ *OfflineOfficeWeb:I*) printf 'I OfflineOfficeWeb: DOCX state=READY\\n';exit 0;;
+ *) cat "$JUNIT_RAW";exit 0;;
+esac
+""")
+        self.adb.chmod(0o700);self.raw=self.root/"raw";self.raw.write_text(full());self.junit=self.root/"junit";self.calls=self.root/"calls"
+        self.env=dict(os.environ,MARK_RAW=str(self.raw),MARK_CALLS=str(self.calls),JUNIT_RAW=str(self.junit))
+        self.old=dict(os.environ);os.environ.update(self.env)
+    def tearDown(self):
+        os.environ.clear();os.environ.update(self.old);self.temp.cleanup()
+    def test_exact_java_enum_inventory(self):
+        root=HERE.parent.parent/"qa/standard-junit/app/src/main/java/qa/officeshell/labqa"
+        def enum(file,name):
+            text=(root/file).read_text();return set(re.findall(r"\b[A-Z][A-Z_]+\b",text.split("enum "+name+" {",1)[1].split("}",1)[0]))
+        self.assertEqual(enum("QaCharacterMarkerLocator.java","ResultCode"),cap.AX)
+        self.assertEqual(enum("QaColorMarkerLocator.java","Code")|{"NOT_CHECKED"},cap.COLOR)
+        self.assertEqual(enum("QaColorMarkerLocator.java","Phase"),set(cap.PHASES))
+    def test_valid_six_bounded_ordered_attempts(self):
+        text="".join(wire(p)+wire(p,"FOUND","NOT_CHECKED") for p in cap.PHASES)
+        s=cap.interpret(text.encode(),3,3);self.assertEqual(s["status"],"OBSERVED")
+        self.assertEqual(len(s["observations"]),6)
+        self.assertIn("AX NO_CHARACTER_DATA / color FOUND",cap.report(s));self.assertNotIn("PASS",cap.report(s))
+    def test_failure_current_stage_may_have_no_attempt(self):
+        for text,a,r,status in (("",1,0,"UNAVAILABLE"),(wire(),2,1,"OBSERVED"),(wire()+wire("EDITED"),3,2,"OBSERVED"),(wire(),3,2,"MALFORMED"),(wire("EDITED"),2,1,"MALFORMED"),(wire()+wire("EDITED"),1,0,"MALFORMED")):
+            self.assertEqual(cap.interpret(text.encode(),a,r)["status"],status)
+    def test_unknown_malformed_overflow_privacy(self):
+        bad=[wire(ax="PRIVATE_TEXT"),wire(color="X_123"),wire().replace("\n"," x=421 y=99\n"),wire()+wire()+wire(),wire()+wire("EDITED")+wire(),wire().replace("OfflineOfficeMarker","OtherTag"),"private-file-name\n",wire()+wire("REOPENED")]
+        for text in bad:
+            s=cap.interpret(text.encode(),3,2)
+            self.assertEqual(s["status"],"MALFORMED")
+            self.assertEqual(s["observations"],[])
+            self.assertNotIn("PRIVATE_TEXT",cap.report(s))
+        self.assertEqual(cap.interpret(b"x"*(cap.LIMIT+1),3,3)["status"],"OVERFLOW")
+    def test_read_cap_timeout_nonzero(self):
+        self.assertEqual(cap.collect(str(self.adb),3,3,limit=16)["status"],"OVERFLOW")
+        os.environ["MARK_DELAY"]="1";self.assertEqual(cap.collect(str(self.adb),3,3,seconds=.1)["status"],"TIMEOUT")
+        os.environ["MARK_DELAY"]="0";os.environ["MARK_RC"]="7";self.assertEqual(cap.collect(str(self.adb),3,3)["status"],"ADB_ERROR")
+    def test_stage_scope_from_verified_runner(self):
+        p=self.root/"summary"
+        cases=[(fixture.good(v.DOCX),(3,3)),(failure("EDITOR_READY"),(0,0)),(failure("DOCUMENT_VISIBLE"),(1,0)),(failure("EDIT_INPUT"),(1,1)),(failure("EDIT_VISIBLE"),(2,1)),(failure("REOPEN_READY"),(2,2)),(failure("REOPEN_VISIBLE"),(3,2)),(failure("CLEANUP"),(3,3)),(failure("DOCUMENT_VISIBLE")+fixture.trailer(v.DOCX),(0,0))]
+        for raw,expected in cases:
+            p.write_text(json.dumps(v.diagnose(raw,3,v.DOCX)));self.assertEqual(cap.scope(p),expected)
+        p.unlink();self.assertEqual(cap.scope(p),(0,0))
+    def test_report_revalidates_no_injected_or_forged_scope(self):
+        s=cap.interpret(full().encode(),3,3);s["observations"][0]["ax"]="PRIVATE_TEXT"
+        with self.assertRaises(ValueError):cap.report(s)
+        p=self.root/"summary";p.write_text(json.dumps(cap.interpret(full().encode(),3,3)))
+        j=self.root/"j";j.write_text(json.dumps(v.diagnose(failure("DOCUMENT_VISIBLE"),3,v.DOCX)))
+        run=subprocess.run(["python3",str(HERE/"capture-marker-diagnostic.py"),"report",str(p),str(j)],capture_output=True,text=True)
+        self.assertNotEqual(run.returncode,0);self.assertEqual(run.stdout,"")
+    def test_actual_runner_function_diagnostic_never_changes_gate(self):
+        script=(HERE/"run-public-qa.sh").read_text();fn="run_runtime(){"+script.split("run_runtime(){",1)[1].split("\n}\nPHASE=visible_docx",1)[0]+"\n}\n"
+        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
+            if self.calls.exists():self.calls.unlink()
+            self.raw.write_text(text);self.junit.write_text(raw)
+            env=dict(self.env,ADB=str(self.adb),WORK=str(self.root),LOG=str(self.root/"private-log"),APP_SHA="a"*64,APP_SIGNER="b"*64)
+            run=subprocess.run(["bash","-c","set -uo pipefail\n"+fn+"run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3; rc=$?; printf '%s %s\\n' \"$rc\" \"$PASSED_DOCX\"; exit \"$rc\""],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
+            self.assertEqual(run.returncode,code,run.stderr);self.assertEqual(run.stdout.strip(),f"{code} {passed}")
+            self.assertEqual(self.calls.exists(),called)
+            s=json.loads((self.root/"docx-marker-summary.json").read_text());self.assertEqual(s["status"],status)
+            self.assertNotIn("private-data",run.stdout+run.stderr+json.dumps(s))
+    def test_actual_finish_summary_cleanup(self):
+        script=(HERE/"run-public-qa.sh").read_text();fn="finish(){"+script.split("finish(){",1)[1].split("\n}\ntrap finish EXIT",1)[0]+"\n}\n"
+        w=self.root/"work";w.mkdir();(w/"docx-summary.json").write_text(json.dumps(v.diagnose(fixture.good(v.DOCX),3,v.DOCX)))
+        (w/"docx-marker-summary.json").write_text(json.dumps(cap.interpret(full().encode(),3,3)));(w/"raw").write_text("PRIVATE_DATA")
+        env=dict(os.environ,HERE=str(HERE),WORK=str(w),ADB="",EMU_PID="",PHASE="complete",STATUS="PASS",ACCEL="1",PASSED_JVM="117",PASSED_DOCX="3",PASSED_SAF="6",PASSED_INDEPENDENT="1",DOCX_COMMAND="OK",DOCX_PARSER="PASS",SAF_COMMAND="OK",SAF_PARSER="PASS",SUMMARY_PATH="")
+        run=subprocess.run(["bash","-c","set -uo pipefail\nexec 3>&1\n"+fn+"trap finish EXIT\nexit 0"],env=env,capture_output=True,text=True)
+        self.assertEqual(run.returncode,0);self.assertIn("DOCX marker locator attempts (diagnostic only): OBSERVED",run.stdout);self.assertNotIn("PRIVATE_DATA",run.stdout+run.stderr);self.assertFalse(w.exists())
+if __name__=="__main__":unittest.main()

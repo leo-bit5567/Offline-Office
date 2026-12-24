@@ -1,0 +1,193 @@
+package qa.officeshell.labqa;
+
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.UiAutomation;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Bitmap;
+import android.view.accessibility.AccessibilityWindowInfo;
+import android.view.Display;
+import android.os.Bundle;
+import android.os.Parcelable;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.*;
+
+/** Private test-only proposed locator. No DOM/JS, description fallback, rectangle-only match,
+ * coordinate guessing, screenshot persistence, click, logging, or production app changes. Not device-tested. */
+final class QaCharacterMarkerLocator {
+    enum Marker { ORIGINAL("EDIT-ME-001"), INSERTED("QAJUNITINSERT2026"); final String token;Marker(String s){token=s;} }
+    enum ResultCode { FOUND, NO_ROOT, WRONG_WINDOW, NO_WEBVIEW, MULTIPLE_WEBVIEWS, NO_TEXT, DUPLICATE_TEXT, NO_CHARACTER_DATA, INVALID_GEOMETRY, PIXEL_NOT_CORROBORATED, SCREENSHOT_UNAVAILABLE, WINDOW_OCCLUDED, AMBIGUOUS, LIMIT, TIMEOUT, MODE_UNAVAILABLE, RESTORE_FAILED, STALE, ERROR }
+    static final class Result {
+        final ResultCode code;final QaExactMarkerGeometry.Hit hit;final int window;
+        Result(ResultCode c,QaExactMarkerGeometry.Hit h,int window){code=c;hit=h;this.window=window;}
+        static Result fail(ResultCode c){return new Result(c,null,-1);}
+    }
+    private static final String APP="org.example.officeshell.office.qa",WEB="android.webkit.WebView";
+    private static final String OFFSCREEN="AccessibilityNodeInfo.offscreen";
+    private static final String KEY=AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY;
+    private static final int MAX_NODES=768,MAX_CHILD_QUERIES=1536,MAX_DEPTH=24,MAX_REQUESTS=12;
+    private static final long WALK_MS=3500,SCAN_MS=6000;
+    private static QaExactMarkerGeometry.Box box(Rect b){return new QaExactMarkerGeometry.Box(b.left,b.top,b.right,b.bottom);}
+    private static QaExactMarkerGeometry.Box box(RectF b){return new QaExactMarkerGeometry.Box(b.left,b.top,b.right,b.bottom);}
+    private static boolean ours(AccessibilityNodeInfo n){return n!=null&&n.getPackageName()!=null&&APP.contentEquals(n.getPackageName());}
+    private static boolean web(AccessibilityNodeInfo n){return ours(n)&&n.getClassName()!=null&&WEB.contentEquals(n.getClassName());}
+    private static boolean offscreen(AccessibilityNodeInfo n){return n.getExtras().getBoolean(OFFSCREEN,false);}
+    private static Rect bounds(AccessibilityNodeInfo n){Rect b=new Rect();n.getBoundsInScreen(b);return b;}
+    private static String boundedText(AccessibilityNodeInfo n){CharSequence t=n.getText();return t==null?null:t.length()>QaExactMarkerGeometry.MAX_TEXT?null:t.toString();}
+    private static final class Walker {
+        final long deadline=SystemClock.elapsedRealtime()+WALK_MS;final Marker marker;final int window;
+        final Rect rootBounds;final List<QaExactMarkerGeometry.Hit> candidates=new ArrayList<>(),leafCandidates=new ArrayList<>();
+        int nodes,queries,requests,webviews,matches;boolean limited,duplicate,invalid;
+        Walker(Marker marker,int window,Rect rootBounds){this.marker=marker;this.window=window;this.rootBounds=rootBounds;}
+        boolean step(int depth){if(++nodes>MAX_NODES||depth>MAX_DEPTH||SystemClock.elapsedRealtime()>deadline||Thread.currentThread().isInterrupted()){limited=true;return false;}return true;}
+        boolean childStep(){if(++queries>MAX_CHILD_QUERIES||SystemClock.elapsedRealtime()>deadline||Thread.currentThread().isInterrupted()){limited=true;return false;}return true;}
+        void discover(AccessibilityNodeInfo n,int depth){
+            if(n==null||!step(depth))return;
+            if(web(n)&&n.getWindowId()==window&&n.isVisibleToUser()&&!offscreen(n)){
+                Rect v=bounds(n);if(!v.intersect(rootBounds)||v.width()<20||v.height()<40)return;
+                webviews++;if(webviews>1)return;
+                inspect(n,v,v,depth);return;
+            }
+            for(int i=0,end=n.getChildCount();i<end&&!limited&&childStep();i++){
+                AccessibilityNodeInfo c=n.getChild(i);try{discover(c,depth+1);}finally{if(c!=null)c.recycle();}
+            }
+        }
+        void inspect(AccessibilityNodeInfo n,Rect viewport,Rect ancestorClip,int depth){
+            if(n==null||!step(depth))return;
+            // Every exposed ancestor must be visible and contribute to the visible clipping path.
+            // Host evidence shows an internal generic ancestor clips the document desk, not only WebView bounds.
+            if(!ours(n)||n.getWindowId()!=window||!n.isVisibleToUser()||offscreen(n))return;
+            Rect initial=bounds(n),nextClip=new Rect(ancestorClip);if(initial.isEmpty()||!nextClip.intersect(initial))return;
+            CharSequence raw=n.getText();
+            if(raw!=null&&raw.length()>QaExactMarkerGeometry.MAX_TEXT){limited=true;return;}
+            String value=boundedText(n);int at=QaExactMarkerGeometry.uniqueIndex(value,marker.token);
+            if(at==-2)duplicate=true;
+            if(at>=0){matches++;request(n,viewport,ancestorClip,value,at);}
+            for(int i=0,end=n.getChildCount();i<end&&!limited&&childStep();i++){
+                AccessibilityNodeInfo c=n.getChild(i);try{inspect(c,viewport,nextClip,depth+1);}finally{if(c!=null)c.recycle();}
+            }
+        }
+        void request(AccessibilityNodeInfo n,Rect viewport,Rect ancestorClip,String before,int at){
+            Rect initial=bounds(n);if(initial.isEmpty()||!Rect.intersects(initial,ancestorClip))return;
+            boolean leaf=n.getChildCount()==0&&!n.isScrollable()&&n.getClassName()!=null&&"android.widget.TextView".contentEquals(n.getClassName());
+            if(n.getAvailableExtraData()==null||!n.getAvailableExtraData().contains(KEY))return;
+            if(++requests>MAX_REQUESTS||SystemClock.elapsedRealtime()>deadline){limited=true;return;}
+            Bundle args=new Bundle();args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX,at);
+            args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH,marker.token.length());
+            // Framework refresh writes fresh extras. Reject stale text/window/visibility or changed bounds.
+            if(!n.refreshWithExtraData(KEY,args)||!ours(n)||n.getWindowId()!=window||!n.isVisibleToUser()||offscreen(n)||!before.equals(boundedText(n))||!initial.equals(bounds(n))){invalid=true;return;}
+            Parcelable[] data=n.getExtras().getParcelableArray(KEY);
+            if(data==null||data.length!=marker.token.length()){invalid=true;return;}
+            List<QaExactMarkerGeometry.Box> glyphs=new ArrayList<>(data.length);
+            for(Parcelable p:data){if(!(p instanceof RectF)){invalid=true;return;}glyphs.add(box((RectF)p));}
+            QaExactMarkerGeometry.Hit hit=QaExactMarkerGeometry.range(box(viewport),box(ancestorClip),box(initial),glyphs,marker.token.length());
+            if(hit.code==QaExactMarkerGeometry.Code.FOUND){candidates.add(hit);if(leaf)leafCandidates.add(hit);}else invalid=true;
+        }
+    }
+    private static Result scan(UiAutomation automation,Marker marker){
+        AccessibilityNodeInfo root=automation.getRootInActiveWindow();if(root==null)return Result.fail(ResultCode.NO_ROOT);
+        try{
+            if(!ours(root)||!root.isVisibleToUser())return Result.fail(ResultCode.WRONG_WINDOW);
+            Rect rb=bounds(root);if(rb.isEmpty())return Result.fail(ResultCode.WRONG_WINDOW);
+            Walker w=new Walker(marker,root.getWindowId(),rb);w.discover(root,0);
+            if(w.limited)return Result.fail(ResultCode.LIMIT);
+            if(w.webviews==0)return Result.fail(ResultCode.NO_WEBVIEW);if(w.webviews!=1)return Result.fail(ResultCode.MULTIPLE_WEBVIEWS);
+            if(w.duplicate)return Result.fail(ResultCode.DUPLICATE_TEXT);if(w.matches==0)return Result.fail(ResultCode.NO_TEXT);
+            QaExactMarkerGeometry.Hit hit=QaExactMarkerGeometry.unique(w.candidates);
+            if(hit.code==QaExactMarkerGeometry.Code.AMBIGUOUS)return Result.fail(ResultCode.AMBIGUOUS);
+            if(hit.code!=QaExactMarkerGeometry.Code.FOUND)return Result.fail(w.invalid?ResultCode.INVALID_GEOMETRY:ResultCode.NO_CHARACTER_DATA);
+            // Prefer a narrow exact leaf when available. Aggregate-only exact character geometry
+            // is not a public result until the screenshot corroboration below succeeds.
+            QaExactMarkerGeometry.Hit leaf=QaExactMarkerGeometry.unique(w.leafCandidates);
+            if(leaf.code==QaExactMarkerGeometry.Code.AMBIGUOUS)return Result.fail(ResultCode.AMBIGUOUS);
+            if(leaf.code==QaExactMarkerGeometry.Code.FOUND){if(!QaExactMarkerGeometry.sameVisualRange(hit,leaf))return Result.fail(ResultCode.AMBIGUOUS);hit=leaf;}
+            return new Result(ResultCode.FOUND,hit,w.window);
+        }finally{root.recycle();}
+    }
+    private static Result boundedScan(UiAutomation automation,Marker marker){
+        ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-marker-range");t.setDaemon(true);return t;});
+        Future<Result> future=worker.submit(()->scan(automation,marker));
+        try{return future.get(SCAN_MS,TimeUnit.MILLISECONDS);}
+        catch(TimeoutException e){return Result.fail(ResultCode.TIMEOUT);}
+        catch(InterruptedException e){Thread.currentThread().interrupt();return Result.fail(ResultCode.ERROR);}
+        catch(ExecutionException|RuntimeException e){return Result.fail(ResultCode.ERROR);}
+        finally{future.cancel(true);worker.shutdownNow();}
+    }
+    /** Reject any higher-layer visible window intersecting the exact range. Default display only. */
+    private static boolean windowClear(UiAutomation automation,Result result){
+        List<AccessibilityWindowInfo> windows=automation.getWindows();if(windows==null||windows.isEmpty())return false;
+        try{
+            AccessibilityWindowInfo target=null;for(AccessibilityWindowInfo w:windows)if(w.getId()==result.window){if(target!=null)return false;target=w;}
+            if(target==null||target.getDisplayId()!=Display.DEFAULT_DISPLAY)return false;
+            Rect rb=new Rect();target.getBoundsInScreen(rb);QaExactMarkerGeometry.Box range=result.hit.range;
+            if(!box(rb).contains(range,1f))return false;
+            for(AccessibilityWindowInfo w:windows){
+                if(w.getDisplayId()!=Display.DEFAULT_DISPLAY||w.getId()==target.getId()||w.getLayer()<=target.getLayer())continue;
+                Rect wb=new Rect();w.getBoundsInScreen(wb);if(box(wb).intersection(range).valid())return false;
+            }
+            return true;
+        }finally{for(AccessibilityWindowInfo w:windows)if(w!=null)w.recycle();}
+    }
+    /** Never persist pixels, never return a bitmap or OCR contents from the worker. */
+    private static ResultCode pixels(UiAutomation automation,Marker marker,Result result){
+        ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-marker-pixels");t.setDaemon(true);return t;});
+        Future<ResultCode> future=worker.submit(()->{
+            Bitmap raw=null,copy=null;
+            try{
+                if(!windowClear(automation,result))return ResultCode.WINDOW_OCCLUDED;
+                raw=automation.takeScreenshot();if(raw==null)return ResultCode.SCREENSHOT_UNAVAILABLE;
+                int w=raw.getWidth(),h=raw.getHeight();if(w<=0||h<=0||w>4096||h>4096||(long)w*h>12_000_000L)return ResultCode.SCREENSHOT_UNAVAILABLE;
+                if(raw.getConfig()==Bitmap.Config.HARDWARE){copy=raw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return ResultCode.SCREENSHOT_UNAVAILABLE;}
+                final Bitmap image=copy==null?raw:copy;
+                QaMarkerPixelEvidence.Pixels source=new QaMarkerPixelEvidence.Pixels(){public int width(){return image.getWidth();}public int height(){return image.getHeight();}public int argb(int x,int y){return image.getPixel(x,y);}};
+                return QaMarkerPixelEvidence.check(source,result.hit,marker.token)==QaMarkerPixelEvidence.Code.CORROBORATED?ResultCode.FOUND:ResultCode.PIXEL_NOT_CORROBORATED;
+            }catch(RuntimeException e){return ResultCode.SCREENSHOT_UNAVAILABLE;}
+            finally{if(copy!=null)copy.recycle();if(raw!=null)raw.recycle();}
+        });
+        try{return future.get(SCAN_MS,TimeUnit.MILLISECONDS);}
+        catch(TimeoutException e){return ResultCode.TIMEOUT;}
+        catch(InterruptedException e){Thread.currentThread().interrupt();return ResultCode.ERROR;}
+        catch(ExecutionException|RuntimeException e){return ResultCode.ERROR;}
+        finally{future.cancel(true);worker.shutdownNow();}
+    }
+    /** Return screen coordinates only after two stable bounded AX scans and two in-memory glyph-contrast corroborations. Caller must independently
+     * establish visible editor/Save readiness and verify intended paragraph edit/export/reopen.
+     * Missing or ambiguous range is failure; a caller must never use aggregate rectangle center. */
+    static Result locateStable(UiAutomation automation,Marker marker){
+        AccessibilityServiceInfo info;
+        try{info=automation.getServiceInfo();}catch(RuntimeException e){return Result.fail(ResultCode.MODE_UNAVAILABLE);}
+        if(info==null)return Result.fail(ResultCode.MODE_UNAVAILABLE);
+        int original=info.flags,flag=AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        Result result=Result.fail(ResultCode.ERROR);boolean restored=false;
+        try{
+            info.flags=original|flag;automation.setServiceInfo(info);
+            AccessibilityServiceInfo check=automation.getServiceInfo();
+            if(check==null||(check.flags&flag)!=flag)result=Result.fail(ResultCode.MODE_UNAVAILABLE);
+            else {
+                Result first=boundedScan(automation,marker);
+                if(first.code!=ResultCode.FOUND)result=first;
+                else {ResultCode pixelsFirst=pixels(automation,marker,first);
+                    if(pixelsFirst!=ResultCode.FOUND)result=Result.fail(pixelsFirst);
+                    else {SystemClock.sleep(120);Result second=boundedScan(automation,marker);
+                        if(second.code!=ResultCode.FOUND)result=second;
+                        else if(first.window!=second.window)result=Result.fail(ResultCode.STALE);
+                        else {QaExactMarkerGeometry.Hit both=QaExactMarkerGeometry.stable(first.hit,second.hit);
+                            if(both.code!=QaExactMarkerGeometry.Code.FOUND)result=Result.fail(ResultCode.STALE);
+                            else {ResultCode pixelsSecond=pixels(automation,marker,second);result=pixelsSecond==ResultCode.FOUND?new Result(ResultCode.FOUND,both,second.window):Result.fail(pixelsSecond);}
+                        }
+                    }
+                }
+            }
+        }catch(RuntimeException e){result=Result.fail(ResultCode.ERROR);}
+        finally{
+            try{
+                AccessibilityServiceInfo restore=automation.getServiceInfo();
+                if(restore!=null){restore.flags=original;automation.setServiceInfo(restore);AccessibilityServiceInfo check=automation.getServiceInfo();restored=check!=null&&check.flags==original;}
+            }catch(RuntimeException e){restored=false;}
+        }
+        return restored?result:Result.fail(ResultCode.RESTORE_FAILED);
+    }
+}

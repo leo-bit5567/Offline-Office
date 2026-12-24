@@ -228,6 +228,16 @@ def odf_fixtures(out,pic):
         edited=replace(parts,"content.xml","EDIT-ME-001 document" if ext=="odt" else "Unchanged","Edited العربية")
         pack(edited,out/f"odf/edited.{ext}")
 
+def qa_docx_marker_color(parts):
+    """One unique, high-contrast color on the synthetic QA marker run only."""
+    result=dict(parts);doc=parts["word/document.xml"]
+    old=b"<w:r><w:t>EDIT-ME-001: replace this sentence.</w:t></w:r>"
+    new=b'<w:r><w:rPr><w:color w:val="D000A0"/></w:rPr><w:t>EDIT-ME-001: replace this sentence.</w:t></w:r>'
+    if doc.count(old)!=1 or b"D000A0" in doc:
+        raise ValueError("Synthetic QA marker run must be unique")
+    result["word/document.xml"]=doc.replace(old,new,1)
+    return result
+
 def generate(root):
     out=root/"app/src/test/resources";out.mkdir(parents=True,exist_ok=True)
     pic=picture()
@@ -238,7 +248,7 @@ def generate(root):
         subprocess.run([sys.executable,str(invoke)],check=True,stdout=subprocess.DEVNULL)
         fixtures=Path(tmp)/"fixtures"
         pack(unpack(fixtures/"book.epub"),out/"book.epub")
-        pack(normalized(unpack(fixtures/"office-rich.docx")),root/"qa/standard-junit/app/src/main/assets/office-rich.docx")
+        pack(qa_docx_marker_color(normalized(unpack(fixtures/"office-rich.docx"))),root/"qa/standard-junit/app/src/main/assets/office-rich.docx")
     docx_fixtures(out,pic);xlsx_fixtures(out);pptx_fixtures(out,pic);odf_fixtures(out,pic)
     expected=[s.strip() for s in (Path(__file__).parent.parent/"docs/fixture-inputs.txt").read_text().splitlines() if s.strip()]
     manifest={}

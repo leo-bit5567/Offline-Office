@@ -17,12 +17,24 @@ public final class HarnessActivity extends Activity {
         String nonce=getIntent().getStringExtra("launchNonce");
         if(nonce==null){legacy();return;}
         if(!QaLaunchProtocol.validNonce(nonce)||!LaunchReceipt.begin(this,nonce)){finish();return;}
+        if(getIntent().getBooleanExtra("controlOnly",false)){
+            // Nonce-bound SAF control-only path never forwards a URI or starts the candidate.
+            if(getIntent().hasExtra("fixture")||getIntent().hasExtra("generic")||getIntent().getBooleanExtra("chooser",false)){
+                LaunchReceipt.advance(this,nonce,Receipt.INVALID_REQUEST);finish();return;
+            }
+            try{grantControl();}
+            catch(SecurityException denied){LaunchReceipt.advance(this,nonce,Receipt.CONTROL_GRANT_DENIED);finish();return;}
+            catch(RuntimeException failure){LaunchReceipt.advance(this,nonce,Receipt.CONTROL_GRANT_FAILED);finish();return;}
+            if(!LaunchReceipt.advance(this,nonce,Receipt.CONTROL_GRANT_READY)){finish();return;}
+            LaunchReceipt.advance(this,nonce,Receipt.CONTROL_ONLY_READY);
+            return;
+        }
         String id=getIntent().getStringExtra("fixture");
         if(!QaLaunchProtocol.validId(id)||getIntent().getBooleanExtra("chooser",false)||getIntent().getBooleanExtra("controlOnly",false)){
             LaunchReceipt.advance(this,nonce,Receipt.INVALID_REQUEST);finish();return;
         }
         // Materialize the exact private synthetic fixture before the app and test read concurrently.
-        // FixtureProvider.original creates only when absent; existing bytes are never overwritten.
+        // Explicit first materialization only; missing originals are never silently recreated.
         try{prepareSynthetic(id);}
         catch(IOException|RuntimeException failure){LaunchReceipt.advance(this,nonce,Receipt.SOURCE_PREPARE_FAILED);finish();return;}
         try{grantControl();}
@@ -38,7 +50,7 @@ public final class HarnessActivity extends Activity {
     }
     private void prepareSynthetic(String id)throws IOException{
         if("original".equals(id)){
-            File original=FixtureProvider.original(this);
+            File original=FixtureProvider.prepareOriginal(this);
             try(InputStream asset=getAssets().open("office-rich.docx");InputStream stored=new FileInputStream(original)){
                 byte[] expected=DocxIndependent.read(asset,4*1024*1024),actual=DocxIndependent.read(stored,4*1024*1024);
                 if(expected.length==0||!Arrays.equals(expected,actual))throw new IOException("Synthetic fixture mismatch");
@@ -59,7 +71,7 @@ public final class HarnessActivity extends Activity {
     private void legacy(){
         grantControl();if(getIntent().getBooleanExtra("controlOnly",false))return;
         String id=getIntent().getStringExtra("fixture");if(id==null)id="original";Uri uri;
-        if("original".equals(id))uri=FixtureProvider.SOURCE;else if("missing".equals(id))uri=FixtureProvider.FAILURE;
+        if("original".equals(id)){try{prepareSynthetic(id);}catch(IOException|RuntimeException refused){finish();return;}uri=FixtureProvider.SOURCE;}else if("missing".equals(id))uri=FixtureProvider.FAILURE;
         else if(id.matches("out-[0-9a-f]{32}\\.docx"))uri=OutputProvider.uri(id);else {finish();return;}
         startActivity(view(uri,getIntent().getBooleanExtra("generic",false),getIntent().getBooleanExtra("chooser",false)));
     }
