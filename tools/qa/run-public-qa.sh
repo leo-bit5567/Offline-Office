@@ -56,7 +56,7 @@ finish(){
    if [[ "$(stat -c %s -- "$OFFICE_DECK_QA_STAGE_FILE" 2>/dev/null || echo 999)" -le 64 ]];then
     marker=$(head -c 64 -- "$OFFICE_DECK_QA_STAGE_FILE" 2>/dev/null || true)
     case "$marker" in
-      deck_space|tool_install|prepare_launch|source_deckcraft_checkout|source_craftbridge_checkout|source_fonts_checkout|source_lock_compare|cargo_fetch|cargo_cache_verify|resolver_archive|resolver_online_tree|resolver_offline_tree|resolver_cache_verify|resolver_cleanup|npm_archives_fetch|npm_archives_verify|prepare_complete|build_launch|build_inputs_verify|build_source_archive|build_restrict_patch|cargo_tree|font_inputs_verify|cargo_build|wasm_bindgen|wasm_opt|worker_source|worker_bundle|worker_inputs_verify|wrapper_patch|notices_collect|stage_manifests|build_complete|asset_checksum|stage_copy|asset_lock_verify|deck_cleanup|complete)
+      deck_space|tool_install|prepare_launch|source_deckcraft_checkout|source_craftbridge_checkout|source_fonts_checkout|source_lock_compare|notice_prefetch|cargo_fetch|cargo_cache_verify|resolver_archive|resolver_online_tree|resolver_offline_tree|resolver_cache_verify|resolver_cleanup|npm_archives_fetch|npm_archives_verify|prepare_complete|build_launch|build_inputs_verify|build_source_archive|build_restrict_patch|cargo_tree|font_inputs_verify|cargo_build|wasm_bindgen|wasm_opt|worker_source|worker_bundle|worker_inputs_verify|wrapper_patch|notices_collect|stage_manifests|build_complete|asset_checksum|stage_copy|asset_lock_verify|deck_cleanup|complete)
         deck_stage="$marker";;
     esac
    fi
@@ -155,8 +155,9 @@ deck_mark prepare_launch
 timeout 1200 bash tools/qa/prepare-deckcraft.sh "$WORK/deck-deps" >>"$LOG" 2>&1
 export DECKCRAFT_SRC="$WORK/deck-deps/deckcraft" CRAFTBRIDGE_SRC="$WORK/deck-deps/craftbridge" CRAFT_FONTS_DIR="$WORK/deck-deps/craft-fonts"
 export FFLATE_TGZ="$WORK/deck-deps/fflate.tgz" ESBUILD_BIN="$WORK/deck-deps/esbuild"
-# Existing notice collector permits exactly five SHA-pinned VCS notice recoveries.
-export ALLOW_PINNED_NOTICE_FETCH=YES
+# VCS-only notices were verified during preparation. Final collection must be offline.
+unset ALLOW_PINNED_NOTICE_FETCH
+export EXTRA_NOTICE_ROOT="$WORK/deck-deps/vcs-notices"
 deck_mark build_launch
 bash tools/deckcraft/build-local-qa.sh "$WORK/deck-build" >>"$LOG" 2>&1
 deck_mark asset_checksum
@@ -168,7 +169,7 @@ python3 tools/qa/preflight.py outputs tools/qa/review-lock.json deck "$WORK/deck
 deck_mark deck_cleanup
 rm -rf "$WORK/deck-build" "$WORK/deck-deps" "$CARGO_HOME" "$WORK/tools/rust" "$WORK/tools/wasm-bindgen" "$WORK/tools/binaryen" "$WORK/tools/node" "$WORK/home/.npm"
 deck_mark complete
-unset DECKCRAFT_SRC CRAFTBRIDGE_SRC CRAFT_FONTS_DIR FFLATE_TGZ ESBUILD_BIN ALLOW_PINNED_NOTICE_FETCH OFFICE_DECK_QA_STAGE_FILE
+unset DECKCRAFT_SRC CRAFTBRIDGE_SRC CRAFT_FONTS_DIR FFLATE_TGZ ESBUILD_BIN ALLOW_PINNED_NOTICE_FETCH EXTRA_NOTICE_ROOT OFFICE_DECK_QA_STAGE_FILE
 PHASE=pdf_build
 space 6291456
 sh native/pdf/prepare-dependencies.sh "$WORK/downloads" --fetch >>"$LOG" 2>&1

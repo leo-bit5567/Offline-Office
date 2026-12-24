@@ -48,7 +48,7 @@ REQUIRED_FILES=[
 ]
 REQUIRED_FILES += ["tools/qa/sdk-package-metadata/"+k+".xml" for k in ("cmdline","platform","buildtools","platformtools","emulator","image","ndk")] + ["tools/qa/check-provider-sdk-licenses.py"]
 # Require resolver-cache verification and its existing target graph pin explicitly.
-REQUIRED_FILES += ["tools/qa/prepare-deckcraft.sh","tools/qa/verify-cargo-cache.py","tools/qa/verify-deckcraft-resolver-cache.py","tools/qa/DECKCRAFT-RESOLUTION-ONLY-ARCHIVES.sha256","tools/deckcraft/RESTRICTED-TARGET-INVENTORY.txt","tools/deckcraft/patches/wasm-preview-no-av-decoders.patch"]
+REQUIRED_FILES += ["tools/qa/prepare-deckcraft.sh","tools/qa/prefetch-deck-notices.py","tools/qa/test-deck-notice-prefetch.py","tools/qa/verify-cargo-cache.py","tools/qa/verify-deckcraft-resolver-cache.py","tools/qa/DECKCRAFT-RESOLUTION-ONLY-ARCHIVES.sha256","tools/deckcraft/RESTRICTED-TARGET-INVENTORY.txt","tools/deckcraft/patches/wasm-preview-no-av-decoders.patch"]
 REQUIRED_FILES += ["tools/qa/observed/GRADLE-GATE-SHA256SUMS","tools/qa/observed/JVM-TEST-INVENTORY.json","tools/qa/public-jvm-fixture-scope.gradle","tools/qa/verify-jvm-results.py"]
 GRADLE_GATE_PATHS={"app/build.gradle.kts","gradle/verify-app-graphs.gradle","gradle/app-resolved-graphs.json","gradle/verification-metadata.xml","qa/standard-junit/app/build.gradle.kts","qa/standard-junit/app/gradle.lockfile","qa/standard-junit/gradle/verification-metadata.xml"}
 def need(ok):

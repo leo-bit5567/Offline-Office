@@ -20,6 +20,7 @@ class Tests(unittest.TestCase):
    self.assertIn('Exit status: 101',p.stdout);self.assertFalse(w.exists())
    return re.search(r'DeckCraft substage: ([a-z_]+)',p.stdout).group(1)
  def test_known(self):self.assertEqual(self.run_marker(b'cargo_fetch\n'),'cargo_fetch')
+ def test_notice_prefetch(self):self.assertEqual(self.run_marker(b'notice_prefetch\n'),'notice_prefetch')
  def test_known_complete(self):self.assertEqual(self.run_marker(b'asset_lock_verify\n'),'asset_lock_verify')
  def test_unknown(self):self.assertEqual(self.run_marker(b'PRIVATE_TOKEN_SENTINEL\n'),'unavailable')
  def test_oversize(self):self.assertEqual(self.run_marker(b'PRIVATE_TOKEN_SENTINEL'*100),'unavailable')

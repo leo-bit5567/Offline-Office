@@ -33,6 +33,9 @@ checkout https://github.com/storytold/craft-fonts.git aced4137c022f1f587624d48e8
 deck_mark source_lock_compare
 echo "73af4cc2bd177bdddcb844fd5c9e612ca56e9ce0dda79868131e63144acda2a6  $WORK/deckcraft/Cargo.lock" | sha256sum -c -
 cmp "$WORK/deckcraft/Cargo.lock" "$ROOT/tools/web-assets/deck/pins/DeckCraft.Cargo.lock"
+# Fetch the exact five VCS-only notices before any costly offline compilation.
+deck_mark notice_prefetch
+python3 "$HERE/prefetch-deck-notices.py" "$ROOT/tools/web-assets/deck/pins/NOTICE-INVENTORY.tsv" "$WORK/vcs-notices"
 # Populate locked registry and Git cache, then compile only offline. No alternate package source.
 # The historical conservative notice inventory has 195 registry archives and 3 pinned Git dependency repos.
 deck_mark cargo_fetch
