@@ -1,0 +1,54 @@
+name: Public Android synthetic QA (manual only)
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_commit:
+        description: "Exact reviewed 40-character candidate commit SHA"
+        required: true
+        type: string
+      review_lock_sha256:
+        description: "Exact reviewed tools/qa/review-lock.json SHA-256"
+        required: true
+        type: string
+      acknowledgment:
+        description: "Enter SYNTHETIC-QA-ONLY-FREE-RUNNER after review"
+        required: true
+        default: "NO"
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: offline-office-public-android-qa
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/qa/integrated-runtime') && github.repository == 'leo-bit5567/Offline-Office' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Review gate
+        env:
+          REQUESTED_COMMIT: ${{ inputs.reviewed_commit }}
+          ACKNOWLEDGMENT: ${{ inputs.acknowledgment }}
+          REVIEW_LOCK_SHA: ${{ inputs.review_lock_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ACKNOWLEDGMENT" == SYNTHETIC-QA-ONLY-FREE-RUNNER ]]
+          [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$REQUESTED_COMMIT" == "$GITHUB_SHA" ]]
+          [[ "$REVIEW_LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
+      - name: Checkout exact dispatched source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Synthetic QA (no uploaded binaries or logs)
+        env:
+          REQUESTED_COMMIT: ${{ inputs.reviewed_commit }}
+          ACKNOWLEDGMENT: ${{ inputs.acknowledgment }}
+          REVIEW_LOCK_SHA: ${{ inputs.review_lock_sha256 }}
+        shell: bash
+        run: bash tools/qa/run-public-qa.sh "$REQUESTED_COMMIT" "$ACKNOWLEDGMENT" "$REVIEW_LOCK_SHA"
