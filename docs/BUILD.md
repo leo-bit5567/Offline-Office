@@ -19,3 +19,7 @@ Build-time official dependency downloads differ from app runtime Internet access
 ## DeckCraft source candidate
 
 The [DeckCraft source recipe](../tools/web-assets/deck/README.md) records the verified upstream pins, original lock, local WASM build and notice reconstruction. The optimized source-compiled module is a distinct candidate, not an exact historical module; the host notes-edit proof passed but the complete source-built worker/asset stage and Android runtime remain unverified. Do not silently substitute either module or bypass review.
+
+## Source-derived QA candidates (separate from historical identity)
+
+The [new DOCX candidate](../tools/web-assets/candidate/README.md) provides a clean source build and strict verification of 68 expected asset files; the [new DeckCraft contract](../tools/deckcraft/README.md) builds a fresh worker and restricted raw WASM into a separate local QA output. These recipes supersede no historical manifest, do not automatically stage public assets, and require review and distinct candidate APK identity. The DeckCraft core commands and host integration passed; a separate clean end-to-end wrapper-script invocation remains unverified.

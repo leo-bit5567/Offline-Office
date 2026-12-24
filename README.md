@@ -40,3 +40,10 @@ No active workflow runs on pushes, schedules or pull requests. A future manual-o
 
 These are source and host evidence, not a distributable release or complete license/security clearance. Android runtime and remaining DeckCraft WASM provenance gates remain open.
 - [DeckCraft/PPTX source audit](tools/web-assets/deck/README.md): a distinct pinned-source WASM rebuild passed actual host notes editing and exact 75 uncompressed ZIP-member comparison. It is not byte-identical to historical v9; worker source build and linked dependency/codec notices remain release gates.
+
+### Distinct source-derived QA candidates
+
+- [DOCX 3.5.2 candidate](tools/web-assets/candidate/README.md): 68 exact regenerated asset files, sanitizer upgrade, bounded package validation and an untouched-footnote preservation fix; protected body/note/symbol host roundtrips passed. Other web editor assets remain historically identical.
+- [Restricted raw DeckCraft candidate](tools/deckcraft/README.md): complete source-built worker and distinct raw WASM, no JS Brotli or cache dependency, restricted decoder graph; host notes roundtrip passed. Embedded audio/video playback, editing and new posters are unsupported, and the native app continues to reject media-present decks.
+
+Neither candidate is historical byte identity or finished Android runtime evidence. Build only for reviewed isolated QA; compiled assets are excluded from this public repository.

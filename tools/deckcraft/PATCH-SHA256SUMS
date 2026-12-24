@@ -1,0 +1,6 @@
+0ee8ac80b4a194016d9c6f1259131c0d7158c0814be3a1c5be264fc748196a1c  tools/deckcraft/README.md
+30db89a2118a1de977cf5f66799e2adbfe28aad796dcbfeb56919e2b188e62b0  tools/deckcraft/RESTRICTED-TARGET-INVENTORY.txt
+7648ba1290f670079160bdfd75f5d1b42acebeb02e72e9e4a82b96c411691406  tools/deckcraft/build-local-qa.sh
+22d903e48df3d74f4ad85e83a5ffeeba25cbc09d83a89232ca5f758ee9fa87d0  tools/deckcraft/patch-wrapper.py
+39ae5981c9d758c92360202893b433ef5c27715331332dca859eba3bf5fb0df1  tools/deckcraft/patches/wasm-preview-no-av-decoders.patch
+c204731552a23aed69dd1cc48421046643779777ec77b87d25243937863a5125  tools/deckcraft/src/worker.ts
