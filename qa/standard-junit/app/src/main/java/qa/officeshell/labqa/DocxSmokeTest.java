@@ -17,6 +17,7 @@ import androidx.test.uiautomator.*;
 import java.io.*;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
@@ -93,9 +94,60 @@ public final class DocxSmokeTest {
     }
     boolean resolves(PackageManager pm,Intent i){return pm.queryIntentActivities(i,PackageManager.MATCH_DEFAULT_ONLY).stream().anyMatch(x->APP.equals(x.activityInfo.packageName));}
     void launcher(String id,boolean generic)throws Exception{
-        QaTrace.require(id.equals("original")||id.matches("out-[0-9a-f]{32}\\.docx"),LAUNCH_FAILED);
-        String r=device.executeShellCommand("am start -W -n "+TEST+"/qa.officeshell.labqa.HarnessActivity --activity-clear-task --activity-new-task --es fixture "+id+" --ez generic "+generic);
-        QaTrace.require(!r.contains("Error")&&!r.contains("Exception")&&r.contains("Status: ok"),LAUNCH_FAILED);
+        QaTrace.require(QaLaunchProtocol.validId(id),LAUNCH_FAILED);
+        String nonce=UUID.randomUUID().toString().replace("-","");
+        // No -W: the helper forwards immediately and may never draw the activity that -W waits for.
+        QaShellLaunch.run(instr.getUiAutomation(),id,generic,nonce);
+        awaitDispatch(nonce);
+        Uri source="original".equals(id)?FixtureProvider.SOURCE:OutputProvider.uri(id);
+        long end=SystemClock.elapsedRealtime()+10000;
+        while(SystemClock.elapsedRealtime()<end){
+            if(ctx.checkUriPermission(source,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED){proveSourceRead(id,source);return;}
+            SystemClock.sleep(100);
+        }
+        QaTrace.require(false,LAUNCH_SOURCE_GRANT_MISSING);
+    }
+    private void proveSourceRead(String id,Uri source)throws Exception{
+        // Independent, byte- and time-bounded read of the actual URI the app was granted.
+        ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-source-read");t.setDaemon(true);return t;});
+        Future<Boolean> read=worker.submit(()->{
+            byte[] direct;
+            try(InputStream in=ctx.getContentResolver().openInputStream(source)){
+                if(in==null)throw new IOException("Synthetic source unavailable");direct=DocxIndependent.read(in,4*1024*1024);
+            }
+            byte[] expected="original".equals(id)?original():bytes(Uri.withAppendedPath(Uri.withAppendedPath(ControlProvider.BASE,"output"),id));
+            return direct.length>0&&Arrays.equals(direct,expected);
+        });
+        try{QaTrace.require(read.get(10,TimeUnit.SECONDS),LAUNCH_SOURCE_BYTES_MISMATCH);}
+        catch(TimeoutException timeout){QaTrace.require(false,LAUNCH_SOURCE_READ_TIMEOUT);}
+        catch(ExecutionException readFailure){QaTrace.require(false,LAUNCH_SOURCE_READ_FAILED);}
+        finally{read.cancel(true);worker.shutdownNow();}
+    }
+    private void awaitDispatch(String nonce){
+        long end=SystemClock.elapsedRealtime()+20000;boolean anyResponse=false,denied=false;
+        while(SystemClock.elapsedRealtime()<end){
+            Bundle b;
+            try{b=ctx.getContentResolver().call(ControlProvider.BASE,"launch-status",nonce,null);}
+            catch(SecurityException notYetVisible){denied=true;SystemClock.sleep(150);continue;}
+            catch(IllegalArgumentException notYetRegistered){SystemClock.sleep(150);continue;}
+            catch(RuntimeException failure){QaTrace.require(false,HELPER_RECEIPT_FAILED);return;}
+            if(b==null){SystemClock.sleep(150);continue;}
+            anyResponse=true;String raw=b.getString("state");QaLaunchProtocol.Receipt state;
+            try{state=QaLaunchProtocol.Receipt.valueOf(raw);}catch(IllegalArgumentException|NullPointerException malformed){QaTrace.require(false,HELPER_RECEIPT_FAILED);return;}
+            switch(state){
+                case DISPATCHED:return;
+                case NONE:case STARTED:case CONTROL_GRANT_READY:break;
+                case INVALID_REQUEST:QaTrace.require(false,HELPER_INVALID_REQUEST);return;
+                case SOURCE_PREPARE_FAILED:QaTrace.require(false,HELPER_SOURCE_PREPARE_FAILED);return;
+                case CONTROL_GRANT_DENIED:QaTrace.require(false,HELPER_CONTROL_GRANT_DENIED);return;
+                case CONTROL_GRANT_FAILED:QaTrace.require(false,HELPER_CONTROL_GRANT_FAILED);return;
+                case TARGET_START_DENIED:QaTrace.require(false,HELPER_TARGET_START_DENIED);return;
+                case TARGET_START_FAILED:QaTrace.require(false,HELPER_TARGET_START_FAILED);return;
+            }
+            SystemClock.sleep(150);
+        }
+        if(!anyResponse)QaTrace.require(false,denied?HELPER_RECEIPT_DENIED:HELPER_RECEIPT_UNAVAILABLE);
+        QaTrace.require(false,HELPER_ACK_TIMEOUT);
     }
     private UiObject2 visible(UiObject2 n){Rect b=n.getVisibleBounds();QaTrace.require(b.width()>0&&b.height()>0,NODE_GEOMETRY);return n;}
     UiObject2 await(BySelector selector){UiObject2 n=device.wait(Until.findObject(selector),WAIT);QaTrace.require(n!=null,NODE_TIMEOUT);return visible(n);}

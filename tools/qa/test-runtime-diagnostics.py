@@ -49,6 +49,11 @@ class Protocol(unittest.TestCase):
     def test_untraced_standard_failure_not_pass(self):
         k=v.DOCX;a,b,c=v.SEQUENCES[k];raw=status(k,a,1)+status(k,a,-1)+case(k,b)+case(k,c)+"FAILURES!!!\nINSTRUMENTATION_CODE: -1\n"
         s=v.diagnose(raw,3,k);self.assertEqual(s["result"],"TEST_FAILURE");self.assertEqual(s["passed"],2);self.assertEqual(s["cases"][a]["reason"],"UNTRACED_FAILURE")
+    def test_launch_repair_fixed_failure_categories(self):
+        k=v.DOCX;a,b,c=v.SEQUENCES[k]
+        for reason in ("LAUNCH_SHELL_PERMISSION","LAUNCH_SHELL_COMPONENT","LAUNCH_SHELL_REJECTED","LAUNCH_SHELL_RESULT","LAUNCH_SHELL_TIMEOUT","LAUNCH_SHELL_OUTPUT_LIMIT","HELPER_RECEIPT_DENIED","HELPER_RECEIPT_UNAVAILABLE","HELPER_ACK_TIMEOUT","HELPER_SOURCE_PREPARE_FAILED","HELPER_CONTROL_GRANT_DENIED","HELPER_TARGET_START_FAILED","LAUNCH_SOURCE_GRANT_MISSING","LAUNCH_SOURCE_READ_FAILED","LAUNCH_SOURCE_READ_TIMEOUT","LAUNCH_SOURCE_BYTES_MISMATCH"):
+            raw=case(k,a)+case(k,b)+case(k,c,"LAUNCH_ORIGINAL",reason)+"FAILURES!!!\nINSTRUMENTATION_CODE: -1\n"
+            s=v.diagnose(raw,3,k);self.assertEqual(s["passed"],2);self.assertEqual(s["result"],"TEST_FAILURE");self.assertEqual(s["cases"][c]["reason"],reason);self.assertIn(reason,v.public_report(s,k))
     def test_native_allowlist_never_forwards_untrusted(self):
         raw="I OfflineOfficeWeb: DOCX state=LOADING_MODULE\nW OfflineOfficeWeb: DOCX failure=LOCAL_HTTP_403\nI OfflineOfficeWeb: DOCX state=FAILED\nI OfflineOfficeWeb: DOCX failure=private/filename\n"
         s=v.diagnose(None,3,v.DOCX,1,raw);self.assertEqual((s["native_state"],s["native_failure"]),("FAILED","LOCAL_HTTP"));self.assertNotIn("403",v.public_report(s,v.DOCX));self.assertNotIn("private",v.public_report(s,v.DOCX))
