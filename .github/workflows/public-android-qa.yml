@@ -5,10 +5,12 @@ on:
       reviewed_commit:
         description: "Exact reviewed 40-character candidate commit SHA"
         required: true
+        default: "1c9f5633448785500b02a1d9d2b13ca1c727c5b4"
         type: string
       review_lock_sha256:
         description: "Exact reviewed tools/qa/review-lock.json SHA-256"
         required: true
+        default: "fea441b5aa46e9af9fbb918434bcc7d5625c43dd9fee343a99b98145f1ee44d0"
         type: string
       acknowledgment:
         description: "Enter SYNTHETIC-QA-ONLY-FREE-RUNNER after review"
