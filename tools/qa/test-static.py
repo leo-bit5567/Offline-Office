@@ -132,7 +132,7 @@ class Static(unittest.TestCase):
                 [(n,b"changed" if n==gradle_name else d) for n in names],
                 [(n,d) for n in names if n!=gradle_name]):
                 create(changed)
-                with self.assertRaises(AssertionError):apk.verify(lock,f)
+                with self.assertRaises(ValueError):apk.verify(lock,f)
     def test_jvm_exact_inventory(self):
         import xml.etree.ElementTree as ET
         with tempfile.TemporaryDirectory() as td:
