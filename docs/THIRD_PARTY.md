@@ -16,3 +16,7 @@ The exact project JNI source, verified PDFium/HarfBuzz/NDK and Debian DejaVu San
 ## Web asset provenance update
 
 The reviewed historical [web source recipe](../tools/web-assets/README.md) pins official Richdoc, Sheetedit and Fontshelf revisions and exact npm dependency locks; runtime graph, SBOM, notices and original adapter source are provided. All 65 historical files reproduced byte-for-byte. The WordCraft port origin and embedded glyph/font provenance still require review; historical DOCX sanitizer advisories are documented with a separate nonpromoted candidate. No compiled assets or font binaries are included and no release clearance is claimed.
+
+## DeckCraft provenance update
+
+The [PPTX source audit](../tools/web-assets/deck/README.md) records exact Craftbridge, DeckCraft, craft-libs and craft-fonts pins, Cargo lock and compact notice manifests. The collection script verified 195 locked registry archives, 354 registry/VCS notice files and 19 Git notices; embedded Inter Regular/Bold and external Noto Sans Arabic identities were verified. The conservative resolved graph does not establish final optimized-linked membership or codec/patent clearance, and Brotli JS MIT copyright attribution and worker source bundling remain open. No compiled payload or font binary is published.

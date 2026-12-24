@@ -15,3 +15,7 @@ After all prerequisite assets have been reconstructed from reviewed sources, ver
     gradle --offline --no-daemon --max-workers=3 -Pandroid.builder.sdkDownload=false -PofficeAbi=x86_64 :app:assembleRelease
 
 Build-time official dependency downloads differ from app runtime Internet access. The developer must verify no INTERNET / ACCESS_NETWORK_STATE permission in the merged APK. Only sign locally, with a separate disposable QA key controlled outside source control, and verify signature/application ID/version/ABI; never commit keys or claim a rebuilt APK is identical to an earlier private artifact. No published APK is supplied here. No new Gradle build was executed for this source-only snapshot.
+
+## DeckCraft source candidate
+
+The [DeckCraft source recipe](../tools/web-assets/deck/README.md) records the verified upstream pins, original lock, local WASM build and notice reconstruction. The optimized source-compiled module is a distinct candidate, not an exact historical module; the host notes-edit proof passed but the complete source-built worker/asset stage and Android runtime remain unverified. Do not silently substitute either module or bypass review.

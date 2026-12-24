@@ -39,3 +39,4 @@ No active workflow runs on pushes, schedules or pull requests. A future manual-o
 - [Web editor recipe](tools/web-assets/README.md): 65 DOCX/XLSX/ODT/ODS asset files reproduced byte-for-byte; actual local browser edit/save/reopen passed in all four formats. A separate [sanitizer upgrade review](tools/web-assets/upgrade-review/README.md) is not promoted to the historical build.
 
 These are source and host evidence, not a distributable release or complete license/security clearance. Android runtime and remaining DeckCraft WASM provenance gates remain open.
+- [DeckCraft/PPTX source audit](tools/web-assets/deck/README.md): a distinct pinned-source WASM rebuild passed actual host notes editing and exact 75 uncompressed ZIP-member comparison. It is not byte-identical to historical v9; worker source build and linked dependency/codec notices remain release gates.
