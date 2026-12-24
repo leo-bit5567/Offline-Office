@@ -1,0 +1,11 @@
+# Historical development QA status
+
+Previous local engineering candidate v9: 104 unit tests in 22 suites, zero failures/errors/skips; this was verified from saved JUnit aggregate reports, not a fresh result from the source-only checkout. Prior component/browser fixtures found bounded edit/preservation and recovery behavior. Runtime is still unverified.
+
+- Android file chooser defect in an earlier build was resolved in isolated Android QA. Editor end-to-end did not pass: initial local main-frame error, later WebView renderer failure and virtual-device boot instability. No physical ARM64 correctness/performance claim.
+- Android system chooser, visible DOCX text, real edit, verified Save Copy, independent package inspection, reopen, rotate and provider failures are still required as a real Android acceptance gate.
+- Runtime coverage for XLSX, PPTX, ODT/ODS, EPUB, PDF, notebook, Arabic/RTL and text is outstanding. Unsupported edits remain explicitly blocked. One virtual-device success would not establish physical low-end performance.
+- Validate one active editor, bounded recovery, device process kill, revoked SAF grants and failure-safe handling. Internal snapshots can be atomic; arbitrary external provider writes cannot be assumed atomic.
+- Reproduce clean build, complete licensing/dependency review and public release review before publishing any signed binary. No external CI or test service has been triggered as a result of preparing this source snapshot.
+
+Private logs, original signer identities, unpublished APK hashes, screenshots and binary fixtures are not published in this repository. No user files or real account data are needed for testing.

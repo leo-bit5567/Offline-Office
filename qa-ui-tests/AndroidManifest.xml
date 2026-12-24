@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.officeshell.uiqa">
+ <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36"/>
+ <application android:label="Office internal UI QA"/>
+ <instrumentation android:name=".OfficeUiInstrumentation" android:targetPackage="org.example.officeshell.office.qa" android:label="Office native semantic QA"/>
+</manifest>

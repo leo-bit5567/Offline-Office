@@ -1,0 +1,17 @@
+# Build prerequisites: intentionally incomplete public source snapshot
+
+The historical engineering environment used JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin/Compose plugin 2.2.21, Android SDK 36 and build-tools 36.0.0, NDK r27c for PDF JNI. Direct dependencies in Gradle are pinned; official Maven repositories are configured. No Gradle wrapper, complete lockfiles, third-party asset source/build provenance or signing keys are contained here.
+
+The original private build contained the following omitted prerequisites:
+- Verified local DOCX/XLSX/PPTX/ODT/ODS editor assets (including CSS/JS and WASM), their original source, build recipe, exact versions and complete notices.
+- Reviewed PDFium/HarfBuzz native libraries and JNI source, font assets, exact build recipe and notices for ARM64 and x86_64.
+- Generated regression fixtures from the exact test scenarios (docs/fixture-inputs.txt), plus synthetic instrumentation input.
+
+Do not copy arbitrary downloads into the app or bypass the preBuild check; audit the complete source/versions/third-party licenses, construct reviewed assets, then update build input verification and document exact hashes. Public source-only checkout is intentionally not an installable product; an incomplete bundle must not appear usable.
+
+After all prerequisite assets have been reconstructed from reviewed sources, verify on a clean environment with pinned official tools. Local preflight fails if the reviewed input families are missing. Historical command shape:
+    gradle --no-daemon --max-workers=3 -Pandroid.builder.sdkDownload=false :app:testDebugUnitTest :app:assembleDebug
+    gradle --offline --no-daemon --max-workers=3 -Pandroid.builder.sdkDownload=false -PofficeAbi=arm64-v8a :app:assembleRelease
+    gradle --offline --no-daemon --max-workers=3 -Pandroid.builder.sdkDownload=false -PofficeAbi=x86_64 :app:assembleRelease
+
+Build-time official dependency downloads differ from app runtime Internet access. The developer must verify no INTERNET / ACCESS_NETWORK_STATE permission in the merged APK. Only sign locally, with a separate disposable QA key controlled outside source control, and verify signature/application ID/version/ABI; never commit keys or claim a rebuilt APK is identical to an earlier private artifact. No published APK is supplied here. No new Gradle build was executed for this source-only snapshot.

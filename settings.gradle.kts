@@ -1,0 +1,4 @@
+pluginManagement { repositories { maven { url = uri("https://dl.google.com/dl/android/maven2/"); content { includeGroupByRegex("com\\.android(\\..*)?"); includeGroupByRegex("androidx(\\..*)?"); includeGroupByRegex("com\\.google\\.android(\\..*)?"); includeGroup("com.google.testing.platform") } }; maven { url = uri("https://repo.maven.apache.org/maven2/") }; gradlePluginPortal() } }
+dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { maven { url = uri("https://dl.google.com/dl/android/maven2/"); content { includeGroupByRegex("com\\.android(\\..*)?"); includeGroupByRegex("androidx(\\..*)?"); includeGroupByRegex("com\\.google\\.android(\\..*)?"); includeGroup("com.google.testing.platform") } }; maven { url = uri("https://repo.maven.apache.org/maven2/") } } }
+rootProject.name = "MinimalNativeOfficeShell"
+include(":app")

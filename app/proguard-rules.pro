@@ -1,0 +1,1 @@
+-keep class org.example.officeshell.pdf.NativePdf { *; }

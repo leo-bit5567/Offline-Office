@@ -1,0 +1,35 @@
+package org.example.officeshell
+
+import java.io.StringReader
+import java.nio.ByteBuffer
+import java.util.zip.ZipFile
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import org.xml.sax.InputSource
+
+/** Independent native export validation: speaker notes ordinary text runs only. */
+object NotesExportPolicy {
+    private const val P="http://schemas.openxmlformats.org/presentationml/2006/main"
+    private const val A="http://schemas.openxmlformats.org/drawingml/2006/main"
+    private const val R="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    private const val REL="http://schemas.openxmlformats.org/package/2006/relationships"
+    private const val XML="http://www.w3.org/XML/1998/namespace"
+    private val notes=Regex("ppt/notesSlides/notesSlide[0-9]+\\.xml")
+    private val excluded=Regex("<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>")
+    private val text=Regex("<((?:[A-Za-z_][\\w.-]*:)?t)(?:\\s+[^<>]*?)?>([^<>]*)</\\1\\s*>")
+    private val encoding=Regex("<\\?xml[^?]*encoding\\s*=\\s*[\"']([^\"']+)[\"']",RegexOption.IGNORE_CASE)
+    private fun utf(b:ByteArray):String {val s=Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(b)).toString();require(!s.startsWith('\uFEFF')&&(encoding.find(s)?.groupValues?.get(1)?.lowercase()?:"utf-8")=="utf-8"){"Unsupported notes XML encoding"};return s}
+    private fun parse(s:String):Element {require(!s.contains("<!DOCTYPE",true)&&!s.contains("<!ENTITY",true)&&'\u0000' !in s){"Unsafe notes XML"};try{val f=DocumentBuilderFactory.newInstance();f.isNamespaceAware=true;f.isExpandEntityReferences=false;val b=f.newDocumentBuilder();b.setEntityResolver{_,_->throw org.xml.sax.SAXException("External entity forbidden")};return b.parse(InputSource(StringReader(s))).documentElement}catch(e:Exception){throw IllegalArgumentException("Malformed notes XML",e)}}
+    private fun children(e:Element?,ns:String,name:String):List<Element> = if(e==null) emptyList() else (0 until e.childNodes.length).mapNotNull{e.childNodes.item(it) as? Element}.filter{it.namespaceURI==ns&&it.localName==name}
+    private fun one(e:Element?,ns:String,name:String)=children(e,ns,name).singleOrNull()
+    private fun nodes(e:Element,ns:String,name:String):List<Element>{val n=e.getElementsByTagNameNS(ns,name);return (0 until n.length).map{n.item(it) as Element}}
+    private fun linked(e:Element?)=e!=null&&(nodes(e,A,"hlinkClick").isNotEmpty()||nodes(e,A,"hlinkMouseOver").isNotEmpty())
+    private fun resolve(base:String,target:String):String {require(target.isNotBlank()&&target.none{it in "\\:%?#"});val out=if(target.startsWith('/'))mutableListOf() else base.substringBeforeLast('/').split('/').toMutableList();for(p in target.removePrefix("/").split('/'))when(p){"","."->{};".."->{require(out.isNotEmpty());out.removeAt(out.lastIndex)};else->out.add(p)};return out.joinToString("/")}
+    fun referenced(a:ZipFile,slides:Set<String>):Set<String>{val result=mutableSetOf<String>();for(slide in slides){val relPath=slide.substringBeforeLast('/')+"/_rels/"+slide.substringAfterLast('/')+".rels";val part=a.getEntry(relPath)?:continue;val rel=parse(utf(a.getInputStream(part).use{it.readBytes()}));require(rel.namespaceURI==REL&&rel.localName=="Relationships");val ids=mutableSetOf<String>();val matches=mutableListOf<Element>();for(r in children(rel,REL,"Relationship")){val id=r.getAttribute("Id");require(id.isNotBlank()&&ids.add(id)){"Duplicate slide relationship ID"};if(r.getAttribute("Type")=="$R/notesSlide")matches.add(r)};require(matches.size<=1){"Ambiguous notes relationship"};val m=matches.singleOrNull()?:continue;require(m.getAttribute("TargetMode") in setOf("","Internal")){"External notes relationship"};val path=resolve(slide,m.getAttribute("Target"));require(notes.matches(path)&&a.getEntry(path)!=null&&result.add(path)){"Invalid or shared notes part"}};return result}
+    private data class TextSpan(val start:Int,val end:Int)
+    private data class Inspected(val all:List<Element>,val spans:List<TextSpan>,val eligible:Set<Int>)
+    private fun inspect(raw:String):Inspected {val root=parse(raw);require(root.namespaceURI==P&&root.localName=="notes");val tree=one(one(root,P,"cSld"),P,"spTree")?:throw IllegalArgumentException("Missing notes shape tree");val ids=nodes(root,P,"cNvPr").map{it.getAttribute("id")};require(ids.none{it.isBlank()}&&ids.size==ids.toSet().size){"Duplicate notes shape ID"};val shapes=children(tree,P,"sp").filter{one(one(one(it,P,"nvSpPr"),P,"nvPr"),P,"ph")?.getAttribute("type")=="body"};require(shapes.size==1){"Missing or ambiguous speaker notes body"};val shape=shapes.single();val prop=one(one(shape,P,"nvSpPr"),P,"cNvPr")?:throw IllegalArgumentException("Missing notes shape identity");val body=one(shape,P,"txBody")?:throw IllegalArgumentException("Missing notes text body");require(!linked(prop));val n=root.getElementsByTagName("*");val all=(0 until n.length).map{n.item(it) as Element}.filter{it.localName=="t"};val scan=excluded.replace(raw){" ".repeat(it.value.length)};val matches=text.findAll(scan).toList();require(matches.size==all.size){"Unsupported notes text markup"};val spans=matches.mapIndexed{i,m->val r=m.groups[2]!!.range;val start=r.first;val end=start+m.groupValues[2].length;val e=all[i];require(e.tagName==m.groupValues[1]&&(0 until e.childNodes.length).all{j->e.childNodes.item(j).nodeType==Node.TEXT_NODE}&&parse("<x>${raw.substring(start,end)}</x>").textContent==e.textContent){"Unverifiable notes text position"};TextSpan(start,end)};val allowed=mutableSetOf<Int>();for(p in children(body,A,"p"))for(r in children(p,A,"r")){val t=one(r,A,"t")?:continue;if(t.textContent.isNotEmpty()&&children(r,A,"rPr").size<=1&&(0 until r.childNodes.length).mapNotNull{r.childNodes.item(it) as? Element}.all{it.namespaceURI==A&&it.localName in setOf("rPr","t")}&&!linked(one(r,A,"rPr"))){val i=all.indexOf(t);if(i>=0)allowed.add(i)}};return Inspected(all,spans,allowed)}
+    private fun masked(raw:String,spans:List<TextSpan>):String=buildString{var end=0;for(s in spans){append(raw.substring(end,s.start));append("#TEXT#");end=s.end};append(raw.substring(end))}
+    fun compare(before:ByteArray,after:ByteArray){val x=utf(before);val y=utf(after);val old=inspect(x);val new=inspect(y);require(old.all.size==new.all.size&&masked(x,old.spans)==masked(y,new.spans)){"Only existing notes text content may change"};for(i in old.all.indices){val a=old.all[i];val b=new.all[i];require(a.tagName==b.tagName&&a.namespaceURI==b.namespaceURI);val s=old.spans[i];val t=new.spans[i];if(x.substring(s.start,s.end)==y.substring(t.start,t.end))continue;require(i in old.eligible){"Ineligible notes field/hyperlink/foreign text changed"};val v=b.textContent;require(v.length<=10000&&v.none{it.code<=31||it.code==127||it.code==0xfffe||it.code==0xffff}){"Invalid note run"};require(v.isEmpty()||!(v.first().isWhitespace()||v.last().isWhitespace())||a.getAttributeNS(XML,"space")=="preserve"){"Unpreserved edge whitespace"}}}
+}

@@ -1,0 +1,7 @@
+# Synthetic regression fixtures
+
+No binary documents included in public tree. The original tests expect the named generated regression resources in fixture-inputs.txt. Some package tests deliberately exercise specific advanced variants, reordered slides, notes, complex edited pairs and preservation failures. Names alone do not describe the exact expected package semantics; do not substitute unrelated documents just to force passing tests.
+
+tools/generate_synthetic_fixtures.py is the original benchmark generator, not all advanced edited fixture histories. It uses Python standard library plus Pillow, python-docx, openpyxl, python-pptx, reportlab, pypdf and lxml; install reviewed pinned versions in an isolated environment before running locally. It creates a synthetic office-rich.docx, office-formulas.xlsx, office-slides.pptx, book.epub, PDF form/scans and text fixtures under tools/fixtures. It embeds only generated content/images, no external recordings or user documents. It was not run for this source-only seed.
+
+The benchmark book may exercise basic EPUB tests; the benchmark rich DOCX is the standard synthetic UI harness input (copy to qa/standard-junit/app/src/main/assets/office-rich.docx only for local testing). Advanced fixture generators and exact edited pairs remain a reconstruction requirement. Recreate them from the test assertions and reviewed edit pipelines; verify expected uncompressed package structure and independent readback. Never use private user files as fixtures. Generated outputs are ignored by Git.
