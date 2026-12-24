@@ -1,11 +1,7 @@
-# Proposed public-safe CI plan (disabled; no active workflow)
+# Public Android synthetic QA (manual only; not run)
 
-No GitHub Actions workflow is present in this source-only snapshot. No automatic push, PR, schedule or publication trigger. The prior engineering workflow required exact private/unreleased APKs and a private repo; do not activate or copy it here. Do not upload unpublished test APKs or artifacts to a public repository or public workflow outputs.
+The manual workflow definition is now available from the default branch. It permits execution only on `qa/integrated-runtime`, with an exact reviewed commit, independently checked content/input-lock SHA-256 and explicit synthetic-only free-runner acknowledgment. No automatic push, PR, schedule or release trigger; no actual run has been dispatched. The default branch is the source/provenance record, not the combined runtime candidate.
 
-A future manual-only workflow may be reviewed after all build inputs, source provenance and licenses are cleared:
-1. Manual workflow_dispatch only, default NO for explicit readiness/approved free-budget confirmation; official full-commit-pinned actions, read-only contents permission, no persisted checkout credentials, one standard Linux job with bounded timeout and serialized execution.
-2. Build from the reviewed public source and declared inputs using pinned official Android tooling, verify dependency locks/checksums and run actual source tests. No signing key injected from repository; no releases or signing on CI.
-3. For synthetic hardware Android QA, require usable KVM, official Android API image, fail closed with no software fallback, real visible editor/save/reopen and independent package validation. No real user files, accounts or credentials.
-4. Only public-safe synthetic aggregate reports may be published after review; no private/unreleased APKs or private diagnostic logs. No automatic billing or paid runners; user must authorize any execution and verify current quota. No CI or release until build input/license blockers clear.
+The detailed implementation and fail-closed review gates live in the [integration branch CI plan](https://github.com/leo-bit5567/Offline-Office/blob/qa/integrated-runtime/docs/CI.md). The QA job is intended only for the public repository's standard Ubuntu 24.04 hosted runner with hardware-accelerated Android, a bounded runtime, pinned official tools and verified build inputs. If prerequisites fail, it stops without moving to paid runners or software CPU fallback. A fresh disposable signing identity is permitted only inside isolated QA; no signing key or APK is uploaded or released.
 
-Public repository visibility is not itself approval to run automation, release, upload private artifacts or assign licenses.
+Public job output is limited to sanitized phase and aggregate synthetic test results. No real user files, raw diagnostics, screenshots, environment dumps, or private/unreleased APKs are exposed. A QA run is not release clearance or physical-device performance evidence. Final third-party/security review, actual Android runtime and remaining release acceptance gates still apply.
