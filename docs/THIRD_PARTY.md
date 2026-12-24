@@ -12,3 +12,7 @@ Do not remove upstream notices from any future reviewed component. No new projec
 ## Native PDF provenance update
 
 The exact project JNI source, verified PDFium/HarfBuzz/NDK and Debian DejaVu Sans provenance, missing supplemental notices and fail-closed local rebuild recipe are now available in [PDF-NATIVE.md](PDF-NATIVE.md). The historical bridges reproduced byte-for-byte on both ABIs; PDFium uses verified prebuilt archive members and was not independently rebuilt from source. No native binary or font file is published, and final transitive license/security review remains required.
+
+## Web asset provenance update
+
+The reviewed historical [web source recipe](../tools/web-assets/README.md) pins official Richdoc, Sheetedit and Fontshelf revisions and exact npm dependency locks; runtime graph, SBOM, notices and original adapter source are provided. All 65 historical files reproduced byte-for-byte. The WordCraft port origin and embedded glyph/font provenance still require review; historical DOCX sanitizer advisories are documented with a separate nonpromoted candidate. No compiled assets or font binaries are included and no release clearance is claimed.

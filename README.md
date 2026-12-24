@@ -31,3 +31,11 @@ See [build prerequisites](docs/BUILD.md), [QA status](docs/QA.md), [fixture rege
 - docs/: release limitations, missing inputs, build prerequisites, public-safe aggregate QA report. No private binary digests or signed artifacts.
 
 No active workflow runs on pushes, schedules or pull requests. A future manual-only workflow requires cleared dependencies/licenses, a verified build and explicit owner approval; see docs/CI.md.
+
+## Source reproduction updates
+
+- [Deterministic regression fixtures](docs/FIXTURES.md): all 21 required resources regenerated; 36 original JVM policy/recovery tests passed.
+- [Native PDF recipe](docs/PDF-NATIVE.md): both JNI ABIs reproduced byte-for-byte; no compiled library or font published.
+- [Web editor recipe](tools/web-assets/README.md): 65 DOCX/XLSX/ODT/ODS asset files reproduced byte-for-byte; actual local browser edit/save/reopen passed in all four formats. A separate [sanitizer upgrade review](tools/web-assets/upgrade-review/README.md) is not promoted to the historical build.
+
+These are source and host evidence, not a distributable release or complete license/security clearance. Android runtime and remaining DeckCraft WASM provenance gates remain open.

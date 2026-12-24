@@ -1,0 +1,79 @@
+[
+  {
+    "name": "@kurkle/color",
+    "version": "0.3.4",
+    "license": "MIT",
+    "integrity": "sha512-M5UknZPHRu3DEDWoipU6sE8PdkZ6Z/S+v4dD+Ke8IaNlpdSQah50lz1KtcFBa2vsdOnwbbnxJwVM4wty6udA5w==",
+    "resolved": "https://registry.npmjs.org/@kurkle/color/-/color-0.3.4.tgz"
+  },
+  {
+    "name": "bahttext",
+    "version": "1.1.0",
+    "license": "MIT",
+    "integrity": "sha512-3g7DbmCwYhLnnN5hJFB+Mtbst4q2gfXpAdqOMK6tz6FmgtlrhX1n1uhuzkIhEr+WcnFR6eRvebIE5msGuEtA7Q==",
+    "resolved": "https://registry.npmjs.org/bahttext/-/bahttext-1.1.0.tgz"
+  },
+  {
+    "name": "bessel",
+    "version": "1.0.2",
+    "license": "Apache-2.0",
+    "integrity": "sha512-Al3nHGQGqDYqqinXhQzmwmcRToe/3WyBv4N8aZc5Pef8xw2neZlR9VPi84Sa23JtgWcucu18HxVZrnI0fn2etw==",
+    "resolved": "https://registry.npmjs.org/bessel/-/bessel-1.0.2.tgz"
+  },
+  {
+    "name": "chart.js",
+    "version": "4.5.1",
+    "license": "MIT",
+    "integrity": "sha512-GIjfiT9dbmHRiYi6Nl2yFCq7kkwdkp1W/lp2J99rX0yo9tgJGn3lKQATztIjb5tVtevcBtIdICNWqlq5+E8/Pw==",
+    "resolved": "https://registry.npmjs.org/chart.js/-/chart.js-4.5.1.tgz"
+  },
+  {
+    "name": "chartjs-plugin-datalabels",
+    "version": "2.2.0",
+    "license": "MIT",
+    "integrity": "sha512-14ZU30lH7n89oq+A4bWaJPnAG8a7ZTk7dKf48YAzMvJjQtjrgg5Dpk9f+LbjCF6bpx3RAGTeL13IXpKQYyRvlw==",
+    "resolved": "https://registry.npmjs.org/chartjs-plugin-datalabels/-/chartjs-plugin-datalabels-2.2.0.tgz"
+  },
+  {
+    "name": "chevrotain",
+    "version": "7.1.2",
+    "license": "Apache-2.0",
+    "integrity": "sha512-9bQsXVQ7UAvzMs7iUBBJ9Yv//exOy7bIR3PByOEk4M64vIE/LsiOiX7VIkMF/vEMlrSStwsaE884Bp9CpjtC5g==",
+    "resolved": "https://registry.npmjs.org/chevrotain/-/chevrotain-7.1.2.tgz"
+  },
+  {
+    "name": "emf-converter",
+    "version": "2.0.2",
+    "license": "Apache-2.0",
+    "integrity": "sha512-QLUufb45P3LlOudCoizBtJpO8cBw8LayH0mkvkRvIjvMlb6junwP0EXgUkdDyZUEF2QSEZUPV8rO8DS5rsJmkA==",
+    "resolved": "https://registry.npmjs.org/emf-converter/-/emf-converter-2.0.2.tgz"
+  },
+  {
+    "name": "fast-formula-parser",
+    "version": "1.0.19",
+    "license": "MIT",
+    "integrity": "sha512-8Roq7V1XjuYj3cWZ9tILyqBHGjS7NkejRaHxSWePu0qjIcvimZwe6WfeA9che03dgWrykZqrw691qg3lwiIkMg==",
+    "resolved": "https://registry.npmjs.org/fast-formula-parser/-/fast-formula-parser-1.0.19.tgz"
+  },
+  {
+    "name": "fflate",
+    "version": "0.8.3",
+    "license": "MIT",
+    "integrity": "sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==",
+    "resolved": "https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz"
+  },
+  {
+    "name": "jstat",
+    "version": "1.9.6",
+    "license": "MIT (LICENSE verified)",
+    "integrity": "sha512-rPBkJbK2TnA8pzs93QcDDPlKcrtZWuuCo2dVR0TFLOJSxhqfWOVCSp8aV3/oSbn+4uY4yw1URtLpHQedtmXfug==",
+    "resolved": "https://registry.npmjs.org/jstat/-/jstat-1.9.6.tgz"
+  },
+  {
+    "name": "regexp-to-ast",
+    "version": "0.5.0",
+    "license": "MIT",
+    "integrity": "sha512-tlbJqcMHnPKI9zSrystikWKwHkBqu2a/Sgw01h3zFjvYrMxEDYHzzoMZnUrbIfpTFEsoRnnviOXNCzFiSc54Qw==",
+    "resolved": "https://registry.npmjs.org/regexp-to-ast/-/regexp-to-ast-0.5.0.tgz"
+  }
+]

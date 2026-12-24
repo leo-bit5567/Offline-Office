@@ -1,0 +1,3 @@
+import {defineConfig} from 'vite';import {fileURLToPath} from 'node:url';
+const p=s=>fileURLToPath(new URL(s,import.meta.url));
+export default defineConfig({base:'./',resolve:{alias:{fontshelf:p('./vendor/fontshelf/src/index.ts'),vbalang:p('./stubs/vba.js')}},plugins:[{name:'offline-feature-exclusion',enforce:'pre',resolveId(id){if(id==='./vba-macro')return p('./stubs/vba-macro.ts');if(id==='../adapters/xls'||id==='../adapters/xlsb')return p('./stubs/xls.js');if(id==='mlang'||id.startsWith('mlang/')||id.startsWith('localml/'))return p('./stubs/ml.js');}}],build:{target:'chrome102',assetsInlineLimit:0,reportCompressedSize:false}});

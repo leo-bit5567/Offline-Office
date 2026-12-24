@@ -1,0 +1,23 @@
+[
+  {
+    "name": "dompurify",
+    "version": "3.3.3",
+    "license": "(MPL-2.0 OR Apache-2.0)",
+    "integrity": "sha512-Oj6pzI2+RqBfFG+qOaOLbFXLQ90ARpcGG6UePL82bJLtdsa6CYJD7nmiU8MW9nQNOtCHV3lZ/Bzq1X0QYbBZCA==",
+    "resolved": "https://registry.npmjs.org/dompurify/-/dompurify-3.3.3.tgz"
+  },
+  {
+    "name": "fflate",
+    "version": "0.8.3",
+    "license": "MIT",
+    "integrity": "sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==",
+    "resolved": "https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz"
+  },
+  {
+    "name": "temml",
+    "version": "0.13.3",
+    "license": "MIT",
+    "integrity": "sha512-GLNEdf5qBWux3adbOxFus4jlds8nCdEIkkKq99m/4GGTfqnsjlVlK/i371Ux7yYSg/WNmOyAkNT/GJlZoJ0v+w==",
+    "resolved": "https://registry.npmjs.org/temml/-/temml-0.13.3.tgz"
+  }
+]

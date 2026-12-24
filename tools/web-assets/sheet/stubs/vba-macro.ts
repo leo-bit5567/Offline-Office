@@ -1,0 +1,1 @@
+export const runnableSubs=()=>[];export const runWorkbookMacro=()=>({ok:false,messages:[],error:{message:'VBA disabled',module:''}});export const editModuleSource=()=>({ok:false,error:'VBA disabled'});export const findSheetHandler=()=>undefined,findWorkbookHandler=()=>undefined,hasEventHandlers=()=>false;

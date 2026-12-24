@@ -1,0 +1,17 @@
+{
+  "name": "offline-richdoc-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && sh copy-licenses.sh"
+  },
+  "dependencies": {
+    "fflate": "0.8.3",
+    "temml": "0.13.3",
+    "dompurify": "3.3.3"
+  },
+  "devDependencies": {
+    "vite": "8.4.4"
+  }
+}

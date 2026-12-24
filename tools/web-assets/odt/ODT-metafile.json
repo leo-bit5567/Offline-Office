@@ -1,0 +1,2775 @@
+{
+  "inputs": {
+    "fontshelf/src/catalog.ts": {
+      "bytes": 12973,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/detect.ts": {
+      "bytes": 8258,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/prefs.ts": {
+      "bytes": 1372,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/shared.ts": {
+      "bytes": 2101,
+      "imports": [
+        {
+          "path": "fontshelf/src/prefs.ts",
+          "kind": "import-statement",
+          "original": "./prefs.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "fontshelf/src/google.ts": {
+      "bytes": 3704,
+      "imports": [
+        {
+          "path": "fontshelf/src/catalog.ts",
+          "kind": "import-statement",
+          "original": "./catalog.js"
+        },
+        {
+          "path": "fontshelf/src/detect.ts",
+          "kind": "import-statement",
+          "original": "./detect.js"
+        },
+        {
+          "path": "fontshelf/src/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "fontshelf/src/registry.ts": {
+      "bytes": 4552,
+      "imports": [
+        {
+          "path": "fontshelf/src/catalog.ts",
+          "kind": "import-statement",
+          "original": "./catalog.js"
+        },
+        {
+          "path": "fontshelf/src/detect.ts",
+          "kind": "import-statement",
+          "original": "./detect.js"
+        },
+        {
+          "path": "fontshelf/src/google.ts",
+          "kind": "import-statement",
+          "original": "./google.js"
+        },
+        {
+          "path": "fontshelf/src/prefs.ts",
+          "kind": "import-statement",
+          "original": "./prefs.js"
+        },
+        {
+          "path": "fontshelf/src/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "fontshelf/src/sfnt.ts": {
+      "bytes": 5180,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/catalog-files.ts": {
+      "bytes": 98043,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/files.ts": {
+      "bytes": 10282,
+      "imports": [
+        {
+          "path": "fontshelf/src/catalog.ts",
+          "kind": "import-statement",
+          "original": "./catalog.js"
+        },
+        {
+          "path": "fontshelf/src/catalog-files.ts",
+          "kind": "import-statement",
+          "original": "./catalog-files.js"
+        },
+        {
+          "path": "fontshelf/src/detect.ts",
+          "kind": "import-statement",
+          "original": "./detect.js"
+        },
+        {
+          "path": "fontshelf/src/sfnt.ts",
+          "kind": "import-statement",
+          "original": "./sfnt.js"
+        },
+        {
+          "path": "fontshelf/src/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/en.ts": {
+      "bytes": 1379,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/fr.ts": {
+      "bytes": 1540,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/de.ts": {
+      "bytes": 1598,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/es.ts": {
+      "bytes": 1463,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/pt.ts": {
+      "bytes": 1508,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/ru.ts": {
+      "bytes": 1992,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/ja.ts": {
+      "bytes": 1795,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/locales/zh.ts": {
+      "bytes": 1402,
+      "imports": [],
+      "format": "esm"
+    },
+    "fontshelf/src/strings.ts": {
+      "bytes": 2462,
+      "imports": [
+        {
+          "path": "fontshelf/src/locales/en.ts",
+          "kind": "import-statement",
+          "original": "./locales/en.js"
+        },
+        {
+          "path": "fontshelf/src/locales/fr.ts",
+          "kind": "import-statement",
+          "original": "./locales/fr.js"
+        },
+        {
+          "path": "fontshelf/src/locales/de.ts",
+          "kind": "import-statement",
+          "original": "./locales/de.js"
+        },
+        {
+          "path": "fontshelf/src/locales/es.ts",
+          "kind": "import-statement",
+          "original": "./locales/es.js"
+        },
+        {
+          "path": "fontshelf/src/locales/pt.ts",
+          "kind": "import-statement",
+          "original": "./locales/pt.js"
+        },
+        {
+          "path": "fontshelf/src/locales/ru.ts",
+          "kind": "import-statement",
+          "original": "./locales/ru.js"
+        },
+        {
+          "path": "fontshelf/src/locales/ja.ts",
+          "kind": "import-statement",
+          "original": "./locales/ja.js"
+        },
+        {
+          "path": "fontshelf/src/locales/zh.ts",
+          "kind": "import-statement",
+          "original": "./locales/zh.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "fontshelf/src/ui/dialogs.ts": {
+      "bytes": 11845,
+      "imports": [
+        {
+          "path": "fontshelf/src/catalog.ts",
+          "kind": "import-statement",
+          "original": "../catalog.js"
+        },
+        {
+          "path": "fontshelf/src/detect.ts",
+          "kind": "import-statement",
+          "original": "../detect.js"
+        },
+        {
+          "path": "fontshelf/src/google.ts",
+          "kind": "import-statement",
+          "original": "../google.js"
+        },
+        {
+          "path": "fontshelf/src/registry.ts",
+          "kind": "import-statement",
+          "original": "../registry.js"
+        },
+        {
+          "path": "fontshelf/src/shared.ts",
+          "kind": "import-statement",
+          "original": "../shared.js"
+        },
+        {
+          "path": "fontshelf/src/strings.ts",
+          "kind": "import-statement",
+          "original": "../strings.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "fontshelf/src/ui/select.ts": {
+      "bytes": 6907,
+      "imports": [
+        {
+          "path": "fontshelf/src/catalog.ts",
+          "kind": "import-statement",
+          "original": "../catalog.js"
+        },
+        {
+          "path": "fontshelf/src/detect.ts",
+          "kind": "import-statement",
+          "original": "../detect.js"
+        },
+        {
+          "path": "fontshelf/src/registry.ts",
+          "kind": "import-statement",
+          "original": "../registry.js"
+        },
+        {
+          "path": "fontshelf/src/shared.ts",
+          "kind": "import-statement",
+          "original": "../shared.js"
+        },
+        {
+          "path": "fontshelf/src/strings.ts",
+          "kind": "import-statement",
+          "original": "../strings.js"
+        },
+        {
+          "path": "fontshelf/src/ui/dialogs.ts",
+          "kind": "import-statement",
+          "original": "./dialogs.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "fontshelf/src/index.ts": {
+      "bytes": 2043,
+      "imports": [
+        {
+          "path": "fontshelf/src/catalog.ts",
+          "kind": "import-statement",
+          "original": "./catalog.js"
+        },
+        {
+          "path": "fontshelf/src/detect.ts",
+          "kind": "import-statement",
+          "original": "./detect.js"
+        },
+        {
+          "path": "fontshelf/src/prefs.ts",
+          "kind": "import-statement",
+          "original": "./prefs.js"
+        },
+        {
+          "path": "fontshelf/src/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared.js"
+        },
+        {
+          "path": "fontshelf/src/google.ts",
+          "kind": "import-statement",
+          "original": "./google.js"
+        },
+        {
+          "path": "fontshelf/src/registry.ts",
+          "kind": "import-statement",
+          "original": "./registry.js"
+        },
+        {
+          "path": "fontshelf/src/sfnt.ts",
+          "kind": "import-statement",
+          "original": "./sfnt.js"
+        },
+        {
+          "path": "fontshelf/src/files.ts",
+          "kind": "import-statement",
+          "original": "./files.js"
+        },
+        {
+          "path": "fontshelf/src/strings.ts",
+          "kind": "import-statement",
+          "original": "./strings.js"
+        },
+        {
+          "path": "fontshelf/src/ui/dialogs.ts",
+          "kind": "import-statement",
+          "original": "./ui/dialogs.js"
+        },
+        {
+          "path": "fontshelf/src/ui/select.ts",
+          "kind": "import-statement",
+          "original": "./ui/select.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/en.ts": {
+      "bytes": 26604,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/fr.ts": {
+      "bytes": 30129,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/ja.ts": {
+      "bytes": 30280,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/es.ts": {
+      "bytes": 29837,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/de.ts": {
+      "bytes": 29548,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/pt.ts": {
+      "bytes": 29880,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/ru.ts": {
+      "bytes": 40288,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/it.ts": {
+      "bytes": 29871,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/pl.ts": {
+      "bytes": 29683,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/ko.ts": {
+      "bytes": 29327,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/tr.ts": {
+      "bytes": 29425,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/zh.ts": {
+      "bytes": 26410,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/nl.ts": {
+      "bytes": 28608,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/sv.ts": {
+      "bytes": 28064,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/nb.ts": {
+      "bytes": 27858,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/da.ts": {
+      "bytes": 27759,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/uk.ts": {
+      "bytes": 39624,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/cs.ts": {
+      "bytes": 29481,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/sk.ts": {
+      "bytes": 29522,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/bg.ts": {
+      "bytes": 41391,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/sr.ts": {
+      "bytes": 38205,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/hr.ts": {
+      "bytes": 28505,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/he.ts": {
+      "bytes": 32906,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/ar.ts": {
+      "bytes": 34003,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/fa.ts": {
+      "bytes": 34314,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/locales/zh-TW.ts": {
+      "bytes": 26732,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/i18n.ts": {
+      "bytes": 5165,
+      "imports": [
+        {
+          "path": "fontshelf/src/index.ts",
+          "kind": "import-statement",
+          "original": "fontshelf"
+        },
+        {
+          "path": "richdoc/src/core/locales/en.ts",
+          "kind": "import-statement",
+          "original": "./locales/en"
+        },
+        {
+          "path": "richdoc/src/core/locales/fr.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/fr"
+        },
+        {
+          "path": "richdoc/src/core/locales/ja.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/ja"
+        },
+        {
+          "path": "richdoc/src/core/locales/es.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/es"
+        },
+        {
+          "path": "richdoc/src/core/locales/de.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/de"
+        },
+        {
+          "path": "richdoc/src/core/locales/pt.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/pt"
+        },
+        {
+          "path": "richdoc/src/core/locales/ru.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/ru"
+        },
+        {
+          "path": "richdoc/src/core/locales/it.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/it"
+        },
+        {
+          "path": "richdoc/src/core/locales/pl.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/pl"
+        },
+        {
+          "path": "richdoc/src/core/locales/ko.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/ko"
+        },
+        {
+          "path": "richdoc/src/core/locales/tr.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/tr"
+        },
+        {
+          "path": "richdoc/src/core/locales/zh.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/zh"
+        },
+        {
+          "path": "richdoc/src/core/locales/nl.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/nl"
+        },
+        {
+          "path": "richdoc/src/core/locales/sv.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/sv"
+        },
+        {
+          "path": "richdoc/src/core/locales/nb.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/nb"
+        },
+        {
+          "path": "richdoc/src/core/locales/da.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/da"
+        },
+        {
+          "path": "richdoc/src/core/locales/uk.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/uk"
+        },
+        {
+          "path": "richdoc/src/core/locales/cs.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/cs"
+        },
+        {
+          "path": "richdoc/src/core/locales/sk.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/sk"
+        },
+        {
+          "path": "richdoc/src/core/locales/bg.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/bg"
+        },
+        {
+          "path": "richdoc/src/core/locales/sr.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/sr"
+        },
+        {
+          "path": "richdoc/src/core/locales/hr.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/hr"
+        },
+        {
+          "path": "richdoc/src/core/locales/he.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/he"
+        },
+        {
+          "path": "richdoc/src/core/locales/ar.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/ar"
+        },
+        {
+          "path": "richdoc/src/core/locales/fa.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/fa"
+        },
+        {
+          "path": "richdoc/src/core/locales/zh-TW.ts",
+          "kind": "dynamic-import",
+          "original": "./locales/zh-TW"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/fieldfmt.ts": {
+      "bytes": 5604,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "./i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/util.ts": {
+      "bytes": 8569,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/page.ts": {
+      "bytes": 9003,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "./i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/page-split.ts": {
+      "bytes": 10513,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/fflate/esm/browser.js": {
+      "bytes": 90922,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/doc/cfb.ts": {
+      "bytes": 18459,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/shared.ts": {
+      "bytes": 5504,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/fonts.ts": {
+      "bytes": 9453,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/image-layout.ts": {
+      "bytes": 11501,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/smartart.ts": {
+      "bytes": 25673,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/fonts.ts",
+          "kind": "import-statement",
+          "original": "./fonts"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/wordart.ts": {
+      "bytes": 25966,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/fonts.ts",
+          "kind": "import-statement",
+          "original": "./fonts"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/smartart.ts",
+          "kind": "import-statement",
+          "original": "./smartart"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/preset-shapes.ts": {
+      "bytes": 164194,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/ooxml-arc.ts": {
+      "bytes": 1966,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/drawingml-geom.ts": {
+      "bytes": 10742,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/preset-shapes.ts",
+          "kind": "import-statement",
+          "original": "./preset-shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/ooxml-arc.ts",
+          "kind": "import-statement",
+          "original": "./ooxml-arc"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/shape-geom.ts": {
+      "bytes": 2848,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/shapes.ts": {
+      "bytes": 19702,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/fonts.ts",
+          "kind": "import-statement",
+          "original": "./fonts"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/image-layout.ts",
+          "kind": "import-statement",
+          "original": "./image-layout"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/wordart.ts",
+          "kind": "import-statement",
+          "original": "./wordart"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/drawingml-geom.ts",
+          "kind": "import-statement",
+          "original": "./drawingml-geom"
+        },
+        {
+          "path": "richdoc/src/core/feature/shape-geom.ts",
+          "kind": "import-statement",
+          "original": "../../core/feature/shape-geom"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/doc/shape-adjust.ts": {
+      "bytes": 6850,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/preset-shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/preset-shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/drawingml-geom.ts",
+          "kind": "import-statement",
+          "original": "../docx/drawingml-geom"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/doc/shapes.ts": {
+      "bytes": 12397,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/drawingml-geom.ts",
+          "kind": "import-statement",
+          "original": "../docx/drawingml-geom"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/doc/shape-adjust.ts",
+          "kind": "import-statement",
+          "original": "./shape-adjust"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/doc/shape-html.ts": {
+      "bytes": 11005,
+      "imports": [
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../../core/util"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/doc/shapes.ts",
+          "kind": "import-statement",
+          "original": "./shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/doc/shape-adjust.ts",
+          "kind": "import-statement",
+          "original": "./shape-adjust"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/doc/ww6.ts": {
+      "bytes": 31734,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/doc/shape-html.ts",
+          "kind": "import-statement",
+          "original": "./shape-html"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/doc/word2.ts": {
+      "bytes": 8394,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/doc/ww6.ts",
+          "kind": "import-statement",
+          "original": "./ww6"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/doc/fib.ts": {
+      "bytes": 11925,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/doc/word2.ts",
+          "kind": "import-statement",
+          "original": "./word2"
+        },
+        {
+          "path": "richdoc/src/adapters/doc/ww6.ts",
+          "kind": "import-statement",
+          "original": "./ww6"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/flat.ts": {
+      "bytes": 13443,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/inspect.ts": {
+      "bytes": 5102,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "richdoc/src/adapters/doc/cfb.ts",
+          "kind": "import-statement",
+          "original": "../adapters/doc/cfb"
+        },
+        {
+          "path": "richdoc/src/adapters/doc/fib.ts",
+          "kind": "import-statement",
+          "original": "../adapters/doc/fib"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/flat.ts",
+          "kind": "import-statement",
+          "original": "../adapters/odt/flat"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/host-api.ts": {
+      "bytes": 6557,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/comments.ts": {
+      "bytes": 25418,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/stacking.ts": {
+      "bytes": 10102,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/picture-look.ts": {
+      "bytes": 5041,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/images.ts": {
+      "bytes": 14390,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/stacking.ts",
+          "kind": "import-statement",
+          "original": "./stacking"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../util"
+        },
+        {
+          "path": "richdoc/src/core/picture-look.ts",
+          "kind": "import-statement",
+          "original": "../picture-look"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/dialog-a11y.ts": {
+      "bytes": 3007,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/caption.ts": {
+      "bytes": 3576,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/popover.ts": {
+      "bytes": 9513,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/image-layout.ts": {
+      "bytes": 35924,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "./dialog-a11y"
+        },
+        {
+          "path": "richdoc/src/core/feature/caption.ts",
+          "kind": "import-statement",
+          "original": "./caption"
+        },
+        {
+          "path": "richdoc/src/core/feature/stacking.ts",
+          "kind": "import-statement",
+          "original": "./stacking"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "./popover"
+        },
+        {
+          "path": "richdoc/src/core/picture-look.ts",
+          "kind": "import-statement",
+          "original": "../picture-look"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../util"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/shape-edit.ts": {
+      "bytes": 53015,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/shape-geom.ts",
+          "kind": "import-statement",
+          "original": "./shape-geom"
+        },
+        {
+          "path": "richdoc/src/core/feature/image-layout.ts",
+          "kind": "import-statement",
+          "original": "./image-layout"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "./popover"
+        },
+        {
+          "path": "richdoc/src/core/feature/stacking.ts",
+          "kind": "import-statement",
+          "original": "./stacking"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/chart-edit.ts": {
+      "bytes": 7894,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "./dialog-a11y"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/form-fields.ts": {
+      "bytes": 19380,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/fieldfmt.ts",
+          "kind": "import-statement",
+          "original": "../fieldfmt"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "./popover"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/toc.ts": {
+      "bytes": 2614,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/field-bar.ts": {
+      "bytes": 13739,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/fieldfmt.ts",
+          "kind": "import-statement",
+          "original": "../fieldfmt"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../util"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "./popover"
+        },
+        {
+          "path": "richdoc/src/core/toc.ts",
+          "kind": "import-statement",
+          "original": "../toc"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/note-bar.ts": {
+      "bytes": 6702,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/page-view.ts": {
+      "bytes": 61305,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "./dialog-a11y"
+        },
+        {
+          "path": "richdoc/src/core/page.ts",
+          "kind": "import-statement",
+          "original": "../page"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/review.ts": {
+      "bytes": 10579,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "./popover"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/track-changes.ts": {
+      "bytes": 19097,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../util"
+        },
+        {
+          "path": "richdoc/src/core/feature/review.ts",
+          "kind": "import-statement",
+          "original": "./review"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/icons.ts": {
+      "bytes": 12594,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/styles.ts": {
+      "bytes": 38371,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "../dialog-a11y"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../../util"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/icons.ts",
+          "kind": "import-statement",
+          "original": "./icons"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/color-split.ts": {
+      "bytes": 6306,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "../popover"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/icons.ts",
+          "kind": "import-statement",
+          "original": "./icons"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/float-bar.ts": {
+      "bytes": 7553,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/color-split.ts",
+          "kind": "import-statement",
+          "original": "./color-split"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/icons.ts",
+          "kind": "import-statement",
+          "original": "./icons"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/shortcuts.ts": {
+      "bytes": 10189,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/link-bar.ts": {
+      "bytes": 5353,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/references.ts": {
+      "bytes": 26221,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "../dialog-a11y"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "../popover"
+        },
+        {
+          "path": "richdoc/src/core/feature/caption.ts",
+          "kind": "import-statement",
+          "original": "../caption"
+        },
+        {
+          "path": "richdoc/src/core/feature/link-bar.ts",
+          "kind": "import-statement",
+          "original": "../link-bar"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/mathml-latex.ts": {
+      "bytes": 9380,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/temml/dist/temml.mjs": {
+      "bytes": 477567,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/equation.ts": {
+      "bytes": 11510,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "./dialog-a11y"
+        },
+        {
+          "path": "richdoc/src/core/feature/mathml-latex.ts",
+          "kind": "import-statement",
+          "original": "./mathml-latex"
+        },
+        {
+          "path": "node_modules/temml/dist/temml.mjs",
+          "kind": "dynamic-import",
+          "original": "temml"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/symbols.ts": {
+      "bytes": 4788,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "./dialog-a11y"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/font-picker.ts": {
+      "bytes": 1811,
+      "imports": [
+        {
+          "path": "fontshelf/src/index.ts",
+          "kind": "import-statement",
+          "original": "fontshelf"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/touch-bar.ts": {
+      "bytes": 7302,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "../popover"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/icons.ts",
+          "kind": "import-statement",
+          "original": "./icons"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/listnum.ts": {
+      "bytes": 4277,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/liststyle.ts": {
+      "bytes": 12250,
+      "imports": [
+        {
+          "path": "richdoc/src/core/listnum.ts",
+          "kind": "import-statement",
+          "original": "./listnum"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/toolbar/index.ts": {
+      "bytes": 117960,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../i18n"
+        },
+        {
+          "path": "richdoc/src/core/fieldfmt.ts",
+          "kind": "import-statement",
+          "original": "../../fieldfmt"
+        },
+        {
+          "path": "richdoc/src/core/feature/dialog-a11y.ts",
+          "kind": "import-statement",
+          "original": "../dialog-a11y"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../../util"
+        },
+        {
+          "path": "richdoc/src/core/feature/track-changes.ts",
+          "kind": "import-statement",
+          "original": "../track-changes"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/styles.ts",
+          "kind": "import-statement",
+          "original": "./styles"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/float-bar.ts",
+          "kind": "import-statement",
+          "original": "./float-bar"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/shortcuts.ts",
+          "kind": "import-statement",
+          "original": "./shortcuts"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/references.ts",
+          "kind": "import-statement",
+          "original": "./references"
+        },
+        {
+          "path": "richdoc/src/core/feature/equation.ts",
+          "kind": "import-statement",
+          "original": "../equation"
+        },
+        {
+          "path": "richdoc/src/core/feature/symbols.ts",
+          "kind": "import-statement",
+          "original": "../symbols"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/font-picker.ts",
+          "kind": "import-statement",
+          "original": "./font-picker"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/touch-bar.ts",
+          "kind": "import-statement",
+          "original": "./touch-bar"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/color-split.ts",
+          "kind": "import-statement",
+          "original": "./color-split"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "../popover"
+        },
+        {
+          "path": "richdoc/src/core/liststyle.ts",
+          "kind": "import-statement",
+          "original": "../../liststyle"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/icons.ts",
+          "kind": "import-statement",
+          "original": "./icons"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/table-edit.ts": {
+      "bytes": 61524,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/caption.ts",
+          "kind": "import-statement",
+          "original": "./caption"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "./popover"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/outline.ts": {
+      "bytes": 3255,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/find-replace.ts": {
+      "bytes": 13627,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        }
+      ],
+      "format": "esm"
+    },
+    "odt-web/disabled-localml.ts": {
+      "bytes": 352,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/assist.ts": {
+      "bytes": 13318,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "odt-web/disabled-localml.ts",
+          "kind": "dynamic-import",
+          "original": "localml/generate"
+        },
+        {
+          "path": "odt-web/disabled-localml.ts",
+          "kind": "dynamic-import",
+          "original": "localml/translate"
+        },
+        {
+          "path": "odt-web/disabled-localml.ts",
+          "kind": "dynamic-import",
+          "original": "localml/translate"
+        },
+        {
+          "path": "odt-web/disabled-localml.ts",
+          "kind": "dynamic-import",
+          "original": "localml/generate"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/fields.ts": {
+      "bytes": 10510,
+      "imports": [
+        {
+          "path": "richdoc/src/core/toc.ts",
+          "kind": "import-statement",
+          "original": "../toc"
+        },
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/listnum.ts",
+          "kind": "import-statement",
+          "original": "../listnum"
+        },
+        {
+          "path": "richdoc/src/core/liststyle.ts",
+          "kind": "import-statement",
+          "original": "../liststyle"
+        },
+        {
+          "path": "richdoc/src/core/fieldfmt.ts",
+          "kind": "import-statement",
+          "original": "../fieldfmt"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../util"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/hf-bar.ts": {
+      "bytes": 10224,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/popover.ts",
+          "kind": "import-statement",
+          "original": "./popover"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/history.ts": {
+      "bytes": 7303,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/paste.ts": {
+      "bytes": 20782,
+      "imports": [
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../util"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/block-ids.ts": {
+      "bytes": 5407,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/feature/peer-carets.ts": {
+      "bytes": 5003,
+      "imports": [
+        {
+          "path": "richdoc/src/core/feature/block-ids.ts",
+          "kind": "import-statement",
+          "original": "./block-ids"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/docxedit.css": {
+      "bytes": 91698,
+      "imports": []
+    },
+    "richdoc/src/core/editor.ts": {
+      "bytes": 161974,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "./i18n"
+        },
+        {
+          "path": "richdoc/src/core/fieldfmt.ts",
+          "kind": "import-statement",
+          "original": "./fieldfmt"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "./util"
+        },
+        {
+          "path": "richdoc/src/core/page.ts",
+          "kind": "import-statement",
+          "original": "./page"
+        },
+        {
+          "path": "richdoc/src/core/page-split.ts",
+          "kind": "import-statement",
+          "original": "./page-split"
+        },
+        {
+          "path": "richdoc/src/core/inspect.ts",
+          "kind": "import-statement",
+          "original": "./inspect"
+        },
+        {
+          "path": "richdoc/src/core/feature/host-api.ts",
+          "kind": "import-statement",
+          "original": "./feature/host-api"
+        },
+        {
+          "path": "richdoc/src/core/feature/comments.ts",
+          "kind": "import-statement",
+          "original": "./feature/comments"
+        },
+        {
+          "path": "richdoc/src/core/feature/images.ts",
+          "kind": "import-statement",
+          "original": "./feature/images"
+        },
+        {
+          "path": "richdoc/src/core/feature/image-layout.ts",
+          "kind": "import-statement",
+          "original": "./feature/image-layout"
+        },
+        {
+          "path": "richdoc/src/core/feature/shape-edit.ts",
+          "kind": "import-statement",
+          "original": "./feature/shape-edit"
+        },
+        {
+          "path": "richdoc/src/core/feature/chart-edit.ts",
+          "kind": "import-statement",
+          "original": "./feature/chart-edit"
+        },
+        {
+          "path": "richdoc/src/core/feature/form-fields.ts",
+          "kind": "import-statement",
+          "original": "./feature/form-fields"
+        },
+        {
+          "path": "richdoc/src/core/feature/field-bar.ts",
+          "kind": "import-statement",
+          "original": "./feature/field-bar"
+        },
+        {
+          "path": "richdoc/src/core/feature/note-bar.ts",
+          "kind": "import-statement",
+          "original": "./feature/note-bar"
+        },
+        {
+          "path": "richdoc/src/core/feature/page-view.ts",
+          "kind": "import-statement",
+          "original": "./feature/page-view"
+        },
+        {
+          "path": "richdoc/src/core/feature/toolbar/index.ts",
+          "kind": "import-statement",
+          "original": "./feature/toolbar"
+        },
+        {
+          "path": "richdoc/src/core/feature/table-edit.ts",
+          "kind": "import-statement",
+          "original": "./feature/table-edit"
+        },
+        {
+          "path": "richdoc/src/core/feature/outline.ts",
+          "kind": "import-statement",
+          "original": "./feature/outline"
+        },
+        {
+          "path": "richdoc/src/core/feature/find-replace.ts",
+          "kind": "import-statement",
+          "original": "./feature/find-replace"
+        },
+        {
+          "path": "richdoc/src/core/feature/assist.ts",
+          "kind": "import-statement",
+          "original": "./feature/assist"
+        },
+        {
+          "path": "richdoc/src/core/feature/fields.ts",
+          "kind": "import-statement",
+          "original": "./feature/fields"
+        },
+        {
+          "path": "richdoc/src/core/feature/hf-bar.ts",
+          "kind": "import-statement",
+          "original": "./feature/hf-bar"
+        },
+        {
+          "path": "richdoc/src/core/feature/history.ts",
+          "kind": "import-statement",
+          "original": "./feature/history"
+        },
+        {
+          "path": "richdoc/src/core/feature/paste.ts",
+          "kind": "import-statement",
+          "original": "./feature/paste"
+        },
+        {
+          "path": "richdoc/src/core/feature/block-ids.ts",
+          "kind": "import-statement",
+          "original": "./feature/block-ids"
+        },
+        {
+          "path": "richdoc/src/core/feature/peer-carets.ts",
+          "kind": "import-statement",
+          "original": "./feature/peer-carets"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/docxedit.css",
+          "kind": "import-statement",
+          "original": "../adapters/docx/docxedit.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/core/zip.ts": {
+      "bytes": 1199,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/metafile.ts": {
+      "bytes": 54540,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/geometry.ts": {
+      "bytes": 16885,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/ooxml-arc.ts",
+          "kind": "import-statement",
+          "original": "../docx/ooxml-arc"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/ooxml-shape.ts": {
+      "bytes": 5902,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/docx/preset-shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/preset-shapes"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/shape-edit.ts": {
+      "bytes": 17555,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/odt/ooxml-shape.ts",
+          "kind": "import-statement",
+          "original": "./ooxml-shape"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/shared.ts": {
+      "bytes": 7786,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/shapes.ts": {
+      "bytes": 27118,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/odt/geometry.ts",
+          "kind": "import-statement",
+          "original": "./geometry"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shape-edit.ts",
+          "kind": "import-statement",
+          "original": "./shape-edit"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/image-layout.ts": {
+      "bytes": 10880,
+      "imports": [
+        {
+          "path": "richdoc/src/adapters/odt/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/crop.ts": {
+      "bytes": 3931,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/core/xml-ns.ts": {
+      "bytes": 4264,
+      "imports": [],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/chart.ts": {
+      "bytes": 67650,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../core/i18n"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/fonts.ts",
+          "kind": "import-statement",
+          "original": "./fonts"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/chart-spec.ts": {
+      "bytes": 20711,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../core/i18n"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/chart.ts",
+          "kind": "import-statement",
+          "original": "./chart"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/chart.ts": {
+      "bytes": 35920,
+      "imports": [
+        {
+          "path": "richdoc/src/core/xml-ns.ts",
+          "kind": "import-statement",
+          "original": "../../core/xml-ns"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/chart.ts",
+          "kind": "import-statement",
+          "original": "../docx/chart"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/chart-spec.ts",
+          "kind": "import-statement",
+          "original": "../docx/chart-spec"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/chart-hooks.ts": {
+      "bytes": 3212,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/chart-spec.ts",
+          "kind": "import-statement",
+          "original": "../docx/chart-spec"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/chart.ts",
+          "kind": "import-statement",
+          "original": "./chart"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/fonts.ts": {
+      "bytes": 9798,
+      "imports": [
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/read.ts": {
+      "bytes": 109296,
+      "imports": [
+        {
+          "path": "richdoc/src/core/picture-look.ts",
+          "kind": "import-statement",
+          "original": "../../core/picture-look"
+        },
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../../core/util"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/metafile.ts",
+          "kind": "import-statement",
+          "original": "../docx/metafile"
+        },
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../core/i18n"
+        },
+        {
+          "path": "richdoc/src/core/page.ts",
+          "kind": "import-statement",
+          "original": "../../core/page"
+        },
+        {
+          "path": "richdoc/src/core/liststyle.ts",
+          "kind": "import-statement",
+          "original": "../../core/liststyle"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shapes.ts",
+          "kind": "import-statement",
+          "original": "./shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/shapes"
+        },
+        {
+          "path": "richdoc/src/core/feature/form-fields.ts",
+          "kind": "import-statement",
+          "original": "../../core/feature/form-fields"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/image-layout.ts",
+          "kind": "import-statement",
+          "original": "./image-layout"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/crop.ts",
+          "kind": "import-statement",
+          "original": "./crop"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/chart.ts",
+          "kind": "import-statement",
+          "original": "./chart"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/chart-hooks.ts",
+          "kind": "import-statement",
+          "original": "./chart-hooks"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/fonts.ts",
+          "kind": "import-statement",
+          "original": "./fonts"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/write.ts": {
+      "bytes": 148646,
+      "imports": [
+        {
+          "path": "richdoc/src/core/picture-look.ts",
+          "kind": "import-statement",
+          "original": "../../core/picture-look"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/crop.ts",
+          "kind": "import-statement",
+          "original": "./crop"
+        },
+        {
+          "path": "richdoc/src/core/toc.ts",
+          "kind": "import-statement",
+          "original": "../../core/toc"
+        },
+        {
+          "path": "richdoc/src/core/feature/form-fields.ts",
+          "kind": "import-statement",
+          "original": "../../core/feature/form-fields"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shape-edit.ts",
+          "kind": "import-statement",
+          "original": "./shape-edit"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shapes.ts",
+          "kind": "import-statement",
+          "original": "./shapes"
+        },
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "richdoc/src/core/zip.ts",
+          "kind": "import-statement",
+          "original": "../../core/zip"
+        },
+        {
+          "path": "richdoc/src/core/xml-ns.ts",
+          "kind": "import-statement",
+          "original": "../../core/xml-ns"
+        },
+        {
+          "path": "richdoc/src/core/util.ts",
+          "kind": "import-statement",
+          "original": "../../core/util"
+        },
+        {
+          "path": "richdoc/src/core/fieldfmt.ts",
+          "kind": "import-statement",
+          "original": "../../core/fieldfmt"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shared.ts",
+          "kind": "import-statement",
+          "original": "./shared"
+        },
+        {
+          "path": "richdoc/src/core/liststyle.ts",
+          "kind": "import-statement",
+          "original": "../../core/liststyle"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/image-layout.ts",
+          "kind": "import-statement",
+          "original": "./image-layout"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/chart.ts",
+          "kind": "import-statement",
+          "original": "./chart"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/chart-hooks.ts",
+          "kind": "import-statement",
+          "original": "./chart-hooks"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/shapes"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/docx/shape-hooks.ts": {
+      "bytes": 17616,
+      "imports": [
+        {
+          "path": "richdoc/src/core/i18n.ts",
+          "kind": "import-statement",
+          "original": "../../core/i18n"
+        },
+        {
+          "path": "richdoc/src/core/feature/shape-edit.ts",
+          "kind": "import-statement",
+          "original": "../../core/feature/shape-edit"
+        },
+        {
+          "path": "richdoc/src/core/feature/shape-geom.ts",
+          "kind": "import-statement",
+          "original": "../../core/feature/shape-geom"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/drawingml-geom.ts",
+          "kind": "import-statement",
+          "original": "./drawingml-geom"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shapes.ts",
+          "kind": "import-statement",
+          "original": "./shapes"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/shape-hooks.ts": {
+      "bytes": 19193,
+      "imports": [
+        {
+          "path": "richdoc/src/core/feature/shape-edit.ts",
+          "kind": "import-statement",
+          "original": "../../core/feature/shape-edit"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/shape-hooks.ts",
+          "kind": "import-statement",
+          "original": "../docx/shape-hooks"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/drawingml-geom.ts",
+          "kind": "import-statement",
+          "original": "../docx/drawingml-geom"
+        },
+        {
+          "path": "richdoc/src/adapters/docx/preset-shapes.ts",
+          "kind": "import-statement",
+          "original": "../docx/preset-shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/geometry.ts",
+          "kind": "import-statement",
+          "original": "./geometry"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/ooxml-shape.ts",
+          "kind": "import-statement",
+          "original": "./ooxml-shape"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/read.ts",
+          "kind": "import-statement",
+          "original": "./read"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shapes.ts",
+          "kind": "import-statement",
+          "original": "./shapes"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shape-edit.ts",
+          "kind": "import-statement",
+          "original": "./shape-edit"
+        }
+      ],
+      "format": "esm"
+    },
+    "richdoc/src/adapters/odt/index.ts": {
+      "bytes": 7780,
+      "imports": [
+        {
+          "path": "richdoc/src/core/editor.ts",
+          "kind": "import-statement",
+          "original": "../../core/editor"
+        },
+        {
+          "path": "richdoc/src/core/zip.ts",
+          "kind": "import-statement",
+          "original": "../../core/zip"
+        },
+        {
+          "path": "node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "richdoc/src/core/zip.ts",
+          "kind": "import-statement",
+          "original": "../../core/zip"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/read.ts",
+          "kind": "import-statement",
+          "original": "./read"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/fonts.ts",
+          "kind": "import-statement",
+          "original": "./fonts"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/write.ts",
+          "kind": "import-statement",
+          "original": "./write"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/shape-hooks.ts",
+          "kind": "import-statement",
+          "original": "./shape-hooks"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/chart-hooks.ts",
+          "kind": "import-statement",
+          "original": "./chart-hooks"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/flat.ts",
+          "kind": "import-statement",
+          "original": "./flat"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/read.ts",
+          "kind": "import-statement",
+          "original": "./read"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/write.ts",
+          "kind": "import-statement",
+          "original": "./write"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/flat.ts",
+          "kind": "import-statement",
+          "original": "./flat"
+        }
+      ],
+      "format": "esm"
+    },
+    "odt-web/node_modules/fflate/esm/browser.js": {
+      "bytes": 90922,
+      "imports": [],
+      "format": "esm"
+    },
+    "odt-web/node_modules/dompurify/dist/purify.es.mjs": {
+      "bytes": 94693,
+      "imports": [],
+      "format": "esm"
+    },
+    "odf-guard.js": {
+      "bytes": 3923,
+      "imports": [],
+      "format": "esm"
+    },
+    "odt-web/screen.css": {
+      "bytes": 220,
+      "imports": []
+    },
+    "odt-web/main.ts": {
+      "bytes": 4487,
+      "imports": [
+        {
+          "path": "richdoc/src/core/editor.ts",
+          "kind": "import-statement",
+          "original": "../richdoc/src/core/editor"
+        },
+        {
+          "path": "richdoc/src/adapters/odt/index.ts",
+          "kind": "import-statement",
+          "original": "../richdoc/src/adapters/odt"
+        },
+        {
+          "path": "odt-web/node_modules/fflate/esm/browser.js",
+          "kind": "import-statement",
+          "original": "fflate"
+        },
+        {
+          "path": "odt-web/node_modules/dompurify/dist/purify.es.mjs",
+          "kind": "import-statement",
+          "original": "dompurify"
+        },
+        {
+          "path": "odf-guard.js",
+          "kind": "import-statement",
+          "original": "../odf-guard.js"
+        },
+        {
+          "path": "odt-web/screen.css",
+          "kind": "import-statement",
+          "original": "./screen.css"
+        }
+      ],
+      "format": "cjs"
+    }
+  },
+  "outputs": {
+    "odt-web/assets/index.js": {
+      "imports": [],
+      "exports": [
+        "default"
+      ],
+      "entryPoint": "odt-web/main.ts",
+      "cssBundle": "odt-web/assets/index.css",
+      "inputs": {
+        "fontshelf/src/catalog.ts": {
+          "bytesInOutput": 10775
+        },
+        "fontshelf/src/detect.ts": {
+          "bytesInOutput": 2764
+        },
+        "fontshelf/src/prefs.ts": {
+          "bytesInOutput": 509
+        },
+        "fontshelf/src/shared.ts": {
+          "bytesInOutput": 527
+        },
+        "fontshelf/src/google.ts": {
+          "bytesInOutput": 1545
+        },
+        "fontshelf/src/registry.ts": {
+          "bytesInOutput": 1326
+        },
+        "fontshelf/src/locales/en.ts": {
+          "bytesInOutput": 1177
+        },
+        "fontshelf/src/strings.ts": {
+          "bytesInOutput": 275
+        },
+        "fontshelf/src/ui/dialogs.ts": {
+          "bytesInOutput": 7359
+        },
+        "fontshelf/src/ui/select.ts": {
+          "bytesInOutput": 2035
+        },
+        "fontshelf/src/index.ts": {
+          "bytesInOutput": 35
+        },
+        "richdoc/src/core/locales/en.ts": {
+          "bytesInOutput": 23026
+        },
+        "richdoc/src/core/i18n.ts": {
+          "bytesInOutput": 643
+        },
+        "richdoc/src/core/fieldfmt.ts": {
+          "bytesInOutput": 2712
+        },
+        "richdoc/src/core/util.ts": {
+          "bytesInOutput": 4146
+        },
+        "richdoc/src/core/page.ts": {
+          "bytesInOutput": 2126
+        },
+        "richdoc/src/core/page-split.ts": {
+          "bytesInOutput": 4584
+        },
+        "node_modules/fflate/esm/browser.js": {
+          "bytesInOutput": 13525
+        },
+        "richdoc/src/adapters/doc/cfb.ts": {
+          "bytesInOutput": 2607
+        },
+        "richdoc/src/adapters/docx/shared.ts": {
+          "bytesInOutput": 1250
+        },
+        "richdoc/src/adapters/docx/fonts.ts": {
+          "bytesInOutput": 1773
+        },
+        "richdoc/src/adapters/docx/image-layout.ts": {
+          "bytesInOutput": 78
+        },
+        "richdoc/src/adapters/docx/smartart.ts": {
+          "bytesInOutput": 45
+        },
+        "richdoc/src/adapters/docx/wordart.ts": {
+          "bytesInOutput": 81
+        },
+        "richdoc/src/adapters/docx/preset-shapes.ts": {
+          "bytesInOutput": 141799
+        },
+        "richdoc/src/adapters/docx/ooxml-arc.ts": {
+          "bytesInOutput": 809
+        },
+        "richdoc/src/adapters/docx/drawingml-geom.ts": {
+          "bytesInOutput": 4671
+        },
+        "richdoc/src/core/feature/shape-geom.ts": {
+          "bytesInOutput": 1541
+        },
+        "richdoc/src/adapters/docx/shapes.ts": {
+          "bytesInOutput": 3982
+        },
+        "richdoc/src/adapters/doc/shape-adjust.ts": {
+          "bytesInOutput": 2337
+        },
+        "richdoc/src/adapters/doc/shapes.ts": {
+          "bytesInOutput": 45
+        },
+        "richdoc/src/adapters/doc/shape-html.ts": {
+          "bytesInOutput": 50
+        },
+        "richdoc/src/adapters/doc/ww6.ts": {
+          "bytesInOutput": 40
+        },
+        "richdoc/src/adapters/doc/word2.ts": {
+          "bytesInOutput": 135
+        },
+        "richdoc/src/adapters/doc/fib.ts": {
+          "bytesInOutput": 1121
+        },
+        "richdoc/src/adapters/odt/flat.ts": {
+          "bytesInOutput": 7360
+        },
+        "richdoc/src/core/inspect.ts": {
+          "bytesInOutput": 2685
+        },
+        "richdoc/src/core/feature/host-api.ts": {
+          "bytesInOutput": 3416
+        },
+        "richdoc/src/core/feature/comments.ts": {
+          "bytesInOutput": 11973
+        },
+        "richdoc/src/core/feature/stacking.ts": {
+          "bytesInOutput": 4826
+        },
+        "richdoc/src/core/picture-look.ts": {
+          "bytesInOutput": 2265
+        },
+        "richdoc/src/core/feature/images.ts": {
+          "bytesInOutput": 6843
+        },
+        "richdoc/src/core/feature/dialog-a11y.ts": {
+          "bytesInOutput": 1211
+        },
+        "richdoc/src/core/feature/caption.ts": {
+          "bytesInOutput": 1336
+        },
+        "richdoc/src/core/feature/popover.ts": {
+          "bytesInOutput": 4839
+        },
+        "richdoc/src/core/feature/image-layout.ts": {
+          "bytesInOutput": 21753
+        },
+        "richdoc/src/core/feature/shape-edit.ts": {
+          "bytesInOutput": 28564
+        },
+        "richdoc/src/core/feature/chart-edit.ts": {
+          "bytesInOutput": 4532
+        },
+        "richdoc/src/core/feature/form-fields.ts": {
+          "bytesInOutput": 11223
+        },
+        "richdoc/src/core/toc.ts": {
+          "bytesInOutput": 888
+        },
+        "richdoc/src/core/feature/field-bar.ts": {
+          "bytesInOutput": 7364
+        },
+        "richdoc/src/core/feature/note-bar.ts": {
+          "bytesInOutput": 3441
+        },
+        "richdoc/src/core/feature/page-view.ts": {
+          "bytesInOutput": 30404
+        },
+        "richdoc/src/core/feature/review.ts": {
+          "bytesInOutput": 5460
+        },
+        "richdoc/src/core/feature/track-changes.ts": {
+          "bytesInOutput": 9567
+        },
+        "richdoc/src/core/feature/toolbar/icons.ts": {
+          "bytesInOutput": 9939
+        },
+        "richdoc/src/core/feature/toolbar/styles.ts": {
+          "bytesInOutput": 19502
+        },
+        "richdoc/src/core/feature/toolbar/color-split.ts": {
+          "bytesInOutput": 3036
+        },
+        "richdoc/src/core/feature/toolbar/float-bar.ts": {
+          "bytesInOutput": 3345
+        },
+        "richdoc/src/core/feature/toolbar/shortcuts.ts": {
+          "bytesInOutput": 4526
+        },
+        "richdoc/src/core/feature/link-bar.ts": {
+          "bytesInOutput": 2972
+        },
+        "richdoc/src/core/feature/toolbar/references.ts": {
+          "bytesInOutput": 13784
+        },
+        "richdoc/src/core/feature/mathml-latex.ts": {
+          "bytesInOutput": 4889
+        },
+        "node_modules/temml/dist/temml.mjs": {
+          "bytesInOutput": 214355
+        },
+        "richdoc/src/core/feature/equation.ts": {
+          "bytesInOutput": 5546
+        },
+        "richdoc/src/core/feature/symbols.ts": {
+          "bytesInOutput": 2511
+        },
+        "richdoc/src/core/feature/toolbar/font-picker.ts": {
+          "bytesInOutput": 569
+        },
+        "richdoc/src/core/feature/toolbar/touch-bar.ts": {
+          "bytesInOutput": 3711
+        },
+        "richdoc/src/core/listnum.ts": {
+          "bytesInOutput": 2789
+        },
+        "richdoc/src/core/liststyle.ts": {
+          "bytesInOutput": 5923
+        },
+        "richdoc/src/core/feature/toolbar/index.ts": {
+          "bytesInOutput": 62515
+        },
+        "richdoc/src/core/feature/table-edit.ts": {
+          "bytesInOutput": 31878
+        },
+        "richdoc/src/core/feature/outline.ts": {
+          "bytesInOutput": 1787
+        },
+        "richdoc/src/core/feature/find-replace.ts": {
+          "bytesInOutput": 6272
+        },
+        "odt-web/disabled-localml.ts": {
+          "bytesInOutput": 358
+        },
+        "richdoc/src/core/feature/assist.ts": {
+          "bytesInOutput": 6040
+        },
+        "richdoc/src/core/feature/fields.ts": {
+          "bytesInOutput": 4385
+        },
+        "richdoc/src/core/feature/hf-bar.ts": {
+          "bytesInOutput": 5506
+        },
+        "richdoc/src/core/feature/history.ts": {
+          "bytesInOutput": 2090
+        },
+        "richdoc/src/core/feature/paste.ts": {
+          "bytesInOutput": 9532
+        },
+        "richdoc/src/core/feature/block-ids.ts": {
+          "bytesInOutput": 1143
+        },
+        "richdoc/src/core/feature/peer-carets.ts": {
+          "bytesInOutput": 1422
+        },
+        "richdoc/src/adapters/docx/docxedit.css": {
+          "bytesInOutput": 18
+        },
+        "richdoc/src/core/editor.ts": {
+          "bytesInOutput": 64948
+        },
+        "richdoc/src/core/zip.ts": {
+          "bytesInOutput": 170
+        },
+        "richdoc/src/adapters/docx/metafile.ts": {
+          "bytesInOutput": 28051
+        },
+        "richdoc/src/adapters/odt/geometry.ts": {
+          "bytesInOutput": 7253
+        },
+        "richdoc/src/adapters/odt/ooxml-shape.ts": {
+          "bytesInOutput": 3000
+        },
+        "richdoc/src/adapters/odt/shape-edit.ts": {
+          "bytesInOutput": 9523
+        },
+        "richdoc/src/adapters/odt/shared.ts": {
+          "bytesInOutput": 3359
+        },
+        "richdoc/src/adapters/odt/shapes.ts": {
+          "bytesInOutput": 13489
+        },
+        "richdoc/src/adapters/odt/image-layout.ts": {
+          "bytesInOutput": 5009
+        },
+        "richdoc/src/adapters/odt/crop.ts": {
+          "bytesInOutput": 1648
+        },
+        "richdoc/src/core/xml-ns.ts": {
+          "bytesInOutput": 2100
+        },
+        "richdoc/src/adapters/docx/chart.ts": {
+          "bytesInOutput": 30702
+        },
+        "richdoc/src/adapters/docx/chart-spec.ts": {
+          "bytesInOutput": 7571
+        },
+        "richdoc/src/adapters/odt/chart.ts": {
+          "bytesInOutput": 20306
+        },
+        "richdoc/src/adapters/odt/chart-hooks.ts": {
+          "bytesInOutput": 1377
+        },
+        "richdoc/src/adapters/odt/fonts.ts": {
+          "bytesInOutput": 4478
+        },
+        "richdoc/src/adapters/odt/read.ts": {
+          "bytesInOutput": 52539
+        },
+        "richdoc/src/adapters/odt/write.ts": {
+          "bytesInOutput": 81042
+        },
+        "richdoc/src/adapters/docx/shape-hooks.ts": {
+          "bytesInOutput": 10028
+        },
+        "richdoc/src/adapters/odt/shape-hooks.ts": {
+          "bytesInOutput": 9458
+        },
+        "richdoc/src/adapters/odt/index.ts": {
+          "bytesInOutput": 2674
+        },
+        "odt-web/node_modules/fflate/esm/browser.js": {
+          "bytesInOutput": 5730
+        },
+        "odt-web/node_modules/dompurify/dist/purify.es.mjs": {
+          "bytesInOutput": 35440
+        },
+        "odf-guard.js": {
+          "bytesInOutput": 3293
+        },
+        "odt-web/screen.css": {
+          "bytesInOutput": 18
+        },
+        "odt-web/main.ts": {
+          "bytesInOutput": 3568
+        }
+      },
+      "bytes": 1255378
+    },
+    "odt-web/assets/index.css": {
+      "imports": [],
+      "inputs": {
+        "richdoc/src/adapters/docx/docxedit.css": {
+          "bytesInOutput": 68828
+        },
+        "odt-web/screen.css": {
+          "bytesInOutput": 219
+        }
+      },
+      "bytes": 69048
+    }
+  }
+}

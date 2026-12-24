@@ -1,0 +1,26 @@
+[
+  {
+    "format": "docx",
+    "base": "assets/index-izGEsufP.js",
+    "prefix_size": 1019399,
+    "base_sha256": "9fc1b7b06355c54a53daf0071f8e2c00237442928ec714e8c802fbfb26be520c",
+    "tail_sha256": "3a991f6bce84937459d3a81c2ca58be81e96db4b9e88093287c00ac2c50bc534",
+    "result_sha256": "c1a5f1afc746b718a7120cd886e07e4fccd62baf37f757e3b430fb2833794065"
+  },
+  {
+    "format": "sheet",
+    "base": "assets/index-BSBR33hm.js",
+    "prefix_size": 2100363,
+    "base_sha256": "e522ea21f7f5fa0f2b36f8df8c00dc64b437c4b4e1e8e33d9906cac528819feb",
+    "tail_sha256": "32fe1e21498cebb5cbdc2f70b5da8c5f54e3d94f4740da29105be5619de485c4",
+    "result_sha256": "7457d7db47f0959d22dd06ac97cbb8d1a3d1a69ccf202250b16041e6b2e89903"
+  },
+  {
+    "format": "ods",
+    "base": "assets/index-BSBR33hm.js",
+    "prefix_size": 2098867,
+    "base_sha256": "e522ea21f7f5fa0f2b36f8df8c00dc64b437c4b4e1e8e33d9906cac528819feb",
+    "tail_sha256": "d7eb165ab80db4e425af7600bb46667ff2791e53718aad3e03f6d730fea683a3",
+    "result_sha256": "38cce5a7704cc43ebb8038de05e0887122d405e67589dcd42a87ab00122f48f9"
+  }
+]

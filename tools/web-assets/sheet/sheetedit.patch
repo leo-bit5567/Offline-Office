@@ -1,0 +1,164 @@
+--- a/src/core/editor.ts
++++ b/src/core/editor.ts
+@@ -654,7 +654,6 @@
+       endEditing();
+     },
+     onFn: (fn) => applyFn(fn),
+-    onAssist: (anchor) => formulaAssist?.open(anchor),
+     onRefEnter: (text) => nameBoxEnter(text),
+     onRefCancel: () => syncNameBox(),
+   });
+@@ -1963,75 +1962,7 @@
+   // fold the ones that don't fit into its "⋯" overflow menu.
+   const trailingIcons: HTMLElement[] = [];
+ 
+-  // Power Query panel: only when the workbook carries a DataMashup payload. Refresh writes
+-  // the result through the model (undo-recorded when the target sheet is active) and the
+-  // table part's @ref is resized by applyQueryResult.
+-  if (caps.powerQuery) {
+-    // Files attached for File.Contents, shared between the quick-refresh panel and the editor.
+-    const pqFiles: Record<string, Uint8Array> = {};
+-    // The quick-refresh panel + on-open auto-refresh only make sense once queries exist.
+-    if (workbookHasQueries(wb.files)) {
+-      const panel = setupQueryPanel({
+-        wrap,
+-        wb,
+-        attachedFiles: pqFiles,
+-        apply: (target, result, opts) => {
+-          const run = () => applyQueryResult(wb, target, result);
+-          // On-open auto-refresh is silent: no undo step and no dirty mark (it wasn't a user edit).
+-          if (!opts?.silent && target.sheetIndex === active) recordCells(touchedPositions(target, result), run);
+-          else run();
+-          recalc(wb);
+-          if (!opts?.silent) mark();
+-          renderGrid();
+-          return { rows: result.rows.length };
+-        },
+-        markEdited: () => mark(),
+-      });
+-      // "Refresh data when opening the file": auto-refresh the flagged queries now.
+-      void panel.runOnLoad();
+-      const QUERY_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="8" cy="3.5" rx="5" ry="2"/><path d="M3 3.5v4c0 1.1 2.2 2 5 2 .7 0 1.4-.06 2-.16M3 7.5v4c0 1.1 2.2 2 5 2 .5 0 1-.03 1.4-.09"/><path d="M13 8.5v3M11.5 10l1.5 1.5L14.5 10"/></svg>`;
+-      const qBtn = tbIcon(QUERY_ICON, t("queries"), () => panel.open(qBtn));
+-      trailingIcons.push(qBtn);
+-    }
+-
+-    // Full Power Query editor (Applied Steps + live preview). Always available for xlsx so the
+-    // first query can be authored in a query-less workbook; the save path bootstraps the payload.
+-    const newGuid = (): string => { try { return `{${crypto.randomUUID().toUpperCase()}}`; } catch { return "{00000000-0000-0000-0000-000000000000}"; } };
+-    const editor = setupQueryEditor({
+-      wrap,
+-      wb,
+-      attachedFiles: pqFiles,
+-      save: (newM) => {
+-        void import("mlang/qdeff").then(({ writeWorkbookSectionM }) => {
+-          wb.files = writeWorkbookSectionM(wb.files, newM, newGuid());
+-          mark();
+-          reportQueries();
+-        });
+-      },
+-      loadQuery: (name, result) => {
+-        // Load into the query's existing destination table if there is one, otherwise onto a
+-        // fresh sheet. Either way recalc, refresh the tabs and jump to where it landed.
+-        const existing = tableForQuery(listWorkbookTables(wb), name);
+-        const sheetIdx = existing ? existing.sheetIndex : loadResultToNewSheet(wb, name, result).sheetIndex;
+-        if (existing) applyQueryResult(wb, existing, result);
+-        recalc(wb);
+-        mark();
+-        if (sheetIdx === active) { renderTabs(); renderGrid(); }
+-        else switchSheet(sheetIdx);
+-        return { sheetName: wb.sheets[sheetIdx]?.name ?? name, rows: result.rows.length };
+-      },
+-    });
+-    partTeardowns.push(editor.teardown);
+-    const EDIT_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5l2.5 2.5M8.5 5L11 2.5 13.5 5 5 13.5H2.5V11z"/></svg>`;
+-    const eBtn = tbIcon(EDIT_ICON, t("queryEdit"), () => {
+-      void import("mlang/qdeff").then(({ readWorkbookQueries }) => {
+-        const q = readWorkbookQueries(wb.files);
+-        // No queries yet: open an empty section so the editor's Get Data can add the first one.
+-        editor.open(q ? q.mashup.sectionM : "section Section1;\r\n");
+-      });
+-    });
+-    trailingIcons.push(eBtn);
+-  }
++  // Offline app excludes Power Query UI and on-open refresh.
+ 
+   const mark = () => {
+     if (!dirty) {
+@@ -3353,28 +3284,7 @@
+     fireSheetChange({ r1: r, c1: c, r2: r, c2: c });
+   };
+ 
+-  // On-device formula assistant: the fx-bar sparkle opens a popover that turns a plain-language
+-  // request into a formula (via localml) and, on Insert, writes it into the active cell.
+-  const assistTarget = () => activeCell ?? (sel ? { r: sel.r1, c: sel.c1 } : { r: 1, c: 1 });
+-  formulaAssist = setupFormulaAssist({
+-    wrap,
+-    getContext: () => {
+-      const sheet = wb.sheets[active]!;
+-      const headers: { col: string; name: string }[] = [];
+-      for (let c = 1; c <= Math.min(sheet.maxCol, 26); c++) {
+-        const v = getCell(sheet, 1, c)?.value;
+-        if (v != null && String(v).trim()) headers.push({ col: colToLetters(c), name: String(v).slice(0, 24) });
+-      }
+-      const tgt = assistTarget();
+-      return { cell: `${colToLetters(tgt.c)}${tgt.r}`, headers };
+-    },
+-    onAccept: (formula) => {
+-      const tgt = assistTarget();
+-      commitValue(tgt.r, tgt.c, formula);
+-      renderGrid();
+-      fxbar.setValue(rawOf(tgt.r, tgt.c));
+-    },
+-  });
++  // Offline app excludes formula AI assistance.
+ 
+   // Sigma / function insertion: with a selected row or column run and no edit in
+   // progress, write =FN(range) into the cell after the run; otherwise switch to
+@@ -4669,7 +4579,7 @@
+     const VBA_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 5.5-3 2.5 3 2.5M10.5 5.5l3 2.5-3 2.5"/></svg>`;
+     trailingIcons.push(tbIcon(VBA_ICON, t("vbaTitle"), () => openMacroViewer()));
+   }
+-  if (caps.formControls) {
++  if (false && caps.formControls) {
+     const CTRL_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="5" height="5" rx="1"/><path d="m3.2 5.5 1.1 1.1 1.6-2"/><rect x="9" y="3" width="5" height="5" rx="1"/><path d="m10.2 5 1.3 1.3L12.8 5"/><path d="M2 11.5h12"/></svg>`;
+     const ctrlBtn: HTMLButtonElement = tbIcon(CTRL_ICON, t("ctrlInsert"), () => {
+       closeLineMenu();
+@@ -5007,7 +4917,7 @@
+         const sp = document.createElement(run.link ? "a" : "span");
+         if (run.link) {
+           sp.className = "sheetedit-runlink";
+-          (sp as HTMLAnchorElement).href = run.link.internal ? "#" : run.link.href;
++          (sp as HTMLAnchorElement).href = "#";
+           sp.title = run.link.href;
+           sp.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openLink(run.link!); });
+         }
+@@ -5810,7 +5720,7 @@
+       "Sheet!A1" / defined-name target. */
+   const openLink = (link: { href: string; internal?: boolean }): void => {
+     if (!link.internal) {
+-      window.open(link.href, "_blank", "noopener,noreferrer");
++      // External hyperlinks are inert in the offline host.
+       return;
+     }
+     let loc = link.href;
+--- a/src/core/zip.ts
++++ b/src/core/zip.ts
+@@ -2,14 +2,14 @@
+ // deflate/inflate on a Web Worker (fflate spins one up internally), so compressing a
+ // large workbook on save no longer blocks the main thread. The synchronous variants
+ // stay available for tests and tiny fixed-size payloads where a worker is not worth it.
+-import { unzip, zip, type AsyncZippable, type Unzipped } from "fflate";
++import { unzipSync, zipSync, type AsyncZippable, type Unzipped } from "fflate";
+ 
+ export function zipAsync(files: AsyncZippable): Promise<Uint8Array> {
+   // Level 5 shortens the match search on large XML parts while keeping file
+   // sizes close to the default. Per-entry options (e.g. ODS mimetype) win.
+-  return new Promise((resolve, reject) => zip(files, { level: 5 }, (err, data) => (err ? reject(err) : resolve(data))));
++  return Promise.resolve().then(() => zipSync(files as Parameters<typeof zipSync>[0], {level:5}));
+ }
+ 
+ export function unzipAsync(bytes: Uint8Array): Promise<Unzipped> {
+-  return new Promise((resolve, reject) => unzip(bytes, (err, data) => (err ? reject(err) : resolve(data))));
++  return Promise.resolve().then(()=>unzipSync(bytes));
+ }

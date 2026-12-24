@@ -17,3 +17,7 @@ All 21 required fixture paths are now deterministically generated from project-o
 ## Native PDF reproducibility checkpoint
 
 Rebuilding the two JNI bridges from recovered project source, pinned HarfBuzz and NDK reproduced historical v9 bytes exactly; verified official PDFium prebuilt members also matched. The local QA stage verified all 29 runtime notice hashes and the exact Debian DejaVu Sans font, rejected corrupted archives before compilation and refused existing output directories. Independent PDFium source-to-binary rebuild and real Android runtime are not verified. See [native PDF recipe](PDF-NATIVE.md).
+
+## Web editor reproducibility checkpoint
+
+Independent source builds reproduced all 65 historical DOCX/XLSX/ODT/ODS asset files exactly. Strict staging refused missing, altered, extra or linked files and existing destinations. The actual four local browser editors passed visible render, no-op byte identity, keyboard edit, snapshot/Save verification, protected image preservation, independent format reading and reopen; no off-origin requests were observed. A separate sanitizer 3.5.2 candidate passed targeted guardrail and fidelity host tests without replacing the historical build; remaining security, license and Android runtime gates are not cleared. See [host evidence](../tools/web-assets/TEST-RESULTS.md) and [security review](../tools/web-assets/SECURITY-REVIEW.md).

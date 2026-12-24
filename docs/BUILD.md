@@ -3,7 +3,7 @@
 The historical engineering environment used JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin/Compose plugin 2.2.21, Android SDK 36 and build-tools 36.0.0, NDK r27c for PDF JNI. Direct dependencies in Gradle are pinned; official Maven repositories are configured. No Gradle wrapper, complete lockfiles, third-party asset source/build provenance or signing keys are contained here.
 
 The original private build contained the following omitted prerequisites:
-- Verified local DOCX/XLSX/PPTX/ODT/ODS editor assets (including CSS/JS and WASM), their original source, build recipe, exact versions and complete notices.
+- Verified local DOCX/XLSX/ODT/ODS editor assets remain excluded from the repo; their pinned historical source, source patches, lockfiles, notices and fail-closed local build/staging recipe are now in [tools/web-assets](../tools/web-assets/README.md). Historical sanitizer/security and embedded-origin reviews are outstanding. PPTX/DeckCraft WASM source-to-binary rebuild and transitive review remain separate blockers.
 - Reviewed PDFium/HarfBuzz native libraries and font assets for ARM64 and x86_64. Exact project-owned JNI source, official dependency pins, local QA reconstruction recipe and notice inventory are now documented in [PDF-NATIVE.md](PDF-NATIVE.md). Historical reproduction is not distribution clearance.
 - Generated regression and instrumentation fixtures. All 21 named paths can now be generated from project-owned source; follow docs/FIXTURES.md. No old binary documents are required for these fixture-dependent host policy tests.
 

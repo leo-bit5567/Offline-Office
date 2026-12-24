@@ -1,0 +1,1 @@
+{"name":"offline-sheetedit-web","private":true,"version":"0.1.0","type":"module","scripts":{"build":"node vendor/sheetedit/scripts/build-css.mjs && vite build && sh copy-licenses.sh"},"dependencies":{"fflate":"0.8.3","chart.js":"4.5.1","chartjs-plugin-datalabels":"2.2.0","emf-converter":"2.0.2","fast-formula-parser":"1.0.19"},"devDependencies":{"vite":"8.4.4"}}

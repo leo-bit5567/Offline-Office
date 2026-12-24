@@ -1,0 +1,1158 @@
+{
+  "assets/index-BSBR33hm.js": [
+    {
+      "id": "\u0000rolldown/runtime.js",
+      "renderedLength": 2017
+    },
+    {
+      "id": "\u0000vite/modulepreload-polyfill.js",
+      "renderedLength": 1185
+    },
+    {
+      "id": "vendor/fontshelf/src/catalog.ts",
+      "renderedLength": 11878
+    },
+    {
+      "id": "vendor/fontshelf/src/detect.ts",
+      "renderedLength": 4551
+    },
+    {
+      "id": "vendor/fontshelf/src/prefs.ts",
+      "renderedLength": 797
+    },
+    {
+      "id": "vendor/fontshelf/src/shared.ts",
+      "renderedLength": 865
+    },
+    {
+      "id": "vendor/fontshelf/src/google.ts",
+      "renderedLength": 2498
+    },
+    {
+      "id": "vendor/fontshelf/src/sfnt.ts",
+      "renderedLength": 4246
+    },
+    {
+      "id": "vendor/fontshelf/src/files.ts",
+      "renderedLength": 649
+    },
+    {
+      "id": "vendor/fontshelf/src/woff.ts",
+      "renderedLength": 4783
+    },
+    {
+      "id": "vendor/fontshelf/src/loaded.ts",
+      "renderedLength": 6758
+    },
+    {
+      "id": "vendor/fontshelf/src/registry.ts",
+      "renderedLength": 2390
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/en.ts",
+      "renderedLength": 1570
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/fr.ts",
+      "renderedLength": 1773
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/de.ts",
+      "renderedLength": 1804
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/es.ts",
+      "renderedLength": 1675
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/pt.ts",
+      "renderedLength": 1709
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/ru.ts",
+      "renderedLength": 1682
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/ja.ts",
+      "renderedLength": 1299
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/zh.ts",
+      "renderedLength": 1133
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/it.ts",
+      "renderedLength": 1748
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/pl.ts",
+      "renderedLength": 1706
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/ko.ts",
+      "renderedLength": 1268
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/tr.ts",
+      "renderedLength": 1629
+    },
+    {
+      "id": "vendor/fontshelf/src/strings.ts",
+      "renderedLength": 969
+    },
+    {
+      "id": "vendor/fontshelf/src/ui/dialogs.ts",
+      "renderedLength": 13314
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/nl.ts",
+      "renderedLength": 25425
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/sv.ts",
+      "renderedLength": 23880
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/nb.ts",
+      "renderedLength": 24177
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/da.ts",
+      "renderedLength": 24129
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/uk.ts",
+      "renderedLength": 24868
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/cs.ts",
+      "renderedLength": 23865
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/sk.ts",
+      "renderedLength": 24121
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/bg.ts",
+      "renderedLength": 25495
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/sr.ts",
+      "renderedLength": 24028
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/hr.ts",
+      "renderedLength": 24469
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/he.ts",
+      "renderedLength": 21587
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/ar.ts",
+      "renderedLength": 22268
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/fa.ts",
+      "renderedLength": 23095
+    },
+    {
+      "id": "vendor/sheetedit/src/core/locales/zh-TW.ts",
+      "renderedLength": 15628
+    },
+    {
+      "id": "vendor/sheetedit/src/core/i18n.ts",
+      "renderedLength": 282529
+    },
+    {
+      "id": "node_modules/fast-formula-parser/grammar/type/collection.js",
+      "renderedLength": 696
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/helpers.js",
+      "renderedLength": 10887
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/error.js",
+      "renderedLength": 1746
+    },
+    {
+      "id": "node_modules/fast-formula-parser/ssf/ssf.js",
+      "renderedLength": 37907
+    },
+    {
+      "id": "node_modules/bahttext/src/index.js",
+      "renderedLength": 2143
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/text.js",
+      "renderedLength": 8894
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/operators.js",
+      "renderedLength": 3490
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/math.js",
+      "renderedLength": 18142
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/trigonometry.js",
+      "renderedLength": 3349
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/logical.js",
+      "renderedLength": 2520
+    },
+    {
+      "id": "node_modules/bessel/bessel.js",
+      "renderedLength": 8798
+    },
+    {
+      "id": "node_modules/jstat/dist/jstat.js",
+      "renderedLength": 102998
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/engineering.js",
+      "renderedLength": 19257
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/reference.js",
+      "renderedLength": 9175
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/information.js",
+      "renderedLength": 2874
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/distribution.js",
+      "renderedLength": 25753
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/statistical.js",
+      "renderedLength": 3260
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/date.js",
+      "renderedLength": 15563
+    },
+    {
+      "id": "node_modules/fast-formula-parser/formulas/functions/web.js",
+      "renderedLength": 536
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/version.js",
+      "renderedLength": 129
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/utils/utils.js",
+      "renderedLength": 8249
+    },
+    {
+      "id": "node_modules/regexp-to-ast/lib/regexp-to-ast.js",
+      "renderedLength": 19904
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/scan/reg_exp_parser.js",
+      "renderedLength": 635
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/scan/reg_exp.js",
+      "renderedLength": 7330
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/scan/lexer.js",
+      "renderedLength": 24384
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/scan/tokens.js",
+      "renderedLength": 3277
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/scan/lexer_errors_public.js",
+      "renderedLength": 603
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/scan/lexer_public.js",
+      "renderedLength": 22609
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/scan/tokens_public.js",
+      "renderedLength": 2262
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/gast/gast_public.js",
+      "renderedLength": 7606
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/rest.js",
+      "renderedLength": 3396
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/gast/gast_visitor_public.js",
+      "renderedLength": 1759
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/gast/gast.js",
+      "renderedLength": 4839
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/first.js",
+      "renderedLength": 1338
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/constants.js",
+      "renderedLength": 130
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/follow.js",
+      "renderedLength": 2090
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/errors_public.js",
+      "renderedLength": 7869
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/resolver.js",
+      "renderedLength": 2025
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/interpreter.js",
+      "renderedLength": 16309
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/lookahead.js",
+      "renderedLength": 14620
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/checks.js",
+      "renderedLength": 15788
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/gast/gast_resolver_public.js",
+      "renderedLength": 1137
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/exceptions_public.js",
+      "renderedLength": 3567
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/recoverable.js",
+      "renderedLength": 8816
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/grammar/keys.js",
+      "renderedLength": 558
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/looksahead.js",
+      "renderedLength": 5487
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/cst/cst.js",
+      "renderedLength": 1581
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/lang/lang_extensions.js",
+      "renderedLength": 974
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/cst/cst_visitor.js",
+      "renderedLength": 3719
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/tree_builder.js",
+      "renderedLength": 6029
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/lexer_adapter.js",
+      "renderedLength": 1768
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/recognizer_api.js",
+      "renderedLength": 12458
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/recognizer_engine.js",
+      "renderedLength": 16690
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/error_handler.js",
+      "renderedLength": 2699
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/context_assist.js",
+      "renderedLength": 1007
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/gast_recorder.js",
+      "renderedLength": 9807
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/traits/perf_tracer.js",
+      "renderedLength": 1565
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/parse/parser/parser.js",
+      "renderedLength": 7865
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/diagrams/render_public.js",
+      "renderedLength": 1423
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/generate/generate.js",
+      "renderedLength": 4711
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/generate/generate_public.js",
+      "renderedLength": 615
+    },
+    {
+      "id": "node_modules/chevrotain/lib_esm/src/api.js",
+      "renderedLength": 2939
+    },
+    {
+      "id": "node_modules/fast-formula-parser/grammar/lexing.js",
+      "renderedLength": 4400
+    },
+    {
+      "id": "node_modules/fast-formula-parser/grammar/parsing.js",
+      "renderedLength": 8326
+    },
+    {
+      "id": "node_modules/fast-formula-parser/grammar/utils.js",
+      "renderedLength": 8188
+    },
+    {
+      "id": "node_modules/fast-formula-parser/grammar/hooks.js",
+      "renderedLength": 7529
+    },
+    {
+      "id": "node_modules/fast-formula-parser/grammar/dependency/utils.js",
+      "renderedLength": 5124
+    },
+    {
+      "id": "node_modules/fast-formula-parser/grammar/dependency/hooks.js",
+      "renderedLength": 2902
+    },
+    {
+      "id": "node_modules/fast-formula-parser/index.js",
+      "renderedLength": 453
+    },
+    {
+      "id": "node_modules/fflate/esm/browser.js",
+      "renderedLength": 22547
+    },
+    {
+      "id": "vendor/sheetedit/src/core/model.ts",
+      "renderedLength": 8200
+    },
+    {
+      "id": "vendor/sheetedit/src/core/capabilities.ts",
+      "renderedLength": 2016
+    },
+    {
+      "id": "vendor/sheetedit/src/core/dates.ts",
+      "renderedLength": 5564
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fill.ts",
+      "renderedLength": 1250
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fn-names.ts",
+      "renderedLength": 40503
+    },
+    {
+      "id": "vendor/sheetedit/src/core/regional.ts",
+      "renderedLength": 11291
+    },
+    {
+      "id": "\u0000vite/preload-helper.js",
+      "renderedLength": 3558
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/formulabar.ts",
+      "renderedLength": 4405
+    },
+    {
+      "id": "vendor/sheetedit/src/core/zip.ts",
+      "renderedLength": 133
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/csv/read.ts",
+      "renderedLength": 4488
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/csv/write.ts",
+      "renderedLength": 1836
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/sheet-rows.ts",
+      "renderedLength": 19269
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/shared.ts",
+      "renderedLength": 1512
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/csv/convert.ts",
+      "renderedLength": 4084
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/csv/index.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/sheetedit/src/core/odf-names.ts",
+      "renderedLength": 3352
+    },
+    {
+      "id": "vendor/sheetedit/src/core/formula-locale.ts",
+      "renderedLength": 5887
+    },
+    {
+      "id": "vendor/sheetedit/src/core/names.ts",
+      "renderedLength": 4660
+    },
+    {
+      "id": "vendor/sheetedit/src/core/sheet-span.ts",
+      "renderedLength": 6297
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/shared.ts",
+      "renderedLength": 7934
+    },
+    {
+      "id": "vendor/sheetedit/src/core/pivot.ts",
+      "renderedLength": 14650
+    },
+    {
+      "id": "vendor/sheetedit/src/core/print.ts",
+      "renderedLength": 2243
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/print-read.ts",
+      "renderedLength": 8844
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/chart-read.ts",
+      "renderedLength": 7256
+    },
+    {
+      "id": "vendor/sheetedit/src/core/metafile.ts",
+      "renderedLength": 2989
+    },
+    {
+      "id": "vendor/sheetedit/src/core/preview.ts",
+      "renderedLength": 972
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/image-read.ts",
+      "renderedLength": 3810
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/shape-read.ts",
+      "renderedLength": 3247
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/read.ts",
+      "renderedLength": 48082
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/styles.ts",
+      "renderedLength": 9765
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/freeze-write.ts",
+      "renderedLength": 3809
+    },
+    {
+      "id": "vendor/sheetedit/src/core/protection.ts",
+      "renderedLength": 1732
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/protection-write.ts",
+      "renderedLength": 2097
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/print-write.ts",
+      "renderedLength": 12433
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/names-write.ts",
+      "renderedLength": 1890
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/write.ts",
+      "renderedLength": 46030
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/sparkline-write.ts",
+      "renderedLength": 4012
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/index.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/sheetedit/src/core/chart-data.ts",
+      "renderedLength": 1626
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/chart-write.ts",
+      "renderedLength": 8388
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/image-write.ts",
+      "renderedLength": 2499
+    },
+    {
+      "id": "vendor/sheetedit/src/core/shape-geom.ts",
+      "renderedLength": 19694
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/ods/shape-write.ts",
+      "renderedLength": 4338
+    },
+    {
+      "id": "vendor/sheetedit/src/core/array-ops.ts",
+      "renderedLength": 8190
+    },
+    {
+      "id": "vendor/sheetedit/src/core/implicit.ts",
+      "renderedLength": 5092
+    },
+    {
+      "id": "vendor/sheetedit/src/core/dynamic-arrays.ts",
+      "renderedLength": 8880
+    },
+    {
+      "id": "vendor/sheetedit/src/core/beta.ts",
+      "renderedLength": 1882
+    },
+    {
+      "id": "vendor/sheetedit/src/core/if-fn.ts",
+      "renderedLength": 1843
+    },
+    {
+      "id": "vendor/sheetedit/src/core/functions.ts",
+      "renderedLength": 43892
+    },
+    {
+      "id": "vendor/sheetedit/src/core/financial.ts",
+      "renderedLength": 6652
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fn-bonds.ts",
+      "renderedLength": 22940
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fn-stats.ts",
+      "renderedLength": 25479
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fn-misc.ts",
+      "renderedLength": 17922
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fn-odf.ts",
+      "renderedLength": 8631
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fn-context.ts",
+      "renderedLength": 11310
+    },
+    {
+      "id": "vendor/sheetedit/src/core/let-expand.ts",
+      "renderedLength": 3500
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fn-lambda.ts",
+      "renderedLength": 16926
+    },
+    {
+      "id": "vendor/sheetedit/src/core/reference-fns.ts",
+      "renderedLength": 7120
+    },
+    {
+      "id": "vendor/sheetedit/src/core/table-refs.ts",
+      "renderedLength": 4674
+    },
+    {
+      "id": "vendor/sheetedit/src/core/lazy-sheet.ts",
+      "renderedLength": 1551
+    },
+    {
+      "id": "vendor/sheetedit/src/core/whole-lines.ts",
+      "renderedLength": 3112
+    },
+    {
+      "id": "vendor/sheetedit/src/core/recalc.ts",
+      "renderedLength": 34001
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/package.ts",
+      "renderedLength": 3175
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/condformat.ts",
+      "renderedLength": 14410
+    },
+    {
+      "id": "vendor/sheetedit/src/core/chart-model.ts",
+      "renderedLength": 315
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/chart-read.ts",
+      "renderedLength": 19290
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/image-read.ts",
+      "renderedLength": 2136
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/shape-read.ts",
+      "renderedLength": 19733
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/slicer-read.ts",
+      "renderedLength": 6231
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/slicer-style-read.ts",
+      "renderedLength": 2008
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/timeline-read.ts",
+      "renderedLength": 3361
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/sparkline-read.ts",
+      "renderedLength": 1312
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/pivot-read.ts",
+      "renderedLength": 8706
+    },
+    {
+      "id": "vendor/sheetedit/src/core/theme.ts",
+      "renderedLength": 3373
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/theme-read.ts",
+      "renderedLength": 1378
+    },
+    {
+      "id": "stubs/vba.js",
+      "renderedLength": 263
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/activex-read.ts",
+      "renderedLength": 24458
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/activex-form.ts",
+      "renderedLength": 8805
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/control-read.ts",
+      "renderedLength": 13868
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/ole-read.ts",
+      "renderedLength": 4041
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/connection-read.ts",
+      "renderedLength": 3555
+    },
+    {
+      "id": "vendor/sheetedit/src/core/vba.ts",
+      "renderedLength": 121
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/print-read.ts",
+      "renderedLength": 4227
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/read.ts",
+      "renderedLength": 36534
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/pivot-write.ts",
+      "renderedLength": 15789
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/chart-write.ts",
+      "renderedLength": 24267
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/image-write.ts",
+      "renderedLength": 4483
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/shape-write.ts",
+      "renderedLength": 9477
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/ole-write.ts",
+      "renderedLength": 2621
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/slicer-write.ts",
+      "renderedLength": 1047
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/timeline-write.ts",
+      "renderedLength": 964
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/outline-write.ts",
+      "renderedLength": 5034
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/freeze-write.ts",
+      "renderedLength": 2671
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/protection-write.ts",
+      "renderedLength": 2960
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/print-write.ts",
+      "renderedLength": 6999
+    },
+    {
+      "id": "vendor/sheetedit/src/core/xlfn.ts",
+      "renderedLength": 3313
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/names-write.ts",
+      "renderedLength": 1838
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/theme-write.ts",
+      "renderedLength": 4796
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/control-write.ts",
+      "renderedLength": 2647
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/styles.ts",
+      "renderedLength": 9338
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/write.ts",
+      "renderedLength": 37792
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/index.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "stubs/xls.js",
+      "renderedLength": 406
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xls/palette.ts",
+      "renderedLength": 724
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/tabular/css.ts",
+      "renderedLength": 13628
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/tabular/model.ts",
+      "renderedLength": 705
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/tabular/tree.ts",
+      "renderedLength": 6885
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/tabular/values.ts",
+      "renderedLength": 2953
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/html/read.ts",
+      "renderedLength": 24278
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/tabular/to-xlsx.ts",
+      "renderedLength": 19034
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/spreadsheetml/r1c1.ts",
+      "renderedLength": 2893
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/spreadsheetml/read.ts",
+      "renderedLength": 21266
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/tabular/text.ts",
+      "renderedLength": 4003
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/tabular/index.ts",
+      "renderedLength": 1533
+    },
+    {
+      "id": "vendor/sheetedit/src/core/workbook.ts",
+      "renderedLength": 6821
+    },
+    {
+      "id": "vendor/sheetedit/src/core/sheet-rename.ts",
+      "renderedLength": 5387
+    },
+    {
+      "id": "vendor/sheetedit/src/core/sheet-ops.ts",
+      "renderedLength": 8443
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/sheet-create.ts",
+      "renderedLength": 3194
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/tables.ts",
+      "renderedLength": 2430
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/pq-host.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/query-panel.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/pq-editor.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/findbar.ts",
+      "renderedLength": 4717
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/font-menu.ts",
+      "renderedLength": 5748
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/place.ts",
+      "renderedLength": 2712
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/toolbar.ts",
+      "renderedLength": 13578
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/floatbar.ts",
+      "renderedLength": 5872
+    },
+    {
+      "id": "vendor/sheetedit/src/core/history.ts",
+      "renderedLength": 2500
+    },
+    {
+      "id": "vendor/sheetedit/src/core/spill.ts",
+      "renderedLength": 452
+    },
+    {
+      "id": "vendor/sheetedit/src/core/row-fit.ts",
+      "renderedLength": 1421
+    },
+    {
+      "id": "vendor/sheetedit/src/core/richtext.ts",
+      "renderedLength": 3908
+    },
+    {
+      "id": "vendor/sheetedit/src/core/structure.ts",
+      "renderedLength": 17510
+    },
+    {
+      "id": "vendor/sheetedit/src/core/range-ops.ts",
+      "renderedLength": 2520
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/styles.generated.ts",
+      "renderedLength": 81312
+    },
+    {
+      "id": "vendor/sheetedit/src/core/array-member.ts",
+      "renderedLength": 816
+    },
+    {
+      "id": "vendor/sheetedit/src/core/print-render.ts",
+      "renderedLength": 11050
+    },
+    {
+      "id": "stubs/vba-macro.ts",
+      "renderedLength": 351
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/overlay-hosts.ts",
+      "renderedLength": 3318
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/control-layer.ts",
+      "renderedLength": 17085
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/control-create.ts",
+      "renderedLength": 2872
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/form-dialog.ts",
+      "renderedLength": 3112
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/chart-plugins.ts",
+      "renderedLength": 20879
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/date-adapter.ts",
+      "renderedLength": 3778
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/chart-overlay.ts",
+      "renderedLength": 20632
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/image-layer.ts",
+      "renderedLength": 5943
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/shape-layer.ts",
+      "renderedLength": 17141
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/shape-floatbar.ts",
+      "renderedLength": 10801
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/slicer-layer.ts",
+      "renderedLength": 4783
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/timeline-layer.ts",
+      "renderedLength": 5226
+    },
+    {
+      "id": "vendor/sheetedit/src/core/outline.ts",
+      "renderedLength": 4681
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/outline-layer.ts",
+      "renderedLength": 3474
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/pane-divider.ts",
+      "renderedLength": 3531
+    },
+    {
+      "id": "vendor/sheetedit/src/adapters/xlsx/slicer-create.ts",
+      "renderedLength": 10045
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/pivot-ui.ts",
+      "renderedLength": 27130
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/dialogs.ts",
+      "renderedLength": 18770
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/name-manager.ts",
+      "renderedLength": 6776
+    },
+    {
+      "id": "vendor/sheetedit/src/core/datavalidation.ts",
+      "renderedLength": 1232
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/pivot-layer.ts",
+      "renderedLength": 2878
+    },
+    {
+      "id": "vendor/sheetedit/src/core/chart-build.ts",
+      "renderedLength": 1863
+    },
+    {
+      "id": "vendor/sheetedit/src/core/ui/chart-insert.ts",
+      "renderedLength": 20129
+    },
+    {
+      "id": "vendor/sheetedit/src/core/fonts.ts",
+      "renderedLength": 762
+    },
+    {
+      "id": "vendor/sheetedit/src/core/sheet-settings.ts",
+      "renderedLength": 2921
+    },
+    {
+      "id": "vendor/sheetedit/src/core/image-ops.ts",
+      "renderedLength": 10042
+    },
+    {
+      "id": "vendor/sheetedit/src/core/table-ops.ts",
+      "renderedLength": 13714
+    },
+    {
+      "id": "vendor/sheetedit/src/core/editor.ts",
+      "renderedLength": 230961
+    },
+    {
+      "id": "style.css",
+      "renderedLength": 0
+    },
+    {
+      "id": "src.js",
+      "renderedLength": 6014
+    },
+    {
+      "id": "index.html",
+      "renderedLength": 0
+    }
+  ],
+  "assets/auto-BsP0rdTu.js": [
+    {
+      "id": "node_modules/chart.js/auto/auto.js",
+      "renderedLength": 98
+    }
+  ],
+  "assets/chart-ywdgTdWU.js": [
+    {
+      "id": "node_modules/@kurkle/color/dist/color.esm.js",
+      "renderedLength": 11565
+    },
+    {
+      "id": "node_modules/chart.js/dist/chunks/helpers.dataset.js",
+      "renderedLength": 64759
+    },
+    {
+      "id": "node_modules/chart.js/dist/chart.js",
+      "renderedLength": 322469
+    }
+  ],
+  "assets/chartjs-plugin-datalabels.esm-CbJeIMPq.js": [
+    {
+      "id": "node_modules/chartjs-plugin-datalabels/dist/chartjs-plugin-datalabels.esm.js",
+      "renderedLength": 24312
+    }
+  ],
+  "assets/dist-Daz_kopK.js": [
+    {
+      "id": "node_modules/emf-converter/dist/index.mjs",
+      "renderedLength": 136701
+    }
+  ],
+  "assets/ml-CJlerS5v.js": [
+    {
+      "id": "stubs/ml.js",
+      "renderedLength": 242
+    }
+  ]
+}
