@@ -14,3 +14,9 @@ dependencies {
  implementation("androidx.test.uiautomator:uiautomator:2.3.0")
  implementation("junit:junit:4.13.2")
 }
+
+// Pin every resolved module configuration; missing lock state is an error.
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode.set(org.gradle.api.artifacts.dsl.LockMode.STRICT)
+}

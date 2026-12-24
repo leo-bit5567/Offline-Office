@@ -1,0 +1,56 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
+// Deterministic canonical representation of the selected graph, including non-artifact nodes.
+def coord = { id ->
+    if (id instanceof ModuleComponentIdentifier) {
+        if (id.version ==~ /(?i).*(SNAPSHOT|\+|latest\.).*/) throw new GradleException("Non-fixed selected component: " + id.displayName)
+        return "module:${id.group}:${id.module}:${id.version}".toString()
+    }
+    if (id instanceof ProjectComponentIdentifier) return "project:${id.build.buildPath}:${id.projectPath}".toString()
+    throw new GradleException("Unsupported selected component identifier type: " + id.class.name)
+}
+def variantRecord = { v ->
+    def attributes = new TreeMap<String,String>()
+    v.attributes.keySet().each { a -> attributes.put(a.name, String.valueOf(v.attributes.getAttribute(a))) }
+    def capabilities = v.capabilities.collect { c -> "${c.group}:${c.name}:${c.version}".toString() }.sort()
+    [owner:coord(v.owner), name:v.displayName.toString(), attributes:attributes, capabilities:capabilities]
+}
+def graphOf = { incoming ->
+    def result = incoming.resolutionResult
+    def nodes = result.allComponents.collect { c ->
+        [id:coord(c.id), variants:c.variants.collect { v -> variantRecord(v) }.sort { JsonOutput.toJson(it) }]
+    }.sort { it.id }
+    def edges = result.allDependencies.collect { d ->
+        if (!(d instanceof ResolvedDependencyResult)) throw new GradleException("Unresolved dependency in " + incoming.name + ": " + d.requested.displayName)
+        [from:coord(d.from.id), requested:d.requested.displayName.toString(), to:coord(d.selected.id), constraint:d.constraint, variant:variantRecord(d.resolvedVariant)]
+    }.sort { JsonOutput.toJson(it) }
+    [nodes:nodes,edges:edges]
+}
+// This QA gate never generates or rewrites its reviewed baseline.
+if (gradle.startParameter.dependencyVerificationMode.name() != "STRICT" ||
+    !gradle.startParameter.writeDependencyVerifications.isEmpty()) {
+    throw new GradleException("Strict dependency checksum and metadata verification is required; generation forbidden during QA")
+}
+if (!rootProject.file("gradle/verification-metadata.xml").isFile()) {
+    throw new GradleException("Reviewed dependency verification metadata is missing")
+}
+def manifest = rootProject.file("gradle/app-resolved-graphs.json")
+if (!manifest.isFile()) throw new GradleException("Reviewed app resolution graph manifest is missing")
+def expected = new JsonSlurper().parse(manifest)
+if (expected.schema != 1 || expected.gradle != gradle.gradleVersion || expected.project != project.path || !(expected.graphs instanceof Map) || expected.graphs.isEmpty())
+    throw new GradleException("Incompatible app graph manifest")
+configurations.configureEach { configuration ->
+    resolutionStrategy.failOnDynamicVersions()
+    resolutionStrategy.failOnChangingVersions()
+    incoming.afterResolve { incoming ->
+        def name = configuration.name
+        if (!expected.graphs.containsKey(name)) throw new GradleException("Unreviewed app resolution configuration: " + name)
+        def graph = graphOf(incoming)
+        if (expected.graphs[name] != graph) throw new GradleException("App graph differs from reviewed manifest: " + name)
+        logger.lifecycle("Verified app resolution graph: " + name)
+    }
+}

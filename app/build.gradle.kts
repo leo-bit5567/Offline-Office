@@ -59,3 +59,6 @@ val verifyPublicSeedInputs = tasks.register("verifyPublicSeedInputs") {
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyPublicSeedInputs) }
+
+// Internal QA: enforce the reviewed selected graph in every named app configuration.
+apply(from = rootProject.file("gradle/verify-app-graphs.gradle"))
