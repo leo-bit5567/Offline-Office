@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Manual-only synthetic QA. No publication, artifact upload, source mutation, or device outside fresh AVD.
+set -euo pipefail
+umask 077
+export PYTHONDONTWRITEBYTECODE=1
+HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+COMMIT="${1:?reviewed 40-character commit required}"
+ACK="${2:?explicit acknowledgment required}"
+LOCK_SHA="${3:?reviewed lock SHA256 required}"
+PHASE=review
+STATUS=BLOCKED
+WORK=""
+EMU_PID=""
+ADB=""
+PASSED_JVM=0
+PASSED_DOCX=0
+PASSED_SAF=0
+PASSED_INDEPENDENT=0
+ACCEL=0
+SUMMARY_PATH="${GITHUB_STEP_SUMMARY:-}"
+exec 3>&1
+finish(){
+ local rc=$?
+ trap - EXIT
+ if [[ -n "$ADB" && -n "$EMU_PID" ]]; then "$ADB" -s emulator-5554 emu kill >/dev/null 2>&1 || true; fi
+ if [[ -n "$EMU_PID" ]];then kill "$EMU_PID" 2>/dev/null || true;wait "$EMU_PID" 2>/dev/null || true;fi
+ if [[ -n "$WORK" && -d "$WORK" ]]; then rm -rf -- "$WORK" >/dev/null 2>&1 || true;fi
+ # Never emit raw process output, paths, key fingerprints, package bytes, screenshots or provider data.
+ # Phase is assigned literals only; commit output allowed only when exact validated hex.
+ local report
+ report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT")
+ printf '%s\n' "$report" >&3
+ if [[ -n "$SUMMARY_PATH" ]];then printf '%s\n' "$report" >> "$SUMMARY_PATH";fi
+ exit "$rc"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# This script only executes on the specified standard public runner, after a manual dispatch.
+# Local reviewers may run preflight.py and the static tests without creating a VM.
+[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REPOSITORY:-}" == leo-bit5567/Offline-Office && ( "${GITHUB_REF:-}" == refs/heads/main || "${GITHUB_REF:-}" == refs/heads/qa/integrated-runtime ) && "${GITHUB_SHA:-}" == "$COMMIT" && "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]]
+python3 - "$GITHUB_EVENT_PATH" <<'PY'
+import json,sys
+e=json.load(open(sys.argv[1]));assert e["repository"]["private"] is False
+PY
+[[ "$ACK" == SYNTHETIC-QA-ONLY-FREE-RUNNER && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
+# Missing review lock, missing reviewed sources, or pending DeckCraft/SAF/a11y integration stops here.
+python3 "$HERE/preflight.py" review "$ROOT" "$COMMIT" "$ACK" "$LOCK_SHA"
+PHASE=kvm_preflight
+[[ "$(uname -m)" == x86_64 && -c /dev/kvm ]]
+# Avoid attempting a large build on insufficient standard-host disk. Never select a paid runner.
+# Stage-specific conservative free-space floors (KiB), not promises of peak fit.
+[[ "$(df -Pk "${RUNNER_TEMP:?}" | awk 'NR==2{print $4}')" -ge 10485760 ]]
+[[ "$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)" -ge 8388608 ]]
+[[ "$(nproc)" -ge 4 ]]
+# Runner is disposable. Grant only the current runner group access, not all users.
+sudo chgrp "$(id -gn)" /dev/kvm >/dev/null 2>&1 && sudo chmod g+rw /dev/kvm >/dev/null 2>&1
+[[ -r /dev/kvm && -w /dev/kvm ]]
+PHASE=provider_sdk_license
+python3 "$HERE/check-provider-sdk-licenses.py" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+PROVIDER_SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+WORK=$(mktemp -d "${RUNNER_TEMP:?}/offline-office-qa.XXXXXXXX")
+LOG="$WORK/build.log"
+# All subsequent commands, including shell error messages, are private scratch only.
+exec >>"$LOG" 2>&1
+# No raw logs are sent to Actions logs. All subprocesses are bounded by job timeout; explicit
+# emulator boot and instrumentation timeouts below. Use a fresh source copy and tool homes.
+STATUS=FAILED
+PHASE=source_copy
+mkdir "$WORK/source" "$WORK/home" "$WORK/gradle" "$WORK/android-home" "$WORK/avd" "$WORK/downloads" "$WORK/signing"
+{ git -C "$ROOT" archive "$COMMIT" | tar -xf - -C "$WORK/source"; } >>"$LOG" 2>&1
+cd "$WORK/source"
+python3 tools/qa/preflight.py copy "$PWD" >>"$LOG" 2>&1
+export HOME="$WORK/home" GRADLE_USER_HOME="$WORK/gradle" ANDROID_USER_HOME="$WORK/android-home" ANDROID_AVD_HOME="$WORK/avd"
+export XDG_CACHE_HOME="$WORK/home/.cache" CARGO_HOME="$WORK/home/.cargo"
+unset GITHUB_TOKEN GH_TOKEN GOOGLE_APPLICATION_CREDENTIALS AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+unset ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GITHUB_STEP_SUMMARY GITHUB_ENV GITHUB_OUTPUT GITHUB_PATH
+export GIT_TERMINAL_PROMPT=0
+space(){ [[ "$(df -Pk "$WORK" | awk 'NR==2{print $4}')" -ge "$1" ]]; }
+install_phase(){
+ python3 tools/qa/install-tools.py tools/qa/review-lock.json "$WORK/tools" "$1" >>"$LOG" 2>&1
+}
+PHASE=verified_web_tools
+space 9437184
+install_phase web
+export PATH="$WORK/tools/node/bin:$PATH"
+PHASE=fixture_generation
+python3 -m venv "$WORK/fixture-env" >>"$LOG" 2>&1
+PY="$WORK/fixture-env/bin/python"
+"$PY" -m pip --isolated install --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/qa/fixture-wheel-lock.txt >>"$LOG" 2>&1
+"$PY" tools/generate_regression_fixtures.py --root "$PWD" >>"$LOG" 2>&1
+"$PY" tools/verify_regression_fixtures.py --root "$PWD" >>"$LOG" 2>&1
+FIXTURE="$PWD/qa/standard-junit/app/src/main/assets/office-rich.docx"
+ORIGINAL_SHA=$(sha256sum "$FIXTURE" | cut -d' ' -f1)
+PHASE=web_asset_build
+mkdir "$WORK/web-build"
+bash tools/web-assets/candidate/build-candidate.sh "$WORK/web-build" >>"$LOG" 2>&1
+python3 tools/web-assets/candidate/verify-candidate.py verify "$WORK/web-build/candidate-assets" >>"$LOG" 2>&1
+python3 tools/qa/preflight.py outputs tools/qa/review-lock.json web "$WORK/web-build/candidate-assets" >>"$LOG" 2>&1
+# Candidate-specific stage contains the 68 reviewed web files, not historical DOCX.
+mkdir "$WORK/web-stage"; cp -a "$WORK/web-build/candidate-assets/." "$WORK/web-stage/"
+rm -rf "$WORK/web-build"
+PHASE=deckcraft_build
+space 8388608
+install_phase deck
+export PATH="$WORK/tools/rust/bin:$WORK/tools/wasm-bindgen:$WORK/tools/binaryen:$WORK/tools/binaryen/bin:$PATH"
+export CARGO_BUILD_JOBS=2
+# Restricted source worker/raw WASM candidate; compile actual pinned sources.
+# Build recipe emits deck/ plus build-work and evidence; stage only its verified deck subtree.
+timeout 1200 bash tools/qa/prepare-deckcraft.sh "$WORK/deck-deps" >>"$LOG" 2>&1
+export DECKCRAFT_SRC="$WORK/deck-deps/deckcraft" CRAFTBRIDGE_SRC="$WORK/deck-deps/craftbridge" CRAFT_FONTS_DIR="$WORK/deck-deps/craft-fonts"
+export FFLATE_TGZ="$WORK/deck-deps/fflate.tgz" ESBUILD_BIN="$WORK/deck-deps/esbuild"
+# Existing notice collector permits exactly five SHA-pinned VCS notice recoveries.
+export ALLOW_PINNED_NOTICE_FETCH=YES
+bash tools/deckcraft/build-local-qa.sh "$WORK/deck-build" >>"$LOG" 2>&1
+(cd "$WORK/deck-build"; sha256sum -c DECKCRAFT-ASSET-SHA256SUMS) >>"$LOG" 2>&1
+mkdir "$WORK/deck-stage"; cp -a "$WORK/deck-build/deck" "$WORK/deck-stage/"
+python3 tools/qa/preflight.py outputs tools/qa/review-lock.json deck "$WORK/deck-stage" >>"$LOG" 2>&1
+rm -rf "$WORK/deck-build" "$WORK/deck-deps" "$CARGO_HOME" "$WORK/tools/rust" "$WORK/tools/wasm-bindgen" "$WORK/tools/binaryen" "$WORK/tools/node" "$WORK/home/.npm"
+unset DECKCRAFT_SRC CRAFTBRIDGE_SRC CRAFT_FONTS_DIR FFLATE_TGZ ESBUILD_BIN ALLOW_PINNED_NOTICE_FETCH
+PHASE=pdf_build
+space 6291456
+sh native/pdf/prepare-dependencies.sh "$WORK/downloads" --fetch >>"$LOG" 2>&1
+sh native/pdf/build-local-qa.sh "$WORK/downloads" "$WORK/pdf-stage" >>"$LOG" 2>&1
+(cd "$WORK/pdf-stage"; sha256sum -c QA-SHA256SUMS) >>"$LOG" 2>&1
+python3 tools/qa/preflight.py outputs tools/qa/review-lock.json pdf "$WORK/pdf-stage" >>"$LOG" 2>&1
+PHASE=stage_assets
+[[ ! -e app/src/main/assets && ! -e app/src/main/jniLibs ]]
+mkdir app/src/main/assets app/src/main/jniLibs
+for a in docx sheet odt ods;do cp -a "$WORK/web-stage/$a" app/src/main/assets/;done
+cp -a "$WORK/deck-stage/deck" app/src/main/assets/
+cp -a "$WORK/pdf-stage/assets/pdf" app/src/main/assets/
+cp -a "$WORK/pdf-stage/jniLibs/." app/src/main/jniLibs/
+# Remove large temporary build trees after validation to free standard-runner disk; retain staged source.
+rm -rf "$WORK/web-stage" "$WORK/deck-stage" "$WORK/pdf-stage" "$WORK/downloads"
+PHASE=android_build_tools
+space 6291456
+install_phase android_build
+export JAVA_HOME="$WORK/tools/jdk" ANDROID_HOME="$WORK/tools/sdk" ANDROID_SDK_ROOT="$WORK/tools/sdk"
+export PATH="$JAVA_HOME/bin:$WORK/tools/gradle/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/24.0/bin:$PATH"
+python3 tools/qa/check-provider-sdk-licenses.py "$PROVIDER_SDK" "$ANDROID_HOME" >>"$LOG" 2>&1
+ADB="$ANDROID_HOME/platform-tools/adb"
+PHASE=gradle_build
+space 4194304
+# Strict metadata + enforcement-only graph guard for app; runner native strict lock in its own build script.
+# No --write-locks / --write-verification-metadata or dependency bypass.
+G="$WORK/tools/gradle/bin/gradle"
+GFLAGS=(--no-daemon --max-workers=2 --dependency-verification=strict -Pandroid.builder.sdkDownload=false)
+"$G" "${GFLAGS[@]}" --init-script "$PWD/tools/qa/public-jvm-fixture-scope.gradle" -PofficeAbi=x86_64 :app:testDebugUnitTest :app:assembleRelease >>"$LOG" 2>&1
+python3 tools/qa/verify-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
+PASSED_JVM=117
+"$G" -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease >>"$LOG" 2>&1
+APP_UNSIGNED="$PWD/app/build/outputs/apk/release/app-release-unsigned.apk"
+TEST_UNSIGNED="$PWD/qa/standard-junit/app/build/outputs/apk/release/app-release-unsigned.apk"
+[[ -s "$APP_UNSIGNED" && -s "$TEST_UNSIGNED" ]]
+PHASE=sign_disposable
+BT="$ANDROID_HOME/build-tools/36.0.0"
+PASS=$(python3 -c 'import secrets;print(secrets.token_hex(24))')
+export QA_KEY_PASS="$PASS"
+"$JAVA_HOME/bin/keytool" -genkeypair -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 2 -alias qa-disposable -dname 'CN=Ephemeral Synthetic QA' -keystore "$WORK/signing/qa.p12" -storepass:env QA_KEY_PASS -keypass:env QA_KEY_PASS >>"$LOG" 2>&1
+for n in app test;do
+ if [[ "$n" == app ]];then input="$APP_UNSIGNED";else input="$TEST_UNSIGNED";fi
+ "$BT/zipalign" -P 16 -f 4 "$input" "$WORK/signing/$n-aligned.apk" >>"$LOG" 2>&1
+ "$BT/apksigner" sign --ks "$WORK/signing/qa.p12" --ks-key-alias qa-disposable --ks-pass env:QA_KEY_PASS --key-pass env:QA_KEY_PASS --out "$WORK/signing/$n.apk" "$WORK/signing/$n-aligned.apk" >>"$LOG" 2>&1
+ "$BT/zipalign" -c -P 16 4 "$WORK/signing/$n.apk" >>"$LOG" 2>&1
+ "$BT/apksigner" verify --verbose --print-certs "$WORK/signing/$n.apk" >"$WORK/signing/$n-sign.txt" 2>&1
+done
+unset QA_KEY_PASS PASS
+rm -f -- "$WORK/signing/qa.p12" "$WORK/signing/app-aligned.apk" "$WORK/signing/test-aligned.apk"
+APP="$WORK/signing/app.apk";TEST="$WORK/signing/test.apk"
+APP_SHA=$(sha256sum "$APP" | cut -d' ' -f1)
+APP_SIGNER=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$WORK/signing/app-sign.txt")
+TEST_SIGNER=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$WORK/signing/test-sign.txt")
+[[ "$APP_SHA" =~ ^[0-9a-f]{64}$ && "$APP_SIGNER" =~ ^[0-9a-f]{64}$ && "$APP_SIGNER" == "$TEST_SIGNER" ]]
+"$BT/aapt" dump badging "$APP" >"$WORK/app-badging.txt"
+"$BT/aapt" dump badging "$TEST" >"$WORK/test-badging.txt"
+"$BT/aapt" dump permissions "$APP" >"$WORK/app-permissions.txt"
+grep -q "package: name='org.example.officeshell.office.qa' versionCode='9'" "$WORK/app-badging.txt"
+grep -q "package: name='qa.officeshell.labqa.junit'" "$WORK/test-badging.txt"
+if grep -Eq 'android.permission\.(INTERNET|ACCESS_NETWORK_STATE)' "$WORK/app-permissions.txt"; then exit 1; fi
+python3 tools/qa/verify-apk-assets.py tools/qa/review-lock.json "$APP" >>"$LOG" 2>&1
+# The exact APKs are already aligned/signed and verified; no further Gradle build.
+# Remove only this run's generated build outputs/caches, never runner preinstalled SDKs.
+cd "$WORK"
+rm -rf "$WORK/source/app/build" "$WORK/source/qa/standard-junit/app/build" "$WORK/source/.gradle" "$WORK/source/qa/standard-junit/.gradle" "$WORK/gradle" "$WORK/tools/gradle"
+# Retain fixture source and QA scripts; ensure the later readback/verification paths stay valid.
+cd "$WORK/source"
+PHASE=emulator_tools
+space 7340032
+install_phase emulator
+EMULATOR="$ANDROID_HOME/emulator/emulator"
+"$EMULATOR" -accel-check >"$WORK/accel.log" 2>&1
+grep -qi 'KVM' "$WORK/accel.log"
+PHASE=emulator_boot
+[[ "$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)" -ge 6291456 ]]
+space 2097152
+# Explicitly use reviewed API35 google_apis x86_64 archive; no Play account, no existing AVD.
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+unset ANDROID_I_WANT_MY_TCG
+printf 'no\n' | avdmanager create avd --force --name office-synthetic --package 'system-images;android-35;google_apis;x86_64' >>"$LOG" 2>&1
+AVD_CONFIG="$ANDROID_AVD_HOME/office-synthetic.avd/config.ini"
+test -f "$AVD_CONFIG"
+grep -Fxq 'abi.type=x86_64' "$AVD_CONFIG"
+grep -Fxq 'image.sysdir.1=system-images/android-35/google_apis/x86_64/' "$AVD_CONFIG"
+grep -Fxq 'target=android-35' "$AVD_CONFIG"
+"$EMULATOR" -avd office-synthetic -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -wipe-data -no-boot-anim -port 5554 -memory 3072 >"$WORK/emulator.log" 2>&1 &
+EMU_PID=$!
+# Require hardware acceleration; no -accel off, no TCG, no software CPU fallback.
+timeout 240 "$ADB" -s emulator-5554 wait-for-device >>"$LOG" 2>&1
+deadline=$((SECONDS+240))
+until [[ "$("$ADB" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]];do
+ kill -0 "$EMU_PID";((SECONDS<deadline));sleep 3
+done
+[[ "$("$ADB" -s emulator-5554 shell getprop ro.product.cpu.abi |tr -d '\r')" == x86_64 ]]
+[[ "$("$ADB" -s emulator-5554 shell getprop ro.build.version.sdk |tr -d '\r')" == 35 ]]
+ACCEL=1
+"$ADB" -s emulator-5554 shell input keyevent 82 >>"$LOG" 2>&1
+"$ADB" -s emulator-5554 shell svc wifi disable >>"$LOG" 2>&1
+"$ADB" -s emulator-5554 shell svc data disable >>"$LOG" 2>&1
+# Real editor requires WebView 97+ for Deck strict WASM, record gate without printing provider logs.
+"$ADB" -s emulator-5554 shell dumpsys webviewupdate >"$WORK/webview.txt" 2>&1
+python3 tools/qa/verify-webview.py "$WORK/webview.txt" >>"$LOG" 2>&1
+PHASE=install
+"$ADB" -s emulator-5554 install "$APP" >>"$LOG" 2>&1
+"$ADB" -s emulator-5554 install "$TEST" >>"$LOG" 2>&1
+PHASE=visible_docx
+timeout 480 "$ADB" -s emulator-5554 shell am instrument -w -r -e class qa.officeshell.labqa.DocxSmokeTest -e expectedSha "$APP_SHA" -e expectedSignerSha "$APP_SIGNER" qa.officeshell.labqa.junit/androidx.test.runner.AndroidJUnitRunner >"$WORK/docx-test.txt" 2>&1
+python3 tools/qa/verify-instrumentation.py "$WORK/docx-test.txt" 3 qa.officeshell.labqa.DocxSmokeTest >>"$LOG" 2>&1
+PASSED_DOCX=3
+PHASE=independent_export
+"$ADB" -s emulator-5554 pull /sdcard/Android/data/org.example.officeshell.office.qa/files/qa-junit-results/edited-output.docx "$WORK/edited-output.docx" >>"$LOG" 2>&1
+[[ "$(sha256sum "$FIXTURE" |cut -d' ' -f1)" == "$ORIGINAL_SHA" ]]
+"$PY" tools/qa/verify-docx-export.py "$FIXTURE" "$WORK/edited-output.docx" >>"$LOG" 2>&1
+PASSED_INDEPENDENT=1
+PHASE=saf_faults
+timeout 480 "$ADB" -s emulator-5554 shell am instrument -w -r -e class qa.officeshell.labqa.SafFaultTest -e expectedSha "$APP_SHA" -e expectedSignerSha "$APP_SIGNER" qa.officeshell.labqa.junit/androidx.test.runner.AndroidJUnitRunner >"$WORK/saf-test.txt" 2>&1
+python3 tools/qa/verify-instrumentation.py "$WORK/saf-test.txt" 6 qa.officeshell.labqa.SafFaultTest >>"$LOG" 2>&1
+PASSED_SAF=6
+PHASE=complete
+STATUS=PASS

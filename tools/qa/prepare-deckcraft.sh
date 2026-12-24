@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Build-host-only source/cache preparation. Every fetched source is pinned.
+# No user input, runtime download, app write, upload, or unreviewed deployment asset.
+set -euo pipefail
+umask 077
+HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+WORK=${1:?new private prepare directory}
+[[ ! -e "$WORK" && ! -L "$WORK" ]]
+mkdir "$WORK"
+: "${CARGO_HOME:?isolated Cargo home}"
+checkout() {
+ local url=$1 rev=$2 dest=$3
+ git init -q "$dest"
+ git -C "$dest" fetch --no-tags --depth=1 "$url" "$rev"
+ git -C "$dest" checkout --detach "$rev"
+ [[ "$(git -C "$dest" rev-parse HEAD)" == "$rev" ]]
+ [[ -z "$(git -C "$dest" status --porcelain --untracked-files=all)" ]]
+}
+checkout https://github.com/hikashop-nicolas/deckcraft.git d3772b9718807b45cbd0d1aa26d2e987150822b3 "$WORK/deckcraft"
+checkout https://github.com/hikashop-nicolas/craftbridge.git 15b6799b5321f7ddc31cef33659fac45c5dad204 "$WORK/craftbridge"
+checkout https://github.com/storytold/craft-fonts.git aced4137c022f1f587624d48e81ec77e1914a9cc "$WORK/craft-fonts"
+echo "73af4cc2bd177bdddcb844fd5c9e612ca56e9ce0dda79868131e63144acda2a6  $WORK/deckcraft/Cargo.lock" | sha256sum -c -
+cmp "$WORK/deckcraft/Cargo.lock" "$ROOT/tools/web-assets/deck/pins/DeckCraft.Cargo.lock"
+# Populate locked registry and Git cache, then compile only offline. No alternate package source.
+# The historical conservative notice inventory has 195 registry archives and 3 pinned Git dependency repos.
+(cd "$WORK/deckcraft"; cargo fetch --locked --target wasm32-unknown-unknown)
+python3 "$ROOT/tools/qa/verify-cargo-cache.py" "$CARGO_HOME" "$ROOT/tools/web-assets/deck/pins/runtime-dependency-manifest.json"
+# Pin archive and exact extracted member; no npm lifecycle or arbitrary installer.
+curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz -o "$WORK/fflate.tgz"
+curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz -o "$WORK/esbuild.tgz"
+echo "38c2cd824402407b43153c782274aec2ea83ea688e4aa0b743c5f2c305857d92  $WORK/fflate.tgz" | sha256sum -c -
+echo "822e9d5ff45b588f5af388f3ae17a4cd4d0d1b93d04220ee92956e941e7b8d9d  $WORK/esbuild.tgz" | sha256sum -c -
+tar -xzOf "$WORK/esbuild.tgz" package/bin/esbuild > "$WORK/esbuild"
+echo "98f635ee88526a7d9dd7a82c8a79f341c0247de8aa56d38158c0963892957829  $WORK/esbuild" | sha256sum -c -
+chmod 0700 "$WORK/esbuild"
