@@ -1,4 +1,9 @@
 """Synthetic, non-sensitive benchmark fixtures. Run from any path with the listed Python libraries."""
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 from pathlib import Path
 from zipfile import ZipFile, ZIP_STORED, ZIP_DEFLATED
 from io import BytesIO

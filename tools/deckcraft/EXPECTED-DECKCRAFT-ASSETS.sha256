@@ -26,8 +26,13 @@ e6eab3f2880eda4f502beb8621e14c9024052fa450095eb236658a7b1166b182  deck/licenses/
 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594  deck/licenses/verified-source-notices/git/craft-libs-upstream/LICENSE-APACHE
 2f42c0cafc8ad394d91373fe1f342aee5453850b151a51405c68cae9ada86d26  deck/licenses/verified-source-notices/git/craft-libs-upstream/LICENSE-MIT
 e6eab3f2880eda4f502beb8621e14c9024052fa450095eb236658a7b1166b182  deck/licenses/verified-source-notices/git/craft-libs-upstream/NOTICE
+cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  deck/licenses/verified-source-notices/git/craft-libs-upstream/licenses/pdf-writer/LICENSE_APACHE
+9d1eb142840c7acfd5511b4dd298cece3f0053f5809228906445cd8a3365592f  deck/licenses/verified-source-notices/git/craft-libs-upstream/licenses/pdf-writer/LICENSE_MIT
 8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90  deck/licenses/verified-source-notices/git/egui/LICENSE-APACHE
 95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c  deck/licenses/verified-source-notices/git/egui/LICENSE-MIT
+47c0cccbeec7e8614548cc485588b28149e7874188df5f41b36efebcee285c87  deck/licenses/verified-source-notices/git/egui/crates/epaint_default_fonts/fonts/Hack-Regular.txt
+6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2  deck/licenses/verified-source-notices/git/egui/crates/epaint_default_fonts/fonts/OFL.txt
+2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002  deck/licenses/verified-source-notices/git/egui/crates/epaint_default_fonts/fonts/UFL.txt
 b9d2c1d909aa149996fd4c91dcb92b2362a04431640c1d200959da94caf8cde1  deck/licenses/verified-source-notices/git/egui/crates/epaint_default_fonts/fonts/emoji-icon-font-mit-license.txt
 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3  deck/licenses/verified-source-notices/registry/accesskit-0.25.1/LICENSE-MIT
 861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17  deck/licenses/verified-source-notices/registry/adler2-2.0.1/LICENSE-0BSD

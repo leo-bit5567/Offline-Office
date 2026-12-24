@@ -269,8 +269,32 @@
       "undoArabicAndEmpty"
     ],
     [
+      "org.example.officeshell.VisualPreservationPolicyTest",
+      "changedMediaRejected"
+    ],
+    [
+      "org.example.officeshell.VisualPreservationPolicyTest",
+      "mergedRangeAndCommentLossRejected"
+    ],
+    [
+      "org.example.officeshell.VisualPreservationPolicyTest",
+      "orphanedImageTableDrawingChartRejected"
+    ],
+    [
+      "org.example.officeshell.VisualPreservationPolicyTest",
+      "visualRelationshipRenumberAllowed"
+    ],
+    [
+      "org.example.officeshell.VisualPreservationPolicyTest",
+      "visualRetargetRejected"
+    ],
+    [
       "org.example.officeshell.WebEditorProtocolTest",
       "closeRejectsAllSignals"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "displayedEditorFailureCannotReloadStaleStage"
     ],
     [
       "org.example.officeshell.WebEditorProtocolTest",
@@ -279,6 +303,10 @@
     [
       "org.example.officeshell.WebEditorProtocolTest",
       "requiresDistinctPhases"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "startupFailureAllowsRetryOnlyBeforeSurface"
     ],
     [
       "org.example.officeshell.WebLocalResourcePolicyTest",
@@ -347,6 +375,26 @@
     [
       "org.example.officeshell.notebook.NotebookTest",
       "vectorRoundTrip"
+    ],
+    [
+      "org.example.officeshell.recovery.LifecycleRecoveryTest",
+      "backgroundStartsDocxCaptureImmediatelyAndRejectsLateRevision"
+    ],
+    [
+      "org.example.officeshell.recovery.LifecycleRecoveryTest",
+      "failedBackgroundSnapshotDoesNotBecomeVerifiedAndReopenKeepsLastCommit"
+    ],
+    [
+      "org.example.officeshell.recovery.LifecycleRecoveryTest",
+      "newManagerWaitsForPreviousOwnerInsteadOfLosingPrivateState"
+    ],
+    [
+      "org.example.officeshell.recovery.LifecycleRecoveryTest",
+      "restoredEntryIsIdentifiedEvenIfStillGenerationZero"
+    ],
+    [
+      "org.example.officeshell.recovery.LifecycleRecoveryTest",
+      "unrelatedIoNeverRetriesAndContentionIsBounded"
     ],
     [
       "org.example.officeshell.recovery.NativeRecoveryIndexTest",
@@ -477,6 +525,18 @@
     [
       "org.example.officeshell.DocxCandidateNativePolicyTest",
       "protectedNoteLossRejected"
+    ],
+    [
+      "org.example.officeshell.OdfFocusedTest",
+      "genuineMixedOdfExports"
+    ],
+    [
+      "org.example.officeshell.VisualPreservationPolicyTest",
+      "actualSpreadsheetImageCommentMerge"
+    ],
+    [
+      "org.example.officeshell.VisualPreservationPolicyTest",
+      "genuineActualMixedExports"
     ]
   ]
 }

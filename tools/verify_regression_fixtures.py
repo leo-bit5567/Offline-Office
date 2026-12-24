@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Independent structural/readback checks for generated fixtures (no source binaries)."""
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 import argparse, re
 from pathlib import Path
 from zipfile import ZipFile, ZIP_STORED

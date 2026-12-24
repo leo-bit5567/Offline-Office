@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 # Verified transformation of original official deployed worker bytes only.
 import hashlib,sys,pathlib
 src=pathlib.Path(sys.argv[1]).read_bytes()

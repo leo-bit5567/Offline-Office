@@ -1,0 +1,17 @@
+# Proposed Android runtime notice index for next reviewed candidate
+Private technical audit, not a new project license, redistribution clearance, or actual optimized-link membership proof. Do not copy into the locked existing synthetic QA candidate without a fresh review.
+
+The component inventory uses exact public integration e0ac9a90 releaseRuntimeClasspath graph (public graph blob 618dc67150794377d52c2d31853775031f6740ef) and artifact verification metadata (blob ccea245c7d0ce41ed219bc1e82935f42306568dc). Local files matched these public Git blob hashes. It lists 88 module coordinates, 58 JAR/AAR artifacts all matching the reviewed SHA256 locks, and 30 metadata-only components. Cached POM licensing metadata shows Apache-2.0 for all 88 (87 directly and Guava ListenableFuture 1.0 via its verified guava-parent 26.0-android POM). Only 7/88 POMs are themselves lock-covered; 81 are observed cached POMs, not Gradle-selected verification metadata. Their observed hashes are recorded without falsely asserting verification. Actual artifact notice scan found 48 occurrences (nine embedded lint/build-only), all identical 10,175-byte Apache-2.0 license text; exact single copy included with full component/member mapping.
+
+Historical unsigned QA APK has only five META-INF AndroidX license entries, no consolidated runtime attribution index. Full Apache text appears elsewhere too; this is an attribution/audit deficiency, not an assertion that the APK contains no Apache license. The separate proposed index and exact source notices are intended for inclusion in next candidate's accessible offline notice assets and/or accompanying distribution materials, after review. Keep all actually required upstream NOTICE/copyright texts when shipping.
+
+Exact upstream release notices reviewed:
+- Kotlin v2.2.21: https://github.com/JetBrains/kotlin/blob/v2.2.21/license/LICENSE.txt (included); the separate license/NOTICE.txt explicitly identifies Kotlin Compiler distribution, which is not the shipped stdlib. Do not mislabel compiler attribution as runtime.
+- kotlinx.coroutines 1.10.2: https://github.com/Kotlin/kotlinx.coroutines/blob/1.10.2/LICENSE.txt (included).
+- kotlinx.serialization v1.7.3: https://github.com/Kotlin/kotlinx.serialization/blob/v1.7.3/LICENSE.txt (included).
+- JetBrains annotations 23.0.0: https://github.com/JetBrains/java-annotations/blob/23.0.0/LICENSE.txt (included).
+- JSpecify v1.0.0: https://github.com/jspecify/jspecify/blob/v1.0.0/LICENSE (included).
+- Guava ListenableFuture 1.0: verified official Maven sources JAR using Maven-published SHA1; exact sole ListenableFuture.java copyright/Apache header included, parent POM SHA locked.
+- AndroidX: exact archive-embedded Apache license text included and each occurrence mapped in JSON; no claim that every individual AndroidX source package was independently rebuilt.
+
+These are a strong observed-runtime baseline, not a legal review or independent publisher signature review of every artifact. Obtain any missing authoritative dependency-specific NOTICE/attribution from exact source/distribution where present; coroutines/serialization NOTICE.txt lookup did not find files at those paths, not proof no NOTICE exists elsewhere. Check 81 unselected POMs against official metadata if using them as independent legal evidence. Audit actual selected release distribution, retain all Apache-2.0 §4 obligations, and provide readable third-party notices. Do not auto-enable CI or mutate the current reviewed graph/asset lock.

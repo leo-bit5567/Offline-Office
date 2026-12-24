@@ -1,3 +1,8 @@
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 from pathlib import Path
 import sys
 if len(sys.argv)!=3: raise SystemExit('usage: font-memory-audit.py historical-raw.wasm pinned-craft-fonts-root')

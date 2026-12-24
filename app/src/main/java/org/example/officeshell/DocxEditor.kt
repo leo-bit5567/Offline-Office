@@ -8,6 +8,8 @@ import android.webkit.*
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,6 +38,7 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
     private val protocol=WebEditorProtocol()
     var phase by mutableStateOf(WebEditorPhase.LOADING_MODULE); private set
     val ready get()=phase==WebEditorPhase.READY
+    val canRetryInline get()=protocol.canRetryInline
     var detail by mutableStateOf("Loading the local ${kind.label} editor…"); private set
     private val token=UUID.randomUUID().toString()
     private var saveGeneration=0
@@ -89,7 +94,7 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
     fun snapshotReceived(id:String,data:String){if(id!=snapshotId||!live())return;finishSnapshot(id,runCatching{DocxPolicy.decodeSave(data)})}
     fun snapshotFailed(id:String){finishSnapshot(id,Result.failure(IllegalStateException("Snapshot failed")))}
     fun onError(){if(!ready)fail("MODULE_ERROR","Could not initialize the ${kind.label} editor. Retry or open another file.") else Log.w(TAG,"${kind.label} module reported an untagged error; pending operations require their own request ID")}
-    fun rendererStopped(){fail("RENDERER_GONE","The editor stopped unexpectedly. Retry to reopen your unchanged original.");rendererGone=true;runCatching{(view.parent as? ViewGroup)?.removeView(view);view.destroy()}}
+    fun rendererStopped(){fail("RENDERER_GONE",if(protocol.hasPresentedEditor) "The editor stopped unexpectedly. Last verified recovery may be available; unverified edits may be lost." else "The editor stopped before the document was ready. Retry to reopen the staged copy.");rendererGone=true;runCatching{(view.parent as? ViewGroup)?.removeView(view);view.destroy()}}
     fun close(){if(!disposed.compareAndSet(false,true))return;protocol.close();phase=protocol.phase;awaitingSave=false;saveId=null;snapshotId?.let{finishSnapshot(it,Result.failure(IllegalStateException("Editor closed")))}
         runCatching{if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))WebViewCompat.removeWebMessageListener(view,CHANNEL)}
         if(!rendererGone)runCatching{view.stopLoading();view.settings.javaScriptEnabled=false;view.clearHistory();view.removeAllViews();view.destroy()}
@@ -162,7 +167,7 @@ fun DocxEditor(session:WebDocumentSession,modifier:Modifier,onController:(DocxCo
         }
         Box(modifier){
             if(!controller.rendererGone)AndroidView(factory={view},modifier=Modifier.fillMaxSize().graphicsLayer{alpha=if(controller.ready)1f else 0f},update={it.importantForAccessibility=if(controller.ready)View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS})
-            if(!controller.ready)Surface(Modifier.fillMaxSize()){Column(Modifier.fillMaxSize().padding(24.dp).semantics{liveRegion=LiveRegionMode.Polite},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){if(controller.phase!=WebEditorPhase.FAILED)CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text(if(controller.phase==WebEditorPhase.FAILED)"Unable to open document" else "Opening ${session.kind.label}",style=MaterialTheme.typography.titleLarge);Spacer(Modifier.height(8.dp));Text(controller.detail);if(controller.phase==WebEditorPhase.FAILED){Spacer(Modifier.height(12.dp));Button(onClick={attempt++}){Text("Retry")}}}}
+            if(!controller.ready)Surface(Modifier.fillMaxSize()){Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).semantics{liveRegion=LiveRegionMode.Polite},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){if(controller.phase!=WebEditorPhase.FAILED)CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text(if(controller.phase==WebEditorPhase.FAILED) stringResource(if(controller.canRetryInline)R.string.ui_editor_error else R.string.ui_editor_stopped) else stringResource(R.string.ui_editor_opening,session.kind.label),modifier=Modifier.semantics{heading()},style=MaterialTheme.typography.titleLarge);Spacer(Modifier.height(8.dp));Text(controller.detail);if(controller.phase==WebEditorPhase.FAILED){Spacer(Modifier.height(12.dp));if(controller.canRetryInline){Button(onClick={attempt++},modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.ui_retry))}}else Text(stringResource(R.string.ui_recovery_after_editor_stop))}}}
         }
     }
 }

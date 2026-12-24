@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 import pathlib,shutil,tempfile,subprocess,sys,os
 script=pathlib.Path(__file__).with_name('verify-candidate.py');expected=pathlib.Path(sys.argv[1]).absolute()
 def command(*args,ok):

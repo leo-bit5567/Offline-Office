@@ -9,6 +9,8 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
+import java.nio.channels.OverlappingFileLockException
+import kotlinx.coroutines.delay
 
 /**
  * Single hot editor, serial transitions, bounded cold tabs. Host must create on IO.
@@ -16,6 +18,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Host implements HotEditor.park via RecoveryCoordinator.park; park callback
  * succeeds only when latest serialized revision is verified and writer released.
  */
+class PreviousHostStillReleasing : IOException("Another tab manager still owns private recovery")
+
+/** Retry only transient ownership contention; corruption and unrelated IO fail immediately. */
+internal suspend fun <T> retryPreviousHostRelease(
+    attempts:Int=50, pauseMs:Long=100, acquire:suspend ()->T
+):T {
+    require(attempts in 1..50 && pauseMs in 0..100)
+    repeat(attempts-1){
+        try{return acquire()}catch(_:PreviousHostStillReleasing){delay(pauseMs)}
+    }
+    return acquire()
+}
+
 class TabSessionManager(
     private val root:File,
     private val dispatchEditor:(()->Unit)->Unit,
@@ -51,15 +66,16 @@ class TabSessionManager(
     init {
         check(root.mkdirs() || root.isDirectory)
         managerLockFile=RandomAccessFile(File(root,"tabs-owner.lock"),"rw")
-        managerLock=try {managerLockFile.channel.tryLock() ?: throw IOException("Another tab manager owns recovery")}
-                    catch(e:Exception){managerLockFile.close();throw e}
+        managerLock=try {managerLockFile.channel.tryLock() ?: throw PreviousHostStillReleasing()}
+                    catch(e:OverlappingFileLockException){managerLockFile.close();executor.shutdown();throw PreviousHostStillReleasing()}
+                    catch(e:Exception){managerLockFile.close();executor.shutdown();throw e}
         try{
             refresh()
             layout=if(layoutFile.exists())readLayout() else Layout(entries.keys.toList(),entries.keys.firstOrNull())
             // Index is authoritative; never invent IDs or delete recoveries on restart.
             val ids=layout.ids.filter {it in entries}
             layout=Layout(ids,layout.last?.takeIf{it in ids} ?: ids.firstOrNull())
-        }catch(e:Exception){managerLock.release();managerLockFile.close();throw e}
+        }catch(e:Exception){managerLock.release();managerLockFile.close();executor.shutdown();throw e}
     }
     private fun refresh(){entries=index.list().associateByTo(linkedMapOf()){it.id}}
     private fun digest(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes)

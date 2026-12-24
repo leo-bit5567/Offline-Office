@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Synthetic output checked independently from instrumentation; no user documents."""
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 import hashlib,sys
 from pathlib import Path
 from zipfile import ZipFile

@@ -3,6 +3,13 @@
 set -euo pipefail
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
+# All child Python source/test gates require assertions; never inherit optimization.
+if [[ "${PYTHONOPTIMIZE:-0}" != 0 ]];then
+ echo "QA gate BLOCKED: Python optimization is forbidden" >&2;exit 2
+fi
+unset PYTHONOPTIMIZE
+python3 -c 'if not __debug__: raise SystemExit("QA gate BLOCKED: Python assertions disabled")'
+
 HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 COMMIT="${1:?reviewed 40-character commit required}"
@@ -29,7 +36,7 @@ finish(){
  # Never emit raw process output, paths, key fingerprints, package bytes, screenshots or provider data.
  # Phase is assigned literals only; commit output allowed only when exact validated hex.
  local report
- report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT")
+ report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- Hardware acceleration verified: %s\n- Public JVM tests passed: %s / 129 (5 browser-harness fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$ACCEL" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT")
  printf '%s\n' "$report" >&3
  if [[ -n "$SUMMARY_PATH" ]];then printf '%s\n' "$report" >> "$SUMMARY_PATH";fi
  exit "$rc"
@@ -42,7 +49,8 @@ trap 'exit 143' TERM
 [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REPOSITORY:-}" == leo-bit5567/Offline-Office && ( "${GITHUB_REF:-}" == refs/heads/main || "${GITHUB_REF:-}" == refs/heads/qa/integrated-runtime ) && "${GITHUB_SHA:-}" == "$COMMIT" && "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]]
 python3 - "$GITHUB_EVENT_PATH" <<'PY'
 import json,sys
-e=json.load(open(sys.argv[1]));assert e["repository"]["private"] is False
+e=json.load(open(sys.argv[1]))
+if e["repository"]["private"] is not False: raise SystemExit("QA gate BLOCKED: public repository required")
 PY
 [[ "$ACK" == SYNTHETIC-QA-ONLY-FREE-RUNNER && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
 # Missing review lock, missing reviewed sources, or pending DeckCraft/SAF/a11y integration stops here.
@@ -91,6 +99,7 @@ PY="$WORK/fixture-env/bin/python"
 "$PY" -m pip --isolated install --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/qa/fixture-wheel-lock.txt >>"$LOG" 2>&1
 "$PY" tools/generate_regression_fixtures.py --root "$PWD" >>"$LOG" 2>&1
 "$PY" tools/verify_regression_fixtures.py --root "$PWD" >>"$LOG" 2>&1
+"$PY" tools/generate_focused_policy_fixtures.py --root "$PWD" >>"$LOG" 2>&1
 FIXTURE="$PWD/qa/standard-junit/app/src/main/assets/office-rich.docx"
 ORIGINAL_SHA=$(sha256sum "$FIXTURE" | cut -d' ' -f1)
 PHASE=web_asset_build
@@ -131,6 +140,7 @@ mkdir app/src/main/assets app/src/main/jniLibs
 for a in docx sheet odt ods;do cp -a "$WORK/web-stage/$a" app/src/main/assets/;done
 cp -a "$WORK/deck-stage/deck" app/src/main/assets/
 cp -a "$WORK/pdf-stage/assets/pdf" app/src/main/assets/
+python3 tools/qa/stage-android-notices.py app/src/main/assets/android-runtime-notices tools/qa/review-lock.json >>"$LOG" 2>&1
 cp -a "$WORK/pdf-stage/jniLibs/." app/src/main/jniLibs/
 # Remove large temporary build trees after validation to free standard-runner disk; retain staged source.
 rm -rf "$WORK/web-stage" "$WORK/deck-stage" "$WORK/pdf-stage" "$WORK/downloads"
@@ -149,7 +159,7 @@ G="$WORK/tools/gradle/bin/gradle"
 GFLAGS=(--no-daemon --max-workers=2 --dependency-verification=strict -Pandroid.builder.sdkDownload=false)
 "$G" "${GFLAGS[@]}" --init-script "$PWD/tools/qa/public-jvm-fixture-scope.gradle" -PofficeAbi=x86_64 :app:testDebugUnitTest :app:assembleRelease >>"$LOG" 2>&1
 python3 tools/qa/verify-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
-PASSED_JVM=117
+PASSED_JVM=129
 "$G" -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease >>"$LOG" 2>&1
 APP_UNSIGNED="$PWD/app/build/outputs/apk/release/app-release-unsigned.apk"
 TEST_UNSIGNED="$PWD/qa/standard-junit/app/build/outputs/apk/release/app-release-unsigned.apk"

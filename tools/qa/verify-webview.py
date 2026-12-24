@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Confirm the actual installed active WebView version, not an advertised package list."""
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 import re,sys
 from pathlib import Path
 def enabled_version(raw):

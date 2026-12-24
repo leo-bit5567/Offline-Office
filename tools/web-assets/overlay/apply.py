@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 import json,hashlib,shutil,sys,pathlib
 from rebuild_wrapper import transform
 root=pathlib.Path(__file__).parent;docx,sheet,dest=map(pathlib.Path,sys.argv[1:]);dest.mkdir(parents=True,exist_ok=True)

@@ -7,7 +7,7 @@ def verify(directory,inventory):
     d=json.loads(inventory.read_text())
     expected={tuple(t) for t in d["expected"]}
     omitted={tuple(t) for t in d["omitted_browser_fixture_tests"]}
-    if len(expected)!=117 or len(omitted)!=2 or expected & omitted:raise ValueError("wrong reviewed inventory")
+    if len(expected)!=129 or len(omitted)!=5 or expected & omitted:raise ValueError("wrong reviewed inventory")
     found=set()
     files=list(directory.glob("TEST-*.xml"))
     if not files:raise ValueError("no test evidence")
@@ -22,5 +22,5 @@ def verify(directory,inventory):
     if found!=expected:raise ValueError("test inventory mismatch")
     return len(found)
 if __name__=="__main__":
-    try:print(f"Verified {verify(Path(sys.argv[1]),Path(sys.argv[2]))} public JVM tests; 2 browser-fixture-dependent tests outside public CI scope")
+    try:print(f"Verified {verify(Path(sys.argv[1]),Path(sys.argv[2]))} public JVM tests; 5 browser-harness fixture-dependent tests outside public CI scope")
     except (ValueError,TypeError,KeyError,OSError,ET.ParseError,IndexError):sys.exit("Public JVM test gate failed")

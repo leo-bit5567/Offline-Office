@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Verify all conservative prior DeckCraft notice crate archive pins before offline build."""
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 from pathlib import Path
 import hashlib,json,sys
 def verify(home,manifest):

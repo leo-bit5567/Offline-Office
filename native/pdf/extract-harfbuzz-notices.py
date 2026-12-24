@@ -1,6 +1,11 @@
 """Generate supplemental exact copyright/permission comment blocks from the pinned source.
 Full archive is authoritative; this intentionally includes non-runtime source notices too.
 """
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 from pathlib import Path
 import re,sys
 if len(sys.argv)!=3: raise SystemExit("usage: extract-harfbuzz-notices.py <verified HarfBuzz src dir> <output text>")

@@ -4,6 +4,11 @@
 The edited pairs are exact package-preserving XML edits, not captured editor exports.
 Run using reviewed pinned dependencies in regression-requirements.txt.
 """
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_STORED, ZIP_DEFLATED
 from io import BytesIO

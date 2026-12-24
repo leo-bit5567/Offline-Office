@@ -32,6 +32,7 @@ class RecoveryCoordinator(
     private var request = 0L
     private var inFlight = false
     private var failedNotified = false
+    private var backgroundRequested = false
     private val closed = AtomicBoolean(false)
     private val destroyed = AtomicBoolean(false)
     private val waiters = mutableListOf<(Result<RecoveryStore.Restored>)->Unit>()
@@ -83,15 +84,16 @@ class RecoveryCoordinator(
                     // New edits arrived after capture began. Never promote outdated bytes.
                     if(firstDirtyAt==null) firstDirtyAt=now()
                     state(State.DIRTY)
-                    schedule(if(waiters.isNotEmpty()) 0 else null)
+                    schedule(if(waiters.isNotEmpty() || backgroundRequested) 0 else null)
                 }
                 else -> {
-                    firstDirtyAt=null; failedNotified=false
+                    firstDirtyAt=null; failedNotified=false; backgroundRequested=false
                     state(State.VERIFIED)
                     complete(Result.success(session.restore()))
                 }
             }
         } catch(e:Exception) {
+            backgroundRequested=false
             if(!failedNotified){state(State.FAILED);failedNotified=true}
             complete(Result.failure(e))
             // Retain editor view + private prior generation; retry slowly, no repeated banner.
@@ -102,6 +104,10 @@ class RecoveryCoordinator(
     private fun complete(result:Result<RecoveryStore.Restored>) {
         val callbacks=waiters.toList(); waiters.clear()
         callbacks.forEach { callback -> dispatchEditor { if(!destroyed.get()) callback(result) } }
+    }
+    /** Best effort early lifecycle checkpoint; never marks a dirty revision verified without capture. */
+    fun checkpointOnBackground() = submit {
+        if(!session.mayUnload()){backgroundRequested=true;start()}
     }
     /** UI may disable editing whilst flushing for Save Copy or park. No blocking on UI. */
     fun flush(callback:(Result<RecoveryStore.Restored>)->Unit) = submit {

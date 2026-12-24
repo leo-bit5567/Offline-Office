@@ -1,12 +1,13 @@
-// Public synthetic fixtures deliberately lack browser-generated candidate DOCX exports.
-// This init script excludes precisely two private browser-fixture-dependent tests, not other tests.
-// The external result parser requires the exact remaining 117 test IDs and no skipped/failed tests.
+// Five browser-harness fixture-dependent tests; 129 exact remaining synthetic JVM cases.
 allprojects {
     if (path == ':app') {
         tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
             filter {
                 excludeTestsMatching 'org.example.officeshell.DocxCandidateNativePolicyTest.genuineCandidateExportsPass'
                 excludeTestsMatching 'org.example.officeshell.DocxCandidateNativePolicyTest.protectedNoteLossRejected'
+                excludeTestsMatching 'org.example.officeshell.OdfFocusedTest.genuineMixedOdfExports'
+                excludeTestsMatching 'org.example.officeshell.VisualPreservationPolicyTest.actualSpreadsheetImageCommentMerge'
+                excludeTestsMatching 'org.example.officeshell.VisualPreservationPolicyTest.genuineActualMixedExports'
             }
         }
     }

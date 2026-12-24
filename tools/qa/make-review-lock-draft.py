@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Compute content hashes for the reviewed candidate checkout, without changing approval.
 Output is a new DRAFT outside the checkout; never commits or dispatches anything."""
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 import argparse,hashlib,json,subprocess
 from pathlib import Path
 def run(root,output):

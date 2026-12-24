@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 # Reconstruct v9 wrapper-only modifications from recovered project source, not a binary overlay.
 import pathlib,sys,hashlib,json
 root=pathlib.Path(__file__).parent

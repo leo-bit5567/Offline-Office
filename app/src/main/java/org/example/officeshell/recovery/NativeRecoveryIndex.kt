@@ -12,7 +12,7 @@ import java.util.UUID
 class NativeRecoveryIndex(private val root:File, private val maxSessions:Int=16) {
     enum class Kind { TEXT, EPUB, DOCX, XLSX, PPTX, ODT, ODS }
     data class Entry(val id:String,val name:String,val kind:Kind,val sourceUri:String)
-    data class Opened(val entry:Entry,val session:RecoveryStore.Session,val restored:RecoveryStore.Restored)
+    data class Opened(val entry:Entry,val session:RecoveryStore.Session,val restored:RecoveryStore.Restored,val reopened:Boolean=false)
     private val dir=File(root,"index")
     private val v6=V6Recovery(root)
     init {require(maxSessions in 1..20);check(dir.mkdirs() || dir.isDirectory)}
@@ -89,7 +89,7 @@ class NativeRecoveryIndex(private val root:File, private val maxSessions:Int=16)
         require(uuid.matches(id))
         val e=read(File(dir,"$id.entry"))
         val s=open(e,null)
-        try{Opened(e,s,s.restore())}catch(ex:Exception){s.close();throw ex}
+        try{Opened(e,s,s.restore(),reopened=true)}catch(ex:Exception){s.close();throw ex}
     }
     /** Explicit discard of the PRIVATE recovery directory only. UI must confirm.
      * An open/dirty editor cannot be discarded until it releases its writer lock.

@@ -83,7 +83,7 @@ class Static(unittest.TestCase):
             web=reviewed_example["outputs"]["web"]
             manifest=r/"tools/web-assets/candidate/ASSET-SHA256SUMS"
             manifest.write_text("".join(f"{h}  {n}\n" for n,h in web.items()))
-            for kind,name in (("deck","DECKCRAFT-ASSET-SHA256SUMS"),("pdf","PDF-QA-SHA256SUMS")):
+            for kind,name in (("deck","DECKCRAFT-ASSET-SHA256SUMS"),("pdf","PDF-QA-SHA256SUMS"),("android_notices","ANDROID-NOTICE-SHA256SUMS")):
                 (r/"tools/qa/observed"/name).write_text("".join(f"{h}  {n}\n" for n,h in reviewed_example["outputs"][kind].items()))
             (r/"tools/qa/observed/GRADLE-GATE-SHA256SUMS").write_text("".join(f"{h}  {n}\n" for n in sorted(GRADLE_GATE_PATHS)))
             git("add",".");git("commit","-m","synthetic")
@@ -117,9 +117,9 @@ class Static(unittest.TestCase):
         from unittest.mock import patch
         d=b"synthetic";h=hashlib.sha256(d).hexdigest()
         gradle_name="lib/x86_64/libandroidx.graphics.path.so"
-        lock={"outputs":{"web":{"docx/index.html":h},"deck":{"deck/index.html":h},"pdf":{
+        lock={"outputs":{"web":{"docx/index.html":h},"deck":{"deck/index.html":h},"android_notices":{"android-runtime-notices/README.md":h},"pdf":{
              "jniLibs/x86_64/libofflinepdf.so":h,"jniLibs/x86_64/libpdfium.so":h}}}
-        names=["assets/docx/index.html","assets/deck/index.html","lib/x86_64/libofflinepdf.so",
+        names=["assets/docx/index.html","assets/deck/index.html","assets/android-runtime-notices/README.md","lib/x86_64/libofflinepdf.so",
                "lib/x86_64/libpdfium.so",gradle_name]
         with tempfile.TemporaryDirectory() as td, patch.object(apk,"GRADLE_NATIVE",{gradle_name:h}):
             f=Path(td)/"test.apk"
@@ -138,10 +138,10 @@ class Static(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             r=Path(td);inventory=HERE/"observed/JVM-TEST-INVENTORY.json"
             ids=json.loads(inventory.read_text())["expected"]
-            suite=ET.Element("testsuite",tests="117",errors="0",failures="0",skipped="0")
+            suite=ET.Element("testsuite",tests="129",errors="0",failures="0",skipped="0")
             for c,n in ids:ET.SubElement(suite,"testcase",classname=c,name=n)
             report=r/"TEST-synthetic.xml";ET.ElementTree(suite).write(report)
-            self.assertEqual(jvm.verify(r,inventory),117)
+            self.assertEqual(jvm.verify(r,inventory),129)
             suite.set("skipped","1");ET.ElementTree(suite).write(report)
             with self.assertRaises(ValueError):jvm.verify(r,inventory)
             suite.set("skipped","0");suite[0].set("name","unknown");ET.ElementTree(suite).write(report)

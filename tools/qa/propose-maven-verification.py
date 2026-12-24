@@ -3,6 +3,11 @@
 This is NOT configuration locking or independently verified upstream provenance.
 Never writes or updates a live Gradle verification file.
 """
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 from pathlib import Path
 import collections,re,sys,xml.etree.ElementTree as ET
 def convert(src,dest):

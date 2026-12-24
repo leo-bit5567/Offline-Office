@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Reject shell exit-zero false positives; require exact AndroidJUnitRunner successful methods."""
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 import re,sys
 from pathlib import Path
 EXPECTED={

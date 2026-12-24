@@ -40,6 +40,7 @@ REQUIRED_FILES=[
 ]
 REQUIRED_FILES += ["tools/qa/sdk-package-metadata/"+k+".xml" for k in ("cmdline","platform","buildtools","platformtools","emulator","image","ndk")] + ["tools/qa/check-provider-sdk-licenses.py"]
 REQUIRED_FILES += ["tools/qa/observed/GRADLE-GATE-SHA256SUMS","tools/qa/observed/JVM-TEST-INVENTORY.json","tools/qa/public-jvm-fixture-scope.gradle","tools/qa/verify-jvm-results.py"]
+REQUIRED_FILES += ["tools/generate_focused_policy_fixtures.py", "tools/qa/stage-android-notices.py", "tools/qa/observed/ANDROID-NOTICE-SHA256SUMS"]
 GRADLE_GATE_PATHS={"app/build.gradle.kts","gradle/verify-app-graphs.gradle","gradle/app-resolved-graphs.json","gradle/verification-metadata.xml","qa/standard-junit/app/build.gradle.kts","qa/standard-junit/app/gradle.lockfile","qa/standard-junit/gradle/verification-metadata.xml"}
 def need(ok):
     if not ok: raise ValueError("review lock or source gate failed")
@@ -95,7 +96,7 @@ def load_review(root,commit,ack,lock_sha):
         need(p.suffix.lower() not in {".apk",".aab",".jks",".keystore",".key",".pem",".p12",".pfx",".idsig",".so",".wasm",".br",".docx",".xlsx",".pptx",".epub",".odt",".ods",".pdf",".zip",".tgz",".xz",".gz",".png",".jpg",".jpeg",".ttf",".woff",".woff2"})
         if p.name in ("google-services.json","local.properties",".env"):need(False)
     validate_tools(lock)
-    need(set(lock["outputs"])=={"web","deck","pdf"})
+    need(set(lock["outputs"])=={"web","deck","pdf","android_notices"})
     for d in lock["outputs"].values():digestmap(d)
     manifest={}
     for line in (root/"tools/web-assets/candidate/ASSET-SHA256SUMS").read_text().splitlines():
@@ -104,11 +105,12 @@ def load_review(root,commit,ack,lock_sha):
     need(len(manifest)==68 and lock["outputs"]["web"]==manifest)
     need(all(n.split("/")[0] in {"docx","sheet","odt","ods"} for n in lock["outputs"]["web"]))
     need({n.split("/")[0] for n in lock["outputs"]["web"]}=={"docx","sheet","odt","ods"})
-    for kind,file,count in (("deck","DECKCRAFT-ASSET-SHA256SUMS",387),("pdf","PDF-QA-SHA256SUMS",35)):
+    for kind,file,count in (("deck","DECKCRAFT-ASSET-SHA256SUMS",392),("pdf","PDF-QA-SHA256SUMS",35),("android_notices","ANDROID-NOTICE-SHA256SUMS",9)):
         observed={}
         for line in (root/"tools/qa/observed"/file).read_text().splitlines():
             h,n=line.split(None,1);need(n not in observed);observed[n]=h
         digestmap(observed);need(len(observed)==count and lock["outputs"][kind]==observed)
+    need(all(n.startswith("android-runtime-notices/") and len(Path(n).parts)==2 for n in lock["outputs"]["android_notices"]))
     need(all(n.startswith("deck/") for n in lock["outputs"]["deck"]))
     need({"deck/assets/deckcraft_wasm_bg.wasm","deck/assets/worker.js","deck/index.html","deck/app.js"}<=set(lock["outputs"]["deck"]))
     need(all(n.startswith("assets/pdf/") or n.startswith("jniLibs/") for n in lock["outputs"]["pdf"]))
@@ -131,7 +133,7 @@ def main():
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest="cmd",required=True)
     r=sub.add_parser("review");r.add_argument("root",type=Path);r.add_argument("commit");r.add_argument("ack");r.add_argument("lock_sha")
     c=sub.add_parser("copy");c.add_argument("directory",type=Path)
-    v=sub.add_parser("outputs");v.add_argument("lock",type=Path);v.add_argument("kind",choices=["web","deck","pdf"]);v.add_argument("directory",type=Path)
+    v=sub.add_parser("outputs");v.add_argument("lock",type=Path);v.add_argument("kind",choices=["web","deck","pdf","android_notices"]);v.add_argument("directory",type=Path)
     a=p.parse_args()
     try:
         if a.cmd=="review":load_review(a.root.resolve(),a.commit,a.ack,a.lock_sha)

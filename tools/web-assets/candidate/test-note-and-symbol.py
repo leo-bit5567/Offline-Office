@@ -1,3 +1,8 @@
+
+# Assertion-based source/test gate: optimized Python removes asserts. Refuse it.
+if not __debug__:
+    raise SystemExit("QA gate requires Python assertions enabled")
+
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from zipfile import ZipFile

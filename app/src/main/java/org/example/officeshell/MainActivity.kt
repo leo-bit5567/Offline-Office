@@ -7,6 +7,8 @@ import android.os.Process
 import androidx.activity.compose.BackHandler
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,8 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import org.example.officeshell.recovery.retryPreviousHostRelease
 
 class MainActivity : ComponentActivity() {
     private val incoming=mutableStateListOf<IncomingOpen>()
@@ -51,14 +56,14 @@ class MainActivity : ComponentActivity() {
         // Recovery snapshots live in private noBackupFilesDir; never delete that directory on launch.
         // Each live session owns its staging file and explicitly closes it.
         if(savedInstanceState==null)enqueue(intent)
-        setContent { OfficeShell(incoming) }
+        setContent { OfficeShell(incoming,lifecycle) }
     }
 }
 private data class Active(val name: String, val source: Uri, val session: DocumentSession)
 private data class SaveSnapshot(val source:Uri, val bytes:ByteArray, val kind:OfficeKind?, val epub:Boolean=false,val pdf:Boolean=false,val revision:Long=0,val owner:DocumentSession?=null)
 
 @Composable
-private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
+private fun OfficeShell(incoming:MutableList<IncomingOpen>, lifecycle:Lifecycle) {
     val ctx = LocalContext.current
     val resolver = ctx.contentResolver
     val scope = rememberCoroutineScope()
@@ -98,20 +103,32 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     val hostAlive=remember{AtomicBoolean(true)}
     var recoveryCoordinator by remember { mutableStateOf<RecoveryCoordinator?>(null) }
     var recoveryLabel by remember { mutableStateOf<String?>(null) }
+    var recoveryNotice by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(lifecycle) {
+        val observer=LifecycleEventObserver { _, event ->
+            // Request a bounded private checkpoint before backgrounding. Never block the UI
+            // or treat lifecycle callback completion as a verified save.
+            if(event==Lifecycle.Event.ON_PAUSE) recoveryCoordinator?.checkpointOnBackground()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var pendingRecoveryDelete by remember { mutableStateOf<NativeRecoveryIndex.Entry?>(null) }
     val mainThread=remember{Handler(Looper.getMainLooper())}
     var pendingExternal by remember { mutableStateOf<IncomingOpen?>(null) }
     var saveSnapshot by remember { mutableStateOf<SaveSnapshot?>(null) }
+    // Persist only the warning, never a destination URI or mutable export stage.
+    var interruptedSave by rememberSaveable { mutableStateOf(false) }
     var failedSaveSnapshot by remember { mutableStateOf<SaveSnapshot?>(null) }
     var docxController by remember { mutableStateOf<DocxController?>(null) }
-    val currentActive by rememberUpdatedState(active)
-    val currentManager by rememberUpdatedState(tabManager)
     DisposableEffect(Unit) { onDispose {
         hostAlive.set(false)
-        val mgr=currentManager
+        // Read actual remembered mutable state, not the last rendered copy. An async
+        // factory may have installed the manager before recomposition occurs.
+        val mgr=tabManager
         if(mgr!=null)mgr.releaseAfterHostDestroyed{factoryScope.cancel()}
         // A non-managed PDF or read-only text owns only its own immutable staging.
-        val current=currentActive
+        val current=active
         if(current?.session is PdfSession || (current?.session as? TextSession)?.editable==false) current?.session?.close()
         // If manager is still constructing, its factory scope completion handles release.
     } }
@@ -137,7 +154,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
                     RecoveryCoordinator.State.DIRTY->"Private recovery pending"
                     RecoveryCoordinator.State.CHECKPOINTING->"Saving private recovery…"
                     RecoveryCoordinator.State.VERIFIED->"Private recovery verified"
-                    RecoveryCoordinator.State.FAILED->"Recovery failed; editing remains open. Save a copy or retry."
+                    RecoveryCoordinator.State.FAILED->"Private recovery could not be updated. Last verified copy is retained."
                     RecoveryCoordinator.State.PARKED->"Private recovery retained"
                 }
             })
@@ -164,7 +181,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     fun closeCurrent() {
         docxController?.close(); docxController=null
         pdfPrepared?.fill(0);pdfPrepared=null;pdfDraftDirty=false
-        recoveryCoordinator=null;recoveryLabel=null
+        recoveryCoordinator=null;recoveryLabel=null;recoveryNotice=null
         active?.session?.close(); active=null; text="";editRevision=0L;exportedRevision=0L;textHistory.clear();undoAvailable=false; saveSnapshot?.bytes?.fill(0); saveSnapshot=null
         failedSaveSnapshot?.bytes?.fill(0);failedSaveSnapshot=null
         message="Open a local text, EPUB, DOCX, XLSX or PPTX file."
@@ -193,6 +210,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
                 active=restored;text=(restored.session as? TextSession)?.text.orEmpty()
                 editRevision=if(opened.restored.differsFromOriginal)1L else 0L;exportedRevision=0L
                 installRecovery(opened,restored)
+                if(opened.reopened) recoveryNotice="Restored the last verified private version. Edits after a checkpoint may be missing if editing was interrupted."
                 val coord=checkNotNull(recoveryCoordinator)
                 message=if(opened.restored.differsFromOriginal)"Opened verified private recovery; original unchanged." else when(restored.session){is TextSession->"UTF-8 editing enabled; save to a new file.";is EpubSession->"Opening EPUB3 editor.";is WebDocumentSession->"Opening local Office editor.";else->"Opening document."}
                 partial=null
@@ -212,10 +230,13 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         // Launch a lifecycle-independent completion path; manager owns its writer until callback.
         factoryScope.launch{
             try{
-                val mgr=withContext(Dispatchers.IO){TabSessionManager(File(ctx.noBackupFilesDir,"recovery"),
+                val mgr=retryPreviousHostRelease {
+                    check(hostAlive.get()){ "Editor host closed" }
+                    withContext(Dispatchers.IO){TabSessionManager(File(ctx.noBackupFilesDir,"recovery"),
                     dispatchEditor={task->mainThread.post(task)},
                     createEditor={opened,done->createManagedEditor(opened,done)},
                     onState={state->if(hostAlive.get())tabState=state})}
+                }
                 if(!hostAlive.get()){mgr.releaseAfterHostDestroyed{factoryScope.cancel()};return@launch}
                 tabManager=mgr;tabState=awaitTab{mgr.snapshot(it)}
                 // Reopen only the last hot document, and never race an explicit incoming file.
@@ -287,7 +308,13 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         failedSaveSnapshot=snapshot
     }
     fun saveTo(uri:Uri?) {
-        val snapshot=saveSnapshot ?: return
+        val snapshot=saveSnapshot
+        if(snapshot==null){
+            // A restored Activity Result can arrive without its original stage.
+            // Never access or delete that destination and never reconstruct an export.
+            if(uri!=null)interruptedSave=true
+            return
+        }
         saveSnapshot=null
         // Cancel/refusal keeps the exact verified stage for another Save copy.
         if(uri==null){retainFailed(snapshot);return}
@@ -440,8 +467,9 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     }
     val pending=awaiting
     val status=when {
+       docxController?.phase==WebEditorPhase.FAILED -> OfficeStatus.ERROR
        message.contains("failed",true)||message.contains("rejected",true)||message.contains("blocked",true)||message.contains("Could not",true)||message.contains("not implemented",true)||message.contains("not verified",true) -> OfficeStatus.ERROR
-       busy || docxController?.awaitingSave==true -> OfficeStatus.LOADING
+       busy || docxController?.awaitingSave==true || (docxController!=null && docxController?.ready==false) -> OfficeStatus.LOADING
        message.startsWith("Saved") -> OfficeStatus.SUCCESS
        else -> OfficeStatus.INFO
     }
@@ -460,8 +488,8 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
                 onRecover={restoreRecovery(it)},onDiscardRecovery={id->pendingRecoveryDelete=recoveries.firstOrNull{it.id==id}},modifier=Modifier.fillMaxSize(),onForgetRecent={forgetRecent(it)})
             else OfficeWorkspace(current.name,OfficeFormat.detect(current.name,current.session.family),
                 session?.editable==true || docxController?.ready==true || epub!=null || pdfPrepared!=null,pending,busy || docxController?.awaitingSave==true,
-                message,status,{choose()},{saveCurrent()},{choose(true)},Modifier.fillMaxSize(),recoveryLabel=recoveryLabel,
-                saveStateLabel=when{pending->"Working…";dirty->"Unsaved changes";exportedRevision>0->"Verified copy saved";else->"Original unchanged"},
+                message,status,{choose()},{saveCurrent()},{choose(true)},Modifier.fillMaxSize(),recoveryLabel=listOfNotNull(recoveryNotice,recoveryLabel).joinToString("\n").ifEmpty{null},
+                saveStateLabel=when{docxController?.phase==WebEditorPhase.FAILED->stringResource(if(docxController?.canRetryInline==true)R.string.ui_editor_error else R.string.ui_editor_stopped);pending->stringResource(R.string.ui_working);dirty->stringResource(R.string.ui_unsaved);exportedRevision>0->stringResource(R.string.ui_copy_saved);else->stringResource(R.string.ui_original_unchanged)},
                 onUndo=if(session?.editable==true)({textHistory.pop()?.let{previous->text=previous;undoAvailable=textHistory.canUndo;noteEdit()}})else null,
                 canUndo=undoAvailable) {
                 if(docx!=null) key(docx) {
@@ -477,6 +505,10 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
               }
             }
         }
+        if(interruptedSave) AlertDialog(onDismissRequest={interruptedSave=false},
+            title={Text(stringResource(R.string.ui_interrupted_save_title))},
+            text={Text(stringResource(R.string.ui_interrupted_save_message))},
+            confirmButton={TextButton(onClick={interruptedSave=false}){Text(stringResource(R.string.ui_interrupted_save_ack))}})
         pendingRecoveryDelete?.let{entry->
             AlertDialog(onDismissRequest={pendingRecoveryDelete=null},title={Text("Discard private recovery?")},
                 text={Text("The verified private copy of ${entry.name} will be deleted from this device. The original source is not affected.")},
