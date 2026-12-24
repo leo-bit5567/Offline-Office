@@ -9,3 +9,7 @@ Previous local engineering candidate v9: 104 unit tests in 22 suites, zero failu
 - Reproduce clean build, complete licensing/dependency review and public release review before publishing any signed binary. No external CI or test service has been triggered as a result of preparing this source snapshot.
 
 Private logs, original signer identities, unpublished APK hashes, screenshots and binary fixtures are not published in this repository. No user files or real account data are needed for testing.
+
+## Source regeneration checkpoint
+
+All 21 required fixture paths are now deterministically generated from project-owned synthetic source. Two independent generations in the pinned environment matched byte-for-byte; independent ZIP/XML and document reread checks passed. Original fixture-dependent production classes and test assertions were compiled with Kotlin 2.2.21, ECJ and JUnit 4.13.2; 36/36 tests passed on the regenerated fixtures. These edited pairs are synthetic lexical package mutations, not actual interactive editor saves. No full Android Gradle build or device test is implied. See [fixture recipe](FIXTURES.md) for reproduction.

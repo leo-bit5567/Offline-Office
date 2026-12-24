@@ -5,7 +5,7 @@ The historical engineering environment used JDK 17, Gradle 8.13, AGP 8.13.2, Kot
 The original private build contained the following omitted prerequisites:
 - Verified local DOCX/XLSX/PPTX/ODT/ODS editor assets (including CSS/JS and WASM), their original source, build recipe, exact versions and complete notices.
 - Reviewed PDFium/HarfBuzz native libraries and JNI source, font assets, exact build recipe and notices for ARM64 and x86_64.
-- Generated regression fixtures from the exact test scenarios (docs/fixture-inputs.txt), plus synthetic instrumentation input.
+- Generated regression and instrumentation fixtures. All 21 named paths can now be generated from project-owned source; follow docs/FIXTURES.md. No old binary documents are required for these fixture-dependent host policy tests.
 
 Do not copy arbitrary downloads into the app or bypass the preBuild check; audit the complete source/versions/third-party licenses, construct reviewed assets, then update build input verification and document exact hashes. Public source-only checkout is intentionally not an installable product; an incomplete bundle must not appear usable.
 

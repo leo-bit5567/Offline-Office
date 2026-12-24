@@ -19,7 +19,7 @@ A lightweight Android-only office suite with offline editing, local Save Copy an
 | Notebook | Editable native ink notebook, private persistence | Stylus/device UI and broader compatibility unverified |
 | Android UI and recovery | Adaptive home, file intake, local recents, one active hot editor and up to 20 private entries | Device performance, lifecycle/SAF and process death; external writes are not atomic |
 
-Historical private build evidence: **104 JVM tests in 22 suites passed**, no failures/errors/skips, but that is not a result of this source-only tree and is not Android UI validation. Prior Android chooser verification was limited; editor end-to-end remains blocked on WebView/device QA. This snapshot requires restored verified build inputs and fresh testing before any release.
+Historical private build evidence: **104 JVM tests in 22 suites passed**, no failures/errors/skips, but that is not a result of this source-only tree and is not Android UI validation. With regenerated fixtures, a separate host run compiled the original fixture-dependent policies/tests and passed 36/36; this does not establish a fresh full Gradle build or Android runtime result. Prior Android chooser verification was limited; editor end-to-end remains blocked on WebView/device QA. This snapshot requires restored verified build inputs and fresh testing before any release.
 
 See [build prerequisites](docs/BUILD.md), [QA status](docs/QA.md), [fixture regeneration](docs/FIXTURES.md), [third-party obligations](docs/THIRD_PARTY.md) and [manual CI plan](docs/CI.md).
 
@@ -27,7 +27,7 @@ See [build prerequisites](docs/BUILD.md), [QA status](docs/QA.md), [fixture rege
 
 - app/: original Kotlin/Java app source, Android resources, Gradle config and JVM test source.
 - qa-ui-tests/ and qa/standard-junit/: synthetic instrumentation source/build config. The public JUnit harness requires explicit local expected APK/signer identity arguments rather than hardcoded private artifact identifiers.
-- tools/generate_synthetic_fixtures.py: project-generated synthetic benchmark fixture recipe (not all advanced fixture histories).
+- tools/generate_synthetic_fixtures.py and tools/generate_regression_fixtures.py: project-generated benchmark and all 21 named regression fixture paths. Generated edited pairs are synthetic package mutations, not captured interactive editor saves.
 - docs/: release limitations, missing inputs, build prerequisites, public-safe aggregate QA report. No private binary digests or signed artifacts.
 
 No active workflow runs on pushes, schedules or pull requests. A future manual-only workflow requires cleared dependencies/licenses, a verified build and explicit owner approval; see docs/CI.md.

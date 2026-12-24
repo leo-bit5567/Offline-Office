@@ -32,3 +32,4 @@ tools/fixture-manifest.json
 qa-evidence/
 qa-artifacts/
 kvm-preflight.txt
+.venv-fixtures/
