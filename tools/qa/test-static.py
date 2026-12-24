@@ -54,7 +54,7 @@ class Static(unittest.TestCase):
             with self.assertRaises(ValueError):provider.accepted(root)
             import xml.etree.ElementTree as ET
             node=ET.parse(HERE/"sdk-package-metadata/cmdline.xml").getroot().find("license")
-            digest=hashlib.sha1(node.text.encode("utf-8")).hexdigest()
+            digest=hashlib.sha1(provider.canonical_terms(node.text).encode("utf-8")).hexdigest()
             receipt.write_text(digest+"\n");before=receipt.read_bytes()
             self.assertEqual(provider.accepted(root),{"android-sdk-license":before})
             self.assertEqual(receipt.read_bytes(),before)

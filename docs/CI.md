@@ -51,3 +51,5 @@ Nine local static tests check exact JVM inventory false-green rejection, provide
 ## Exact DeckCraft deterministic output update
 
 The current QA source lock example records the deterministic raw-WASM candidate from two distinct local build roots, physically distinct Cargo stores and Rust sysroots. Both full recipe runs produced the same 387 files including 379 notices; only the prior restricted WASM row changed, the other 386 exact hashes were retained. GitHub-hosted runner reproduction is unverified and the gate will fail closed on mismatch. The APK inventory gate also verifies the separately pinned AndroidX graphics-path x86_64 native library from its reviewed AAR; 10 static tests pass and the prior packaged APK passed all 489 expected runtime entries. Public 117 JVM fixtures were additionally verified by a local direct JUnit rerun. No run has been dispatched.
+
+Canonical SDK receipt correction: see [SDK-LICENSE-CANONICAL.md](SDK-LICENSE-CANONICAL.md). The first public run stopped at the provider license gate with zero tests. Existing receipts only; no new assent inferred, no acceptance or fabricated record.
