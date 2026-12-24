@@ -23,3 +23,5 @@ The [DeckCraft source recipe](../tools/web-assets/deck/README.md) records the ve
 ## Source-derived QA candidates (separate from historical identity)
 
 The [new DOCX candidate](../tools/web-assets/candidate/README.md) provides a clean source build and strict verification of 68 expected asset files; the [new DeckCraft contract](../tools/deckcraft/README.md) builds a fresh worker and restricted raw WASM into a separate local QA output. These recipes supersede no historical manifest, do not automatically stage public assets, and require review and distinct candidate APK identity. The DeckCraft core commands and host integration passed; a separate clean end-to-end wrapper-script invocation remains unverified.
+
+The [deterministic DeckCraft follow-up](../tools/deckcraft/DETERMINISTIC-BUILD.md) now remaps local compiler paths and verifies the exact 387-file output. Two independent full local invocations passed; keep this distinct expected asset lock and fail closed on a different remote build result.

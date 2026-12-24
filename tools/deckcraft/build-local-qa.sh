@@ -5,7 +5,7 @@ set -euo pipefail
 : "${DECKCRAFT_SRC:?pinned checkout}" "${CRAFTBRIDGE_SRC:?pinned checkout}" "${CRAFT_FONTS_DIR:?pinned checkout}" "${CARGO_HOME:?prepared locked cache}" "${FFLATE_TGZ:?exact npm fflate@0.8.3 archive}" "${ESBUILD_BIN:?verified esbuild linux-x64 binary}"
 HERE=$(cd "$(dirname "$0")" && pwd); PREV=$(cd "$HERE/../web-assets/deck" && pwd)
 [[ ! -e "$1" && ! -L "$1" ]] || { echo 'Refuse existing output'; exit 1; }
-mkdir -p "$1"; OUT=$(cd "$1" && pwd); WORK="$OUT/build-work"; ASSET="$OUT/deck/assets"; mkdir -p "$WORK/engine" "$WORK/worker" "$ASSET"
+mkdir -p "$1"; OUT=$(cd "$1" && pwd -P); WORK="$OUT/build-work"; ASSET="$OUT/deck/assets"; mkdir -p "$WORK/engine" "$WORK/worker" "$ASSET"
 # Exact upstream pins; use git archive/show, never modify existing source checkouts.
 [[ $(git -C "$DECKCRAFT_SRC" rev-parse HEAD) == d3772b9718807b45cbd0d1aa26d2e987150822b3 ]]
 [[ $(git -C "$CRAFTBRIDGE_SRC" rev-parse HEAD) == 15b6799b5321f7ddc31cef33659fac45c5dad204 ]]
@@ -20,7 +20,19 @@ git -C "$DECKCRAFT_SRC" archive d3772b9718807b45cbd0d1aa26d2e987150822b3 | tar -
 (cd "$WORK/engine" && cargo tree --locked --offline -p deckcraft-wasm --target wasm32-unknown-unknown --no-default-features -e normal,build --prefix none --format '{p}|{l}|{f}') > "$OUT/DECKCRAFT-CARGO-TARGET-TREE.txt"
 if grep -E '^craft-video v|^craft-audio v|^symphonia[^ ]* v' "$OUT/DECKCRAFT-CARGO-TARGET-TREE.txt"; then echo 'Audio/video decoder dependency unexpectedly present'; exit 1; fi
 . "$PREV/pins/size-profile.sh"
-export CARGO_TARGET_DIR="${DECKCRAFT_TARGET_DIR:-$WORK/target}"
+# Remap all build-local source roots to stable synthetic paths. Do not retain externally injected flags.
+export CARGO_TARGET_DIR="$WORK/target"
+CARGO_HOME=$(cd "$CARGO_HOME" && pwd -P); export CARGO_HOME
+SYSROOT=$(rustc --print sysroot)
+unset RUSTFLAGS CARGO_BUILD_RUSTFLAGS
+# Cargo supplies flags to the wasm target only; generated source under target also maps.
+export CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s\037%s' \
+  "--remap-path-prefix=$CARGO_HOME=/cargo" \
+  "--remap-path-prefix=$SYSROOT=/rust/toolchain" \
+  "--remap-path-prefix=$WORK=/deckcraft-build" \
+  "--remap-path-prefix=$CARGO_TARGET_DIR=/deckcraft-build/target")
+export SOURCE_DATE_EPOCH=0 TZ=UTC LC_ALL=C
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 # Copy exact embedded font inputs from the pinned Git object, not mutable checkout files.
 mkdir -p "$WORK/font-input/fonts/inter"
 for f in latin-manifest.txt manifest.txt inter/Inter-Regular.ttf inter/Inter-Bold.ttf; do

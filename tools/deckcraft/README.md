@@ -31,3 +31,8 @@ Fresh Chromium 158 local routed actual source-worker/raw-WASM (unrestricted and 
 Approximate packaging tradeoff measured by actual AAPT2 SDK36 asset-only APK link with same content excluding notices (not final APK, no signing): historical 4,620,684 bytes; unrestricted fresh raw 6,423,500 bytes; restricted raw 6,420,950 bytes (premium 1,800,266 bytes; AAPT2 deflate compressed raw restricted WASM 5,929,828 bytes). No `noCompress` override. Real final Gradle APK and full notice size may differ. Local host first-render from navigation plus opening identical notes fixture in three fresh contexts each: historical [1435,1215,942] ms median 1215; unrestricted source raw [2040,1493,1376] median 1493; restricted raw [1463,1273,1263] median 1273. Small samples and local Chromium routing; no phone latency or memory claim. Raw WASM larger transfer (~14.67MB) but Android's APK deflation at storage and no JS Brotli decoder remove one license ambiguity and parsing step.
 
 **Release blocked** pending actual Android runtime and final source/licensing/codec/linkage verification, no automatic publication. A working synthetic host proof is not an Android user-facing QA result.
+
+
+## Deterministic isolated source-build follow-up
+
+Use [DETERMINISTIC-BUILD.md](DETERMINISTIC-BUILD.md) and the updated build script: two independent full recipe invocations under different build roots, physically distinct Cargo caches and Rust sysroots reproduced all 387 files, including all 379 notices. The restricted remapped WASM is a distinct candidate; verified exact stage manifest and fail-closed stage verifier are included. Historical and previous unremapped identities remain separate. GitHub runner reproduction and Android runtime still unverified.

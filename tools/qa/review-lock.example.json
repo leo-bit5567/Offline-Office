@@ -4,7 +4,7 @@
     "deck": {
       "deck/app.js": "ac8642b25ff1be6176443a31a27c03e5faab3d123d27c216fae0a32bfb32644a",
       "deck/assets/NotoSansArabic-BtkkNFXq.ttf": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
-      "deck/assets/deckcraft_wasm_bg.wasm": "5f62df36bc331b632e1b9bec0c70c1a8f21954db14d586eb3b838a9fe54c6d56",
+      "deck/assets/deckcraft_wasm_bg.wasm": "e28009615c0fe71bf9f38b2bcc4bda5334d84f1654c264eb96326de56420e8cc",
       "deck/assets/fflate.js": "b7ca4450b19559a1d50eb381adcee94b82449674be4cd17789d9beba7e6122a1",
       "deck/assets/worker.js": "0c44db6e5a88be73de6ce0ee5a3259f1dcb610625580111dc26f05e114b42358",
       "deck/index.html": "b551add721f8cf0ec74b1cc3491a8ccd94ae66677e5c3b86b4eb113b4922abcc",
