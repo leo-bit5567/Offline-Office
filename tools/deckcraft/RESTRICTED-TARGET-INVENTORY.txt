@@ -1,0 +1,236 @@
+accesskit v0.25.1|MIT OR Apache-2.0|
+adler2 v2.0.1|0BSD OR MIT OR Apache-2.0|
+aes v0.9.4|MIT OR Apache-2.0|
+alloc-no-stdlib v3.0.0|BSD-3-Clause|
+alloc-stdlib v0.3.0|BSD-3-Clause|
+arrayref v0.3.9|BSD-2-Clause|
+arrayvec v0.7.8|MIT OR Apache-2.0|
+base64 v0.22.1|MIT OR Apache-2.0|alloc,default,std
+base64 v0.23.1|MIT OR Apache-2.0|alloc,default,simd-unsafe,std
+bitflags v2.13.2|MIT OR Apache-2.0|
+block-buffer v0.12.1|MIT OR Apache-2.0|
+brotli-decompressor v6.4.1|BSD-3-Clause/MIT|alloc-stdlib,std
+bumpalo v3.20.3|MIT OR Apache-2.0|default
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT|bytemuck_derive,derive,extern_crate_alloc,min_const_generics
+bytemuck_derive v1.12.1 (proc-macro)|Zlib OR Apache-2.0 OR MIT|
+byteorder-lite v0.1.0|Unlicense OR MIT|default,std
+calendrical_calculations v0.2.4|Apache-2.0|
+cfg-if v1.0.5|MIT OR Apache-2.0|
+chrono v0.4.45|MIT OR Apache-2.0|alloc,clock,iana-time-zone,js-sys,now,std,wasm-bindgen,wasmbind,winapi,windows-link
+cipher v0.5.2|MIT OR Apache-2.0|
+cmov v0.5.4|Apache-2.0 OR MIT|
+cobs v0.3.0|MIT OR Apache-2.0|
+color v0.3.3|Apache-2.0 OR MIT|bytemuck,std
+color_quant v1.1.0|MIT|
+const-oid v0.10.3|Apache-2.0 OR MIT|
+core_maths v0.1.1|MIT|
+cpubits v0.1.1|MIT OR Apache-2.0|
+craft v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|font-catalog,keymap,text
+craft-behavior v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-cfb v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-codepage v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-deckcraft-format v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-drawingml v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-font-catalog v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|default,system
+craft-host v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-i18n v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-keymap v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-media v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|bitstream,isobmff,matroska,ogg
+craft-metafile v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-mime v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-odf v0.1.0 (https://github.com/storytold/craft-libs?rev=82ae5969349f2f70175011e01983eea32e4ae905#82ae5969)|MIT OR Apache-2.0|
+craft-opc v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-pdf v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|write,write-simple-text
+craft-ppt-binary v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-pptx v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-rtf v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-text v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|bidi,default,hyphen,segment
+craft-theme v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-tracked v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-ui-macros v0.1.0 (proc-macro) (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-xml v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|
+craft-zip v0.1.0 (https://github.com/hikashop-nicolas/craft-libs?rev=f2f338a0b3f6603b838c809cea0ac7ea6cfbf05d#f2f338a0)|MIT OR Apache-2.0|test-support
+crc32fast v1.5.2|MIT OR Apache-2.0|default,std
+crypto-common v0.2.2|MIT OR Apache-2.0|
+ctutils v0.4.8|Apache-2.0 OR MIT|
+deckcraft-anim v0.20.0 (<deckcraft-source>/crates/anim)|MIT OR Apache-2.0|
+deckcraft-color v0.20.0 (<deckcraft-source>/crates/color)|MIT OR Apache-2.0|
+deckcraft-engine v0.20.0 (<deckcraft-source>/crates/engine)|MIT OR Apache-2.0|
+deckcraft-fonts v0.20.0 (<deckcraft-source>/crates/fonts)|MIT OR Apache-2.0|
+deckcraft-format v0.20.0 (<deckcraft-source>/crates/format)|MIT OR Apache-2.0|
+deckcraft-geom v0.20.0 (<deckcraft-source>/crates/geom)|MIT OR Apache-2.0|
+deckcraft-media v0.20.0 (<deckcraft-source>/crates/media)|MIT OR Apache-2.0|
+deckcraft-model v0.20.0 (<deckcraft-source>/crates/model)|MIT OR Apache-2.0|
+deckcraft-pdf v0.20.0 (<deckcraft-source>/crates/pdf)|MIT OR Apache-2.0|
+deckcraft-pptx v0.20.0 (<deckcraft-source>/crates/pptx)|MIT OR Apache-2.0|
+deckcraft-render v0.20.0 (<deckcraft-source>/crates/render)|MIT OR Apache-2.0|
+deckcraft-text v0.20.0 (<deckcraft-source>/crates/text)|MIT OR Apache-2.0|
+deckcraft-wasm v0.20.0 (<deckcraft-source>/apps/deckcraft-wasm)|MIT OR Apache-2.0|
+digest v0.11.3|MIT OR Apache-2.0|alloc,block-api,default,mac,oid
+displaydoc v0.2.7 (proc-macro)|MIT OR Apache-2.0|
+ecolor v0.37.0 (https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531)|MIT OR Apache-2.0|
+either v1.19.0|MIT OR Apache-2.0|
+emath v0.37.0 (https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531)|MIT OR Apache-2.0|
+encoding_rs v0.8.42|(Apache-2.0 OR MIT) AND BSD-3-Clause|alloc,default
+epaint_default_fonts v0.37.0 (https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531)|(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0|default
+equivalent v1.0.2|Apache-2.0 OR MIT|
+euclid v0.22.14|MIT OR Apache-2.0|
+fdeflate v0.3.7|MIT OR Apache-2.0|
+fearless_simd v0.4.1|Apache-2.0 OR MIT|std
+fixed_decimal v0.7.3|Unicode-3.0|
+flate2 v1.1.10|MIT OR Apache-2.0|any_impl,default,miniz_oxide,runtime_detection,rust_backend
+float-cmp v0.9.0|MIT|default,num-traits,ratio
+foldhash v0.2.0|Zlib|std
+font-types v0.11.3|MIT OR Apache-2.0|bytemuck,std
+font-types v0.12.6|MIT OR Apache-2.0|bytemuck,std
+futures-core v0.3.34|MIT OR Apache-2.0|alloc,std
+futures-task v0.3.34|MIT OR Apache-2.0|alloc,std
+futures-util v0.3.34|MIT OR Apache-2.0|alloc,slab,std
+getrandom v0.3.4|MIT OR Apache-2.0|wasm_js
+getrandom v0.4.3|MIT OR Apache-2.0|wasm_js
+gif v0.14.2|MIT OR Apache-2.0|color_quant,default,raii_no_panic,std
+glifo v0.3.0|Apache-2.0 OR MIT|png,std
+guillotiere v0.7.0|MIT/Apache-2.0|
+harfrust v0.13.3|MIT|default,std
+hashbrown v0.17.1|MIT OR Apache-2.0|
+hashbrown v0.17.1|MIT OR Apache-2.0|default-hasher,raw-entry
+hmac v0.13.0|MIT OR Apache-2.0|
+hybrid-array v0.4.15|MIT OR Apache-2.0|
+hypher v0.1.8|MIT OR Apache-2.0|alloc
+i_float v5.0.0|MIT|core,default
+i_key_sort v0.12.0|MIT|default
+i_overlay v9.1.0|MIT OR Apache-2.0|default
+i_shape v5.0.0|MIT|
+i_tree v0.20.0|MIT|
+icu_calendar v2.3.0|Unicode-3.0|serde
+icu_collections v2.3.0|Unicode-3.0|
+icu_datetime v2.3.0|Unicode-3.0|serde
+icu_decimal v2.3.0|Unicode-3.0|alloc,serde
+icu_locale_core v2.3.0|Unicode-3.0|alloc,serde,zerovec
+icu_locale_fallback v2.3.0|Unicode-3.0|compiled_data
+icu_locale_fallback_data v2.3.0|Unicode-3.0|
+icu_normalizer v2.3.0|Unicode-3.0|compiled_data,default,utf16_iter,utf8_iter
+icu_normalizer_data v2.3.0|Unicode-3.0|
+icu_pattern v0.5.0|Unicode-3.0|alloc,serde,zerovec
+icu_plurals v2.3.0|Unicode-3.0|serde
+icu_properties v2.3.0|Unicode-3.0|compiled_data,default
+icu_properties_data v2.3.0|Unicode-3.0|
+icu_provider v2.3.1|Unicode-3.0|alloc,baked,deserialize_postcard_1,serde,sync
+icu_provider_adapters v2.3.0|Unicode-3.0|
+icu_provider_blob v2.3.0|Unicode-3.0|alloc
+icu_time v2.3.0|Unicode-3.0|alloc,serde
+image v0.25.10|MIT OR Apache-2.0|bmp,gif,jpeg,png
+image-webp v0.2.4|MIT OR Apache-2.0|
+imagesize v0.14.0|MIT|aesprite,bmp,dds,default,exr,farbfeld,gif,hdr,heif,ico,ilbm,jpeg,jxl,ktx2,mod,png,pnm,psd,qoi,tga,tiff,vtf,webp
+indexmap v2.14.2|Apache-2.0 OR MIT|default,std
+inout v0.2.6|MIT OR Apache-2.0|
+itoa v1.0.18|MIT OR Apache-2.0|
+js-sys v0.3.106|MIT OR Apache-2.0|default,std,unsafe-eval
+krilla v0.8.2 (https://github.com/storytold/craft-libs?rev=82ae5969349f2f70175011e01983eea32e4ae905#82ae5969)|MIT OR Apache-2.0|raster-images,simple-text
+kurbo v0.13.1|Apache-2.0 OR MIT|default,serde,std
+libm v0.2.16|MIT|arch,default
+linebender_resource_handle v0.1.1|Apache-2.0 OR MIT|std
+litemap v0.8.3|Unicode-3.0|alloc,serde
+log v0.4.34|MIT OR Apache-2.0|
+md4 v0.11.0|MIT OR Apache-2.0|alloc,default,oid
+memchr v2.8.3|Unlicense OR MIT|alloc,default,std
+miniz_oxide v0.8.9|MIT OR Zlib OR Apache-2.0|default,simd,simd-adler32,with-alloc
+miniz_oxide v0.9.1|MIT OR Zlib OR Apache-2.0|default,simd,simd-adler32,with-alloc
+moxcms v0.8.1|BSD-3-Clause OR Apache-2.0|avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
+multiversion_no_op v1.0.0 (proc-macro)|Apache-2.0 OR MIT|
+num-traits v0.2.19|MIT OR Apache-2.0|default,std
+once_cell v1.21.4|MIT OR Apache-2.0|alloc,race
+pdf-writer v0.15.0|MIT OR Apache-2.0|
+peniko v0.6.1|Apache-2.0 OR MIT|bytemuck,std
+pin-project-lite v0.2.17|Apache-2.0 OR MIT|
+png v0.18.1|MIT OR Apache-2.0|
+polycool v0.4.0|MIT OR Apache-2.0|std
+postcard v1.1.3|MIT OR Apache-2.0|alloc
+potential_utf v0.1.6|Unicode-3.0|alloc,serde,writeable,zerovec
+proc-macro-crate v3.5.0|MIT OR Apache-2.0|
+proc-macro2 v1.0.107|MIT OR Apache-2.0|default,proc-macro,span-locations
+pxfm v0.1.30|BSD-3-Clause OR Apache-2.0|
+quick-error v2.0.1|MIT/Apache-2.0|
+quick-xml v0.41.0|MIT|
+quote v1.0.47|MIT OR Apache-2.0|default,proc-macro
+read-fonts v0.39.2|MIT OR Apache-2.0|default,std
+read-fonts v0.41.0|MIT OR Apache-2.0|std
+read-fonts v0.43.3|MIT OR Apache-2.0|experimental_font_api,std
+read-fonts v0.44.0|MIT OR Apache-2.0|std
+rustc-hash v2.1.3|Apache-2.0 OR MIT|default,std
+rustybuzz v0.20.1|MIT|default,std
+ryu v1.0.23|Apache-2.0 OR BSL-1.0|
+scopeguard v1.2.0|MIT OR Apache-2.0|
+serde v1.0.229|MIT OR Apache-2.0|alloc,default,derive,rc,serde_derive,std
+serde_core v1.0.229|MIT OR Apache-2.0|alloc,rc,result,std
+serde_derive v1.0.229 (proc-macro)|MIT OR Apache-2.0|default
+serde_json v1.0.154|MIT OR Apache-2.0|default,float_roundtrip,std
+serde_spanned v1.1.3|MIT OR Apache-2.0|alloc,serde,std
+sha1 v0.11.0|MIT OR Apache-2.0|alloc,default,oid
+sha2 v0.11.3|MIT OR Apache-2.0|alloc,default,oid
+simd-adler32 v0.3.10|MIT|const-generics,default,std
+siphasher v1.0.4|MIT OR Apache-2.0|default,std
+skrifa v0.42.1|MIT OR Apache-2.0|autohint_shaping,default,std
+skrifa v0.44.0|MIT OR Apache-2.0|autohint_shaping,std
+skrifa v0.47.0|MIT OR Apache-2.0|autohint_shaping,default,std
+slab v0.4.12|MIT|std
+smallvec v1.16.2|MIT OR Apache-2.0|const_generics,const_new,serde,union,write
+stable_deref_trait v1.2.1|MIT OR Apache-2.0|alloc
+strict-num v0.1.1|MIT|
+subsetter v0.2.6|MIT OR Apache-2.0|default,variable-fonts
+syn v2.0.119|MIT OR Apache-2.0|clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit,visit-mut
+syn v3.0.6|MIT OR Apache-2.0|clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit,visit-mut
+synstructure v0.14.0|MIT|default,proc-macro
+sys-locale v0.3.2|MIT OR Apache-2.0|js,js-sys,wasm-bindgen,web-sys
+thiserror v2.0.21|MIT OR Apache-2.0|default,std
+thiserror-impl v2.0.21 (proc-macro)|MIT OR Apache-2.0|
+tiny-skia-path v0.12.0|BSD-3-Clause|default,std
+tinystr v0.8.4|Unicode-3.0|alloc,serde,zerovec
+toml v1.1.8+spec-1.1.0|MIT OR Apache-2.0|parse,serde,std
+toml_datetime v1.1.3+spec-1.1.0|MIT OR Apache-2.0|alloc,default,std
+toml_datetime v1.1.3+spec-1.1.0|MIT OR Apache-2.0|alloc,serde,std
+toml_edit v0.25.15+spec-1.1.0|MIT OR Apache-2.0|parse
+toml_parser v1.1.7+spec-1.1.0|MIT OR Apache-2.0|alloc,default,std
+toml_parser v1.1.7+spec-1.1.0|MIT OR Apache-2.0|alloc,std
+ttf-parser v0.25.1|MIT OR Apache-2.0|apple-layout,core_maths,glyph-names,no-std-float,opentype-layout,std,variable-fonts
+typed-path v0.13.0|MIT OR Apache-2.0|
+typenum v1.20.1|MIT OR Apache-2.0|const-generics
+unicode-bidi v0.3.18|MIT OR Apache-2.0|default,hardcoded-data,std
+unicode-bidi-mirroring v0.4.0|MIT/Apache-2.0|
+unicode-ccc v0.4.0|MIT/Apache-2.0|
+unicode-general-category v1.1.0|Apache-2.0|
+unicode-ident v1.0.26|(MIT OR Apache-2.0) AND Unicode-3.0|
+unicode-linebreak v0.1.5|Apache-2.0|
+unicode-properties v0.1.4|MIT/Apache-2.0|general-category
+unicode-script v0.5.8|MIT OR Apache-2.0|
+unicode-segmentation v1.13.3|MIT OR Apache-2.0|
+utf16_iter v1.0.5|Apache-2.0 OR MIT|
+utf8_iter v1.0.4|Apache-2.0 OR MIT|
+uuid v1.27.0|Apache-2.0 OR MIT|
+vello_common v0.2.0|Apache-2.0 OR MIT|png,std
+vello_cpu v0.2.0|Apache-2.0 OR MIT|default,png,std,text,u8_pipeline
+wasm-bindgen v0.2.129|MIT OR Apache-2.0|default,std
+wasm-bindgen-macro v0.2.129 (proc-macro)|MIT OR Apache-2.0|
+wasm-bindgen-macro-support v0.2.129|MIT OR Apache-2.0|
+wasm-bindgen-shared v0.2.129|MIT OR Apache-2.0|
+web-sys v0.3.106|MIT OR Apache-2.0|EventTarget,Navigator,Window,WorkerGlobalScope,WorkerNavigator,default,std
+web-time v1.1.0|MIT OR Apache-2.0|
+weezl v0.1.12|MIT OR Apache-2.0|alloc,default,std
+winnow v1.0.4|MIT|
+winnow v1.0.4|MIT|alloc,ascii,binary,default,parser,std
+write-fonts v0.48.1|MIT OR Apache-2.0|default
+write16 v1.0.0|Apache-2.0 OR MIT|alloc
+writeable v0.6.4|Unicode-3.0|alloc,default,either
+xmp-writer v0.3.3|MIT OR Apache-2.0|default,pdfa
+yoke v0.8.3|Unicode-3.0|alloc,default,derive,serde,zerofrom
+yoke-derive v0.8.4 (proc-macro)|Unicode-3.0|
+zerofrom v0.1.8|Unicode-3.0|alloc,derive
+zerofrom-derive v0.1.8 (proc-macro)|Unicode-3.0|
+zeroize v1.9.1|Apache-2.0 OR MIT|alloc,default
+zerotrie v0.2.5|Unicode-3.0|alloc,litemap,serde,yoke,zerofrom,zerovec
+zerovec v0.11.8|Unicode-3.0|alloc,derive,serde,yoke
+zerovec-derive v0.11.6 (proc-macro)|Unicode-3.0|
+zip v9.1.0|MIT|_deflate-any,deflate-flate2
+zmij v1.0.23|MIT|
+zune-core v0.5.3|MIT OR Apache-2.0 OR Zlib|std
+zune-jpeg v0.5.15|MIT OR Apache-2.0 OR Zlib|default,neon,std,x86

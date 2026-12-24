@@ -1,0 +1,84 @@
+--- a/src/core/types.ts
++++ b/src/core/types.ts
+@@ -311,6 +311,8 @@
+   id: string;
+   kind: "footnote" | "endnote";
+   html: string;
++  /** Original note identity and HTML are unchanged (DOCX preservation hint). */
++  preserveOriginal?: boolean;
+ }
+ 
+ /** A style the user authored in-session, to be added to the document's stylesheet on save.
+--- a/src/core/editor.ts
++++ b/src/core/editor.ts
+@@ -363,6 +363,7 @@
+   // Keyed by kind + id: footnote and endnote ids are separate sequences, so both often hold "1".
+   const noteBands = new Map<string, { el: HTMLElement; kind: "footnote" | "endnote"; id: string }>();
+   const noteKey = (kind: string, id: string) => `${kind}:${id}`;
++  const initialNoteHtml = new Map<string, { el: HTMLElement; html: string }>();
+   for (const n of parts.notes ?? []) {
+     const el = document.createElement("div");
+     el.className = "docxedit-note";
+@@ -371,6 +372,7 @@
+     el.addEventListener("focus", () => { activeEl = el; });
+     el.addEventListener("input", () => mark("note"));
+     noteBands.set(noteKey(n.kind, n.id), { el, kind: n.kind, id: n.id });
++    initialNoteHtml.set(noteKey(n.kind, n.id), { el, html: el.innerHTML });
+   }
+   // A band counts as empty when it has no text and no image, so an abandoned new one
+   // (created by a double-click but never typed in) is dropped instead of being saved.
+@@ -2724,7 +2726,11 @@
+       // Footnote / endnote bodies still referenced in the body, in document order.
+       const refIds = new Set(Array.from(doc.querySelectorAll(".docx-fnref")).map((r) => noteKey(r.getAttribute("data-fn-kind") === "endnote" ? "endnote" : "footnote", r.getAttribute("data-fn-id") ?? "")));
+       const notes: Note[] = [];
+-      for (const [key, nb] of noteBands) if (refIds.has(key)) notes.push({ id: nb.id, kind: nb.kind, html: nb.el.innerHTML });
++      for (const [key, nb] of noteBands) if (refIds.has(key)) {
++        const initial = initialNoteHtml.get(key);
++        const html = nb.el.innerHTML;
++        notes.push({ id: nb.id, kind: nb.kind, html, preserveOriginal: initial?.el === nb.el && initial.html === html });
++      }
+ 
+       // The page-wide font/size set on the surface (a new document's default) is stored as the
+       // document default, so the file opens in the font it was written in.
+--- a/src/adapters/docx/write.ts
++++ b/src/adapters/docx/write.ts
+@@ -2243,12 +2243,26 @@
+   const root = doc.documentElement;
+   if (!root) return;
+   const tag = part === "footnotes" ? "w:footnote" : "w:endnote";
+-  const kept = Array.from(root.getElementsByTagName(tag)).filter((n) => n.getAttribute("w:type") || Number(n.getAttribute("w:id")) <= 0);
++  const original = Array.from(root.children).filter((n) => n.namespaceURI === W && n.localName === tag.slice(2));
++  const kept = original.filter((n) => n.getAttributeNS(W, "type") || Number(n.getAttributeNS(W, "id")) <= 0);
++  const normal = original.filter((n) => !kept.includes(n));
++  const originals = new Map<string, Element>();
++  for (const n of normal) {
++    const id = n.getAttributeNS(W, "id") ?? "";
++    if (!id || originals.has(id)) throw new Error("Ambiguous original note identity");
++    originals.set(id, n);
++  }
++  const selected = notes.filter((n) => n.kind === kind);
++  if (new Set(selected.map((n) => n.id)).size !== selected.length) throw new Error("Duplicate note identity");
++  // An unrelated body edit must not regenerate an unchanged note part or insert a number/space.
++  if (selected.length === originals.size && selected.every((n) => n.preserveOriginal && originals.has(n.id))) return;
+   while (root.firstChild) root.removeChild(root.firstChild);
+   for (const k of kept) root.appendChild(k);
+   const relsKey = `word/_rels/${part}.xml.rels`;
+   const rels = files[relsKey] ? new DOMParser().parseFromString(strFromU8(files[relsKey]!), "application/xml") : null;
+-  for (const n of notes.filter((x) => x.kind === kind)) {
++  for (const n of selected) {
++    const previous = originals.get(n.id);
++    if (previous && n.preserveOriginal) { root.appendChild(previous); continue; }
+     const note = doc.createElementNS(W, tag);
+     note.setAttributeNS(W, "w:id", n.id);
+     const ctx: DocxCtx = { doc, rels, relsAdded: false, nextRid: 1, nextRevId: 1, listIds: null, files };
+@@ -2256,7 +2270,9 @@
+     for (const node of Array.from(htmlDoc.body.childNodes)) appendBlock(ctx, note, node);
+     wrapContentControls(ctx, note);
+     if (!note.firstChild) note.appendChild(doc.createElementNS(W, "w:p"));
+-    addNoteMark(doc, note, kind);
++    // Only newly authored notes or original notes with their own number mark need synthesis.
++    const mark = kind === "endnote" ? "endnoteRef" : "footnoteRef";
++    if (!previous || previous.getElementsByTagNameNS(W, mark).length) addNoteMark(doc, note, kind);
+     root.appendChild(note);
+   }
+   files[key] = strToU8(serializeXml(doc));

@@ -20,3 +20,7 @@ The reviewed historical [web source recipe](../tools/web-assets/README.md) pins 
 ## DeckCraft provenance update
 
 The [PPTX source audit](../tools/web-assets/deck/README.md) records exact Craftbridge, DeckCraft, craft-libs and craft-fonts pins, Cargo lock and compact notice manifests. The collection script verified 195 locked registry archives, 354 registry/VCS notice files and 19 Git notices; embedded Inter Regular/Bold and external Noto Sans Arabic identities were verified. The conservative resolved graph does not establish final optimized-linked membership or codec/patent clearance, and Brotli JS MIT copyright attribution and worker source bundling remain open. No compiled payload or font binary is published.
+
+## Distinct candidate attribution and dependency review
+
+The [DOCX candidate attribution](../tools/web-assets/candidate/ATTRIBUTION.md) verifies embedded MaterialDings exact npm1.0.2 font bytes, official source/notice and @mdi/js3.4.93 MIT provenance, retained Google Apache text, and explicit upstream WordCraft MIT port attribution. The [new DeckCraft worker](../tools/deckcraft/README.md) removes the JS Brotli decoder and cache, avoiding the unresolved historical JS notice for this candidate only. Restricted wasm target graph excludes craft-video/craft-audio/Symphonia nodes; other media containers/codecs and final linked/legal review remain, and native media imports stay refused. Complete release license/security and device validation are not implied by source and host evidence.

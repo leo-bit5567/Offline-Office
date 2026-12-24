@@ -1,0 +1,434 @@
+{
+  "assets/index-G3Veu-Y9.js": [
+    {
+      "id": "\u0000vite/modulepreload-polyfill.js",
+      "renderedLength": 1185
+    },
+    {
+      "id": "node_modules/fflate/esm/browser.js",
+      "renderedLength": 23360
+    },
+    {
+      "id": "vendor/richdoc/src/core/zip.ts",
+      "renderedLength": 300
+    },
+    {
+      "id": "vendor/fontshelf/src/catalog.ts",
+      "renderedLength": 11878
+    },
+    {
+      "id": "vendor/fontshelf/src/detect.ts",
+      "renderedLength": 4551
+    },
+    {
+      "id": "vendor/fontshelf/src/prefs.ts",
+      "renderedLength": 803
+    },
+    {
+      "id": "vendor/fontshelf/src/shared.ts",
+      "renderedLength": 861
+    },
+    {
+      "id": "vendor/fontshelf/src/google.ts",
+      "renderedLength": 2496
+    },
+    {
+      "id": "vendor/fontshelf/src/registry.ts",
+      "renderedLength": 2312
+    },
+    {
+      "id": "vendor/fontshelf/src/locales/en.ts",
+      "renderedLength": 1267
+    },
+    {
+      "id": "vendor/fontshelf/src/strings.ts",
+      "renderedLength": 462
+    },
+    {
+      "id": "vendor/fontshelf/src/ui/dialogs.ts",
+      "renderedLength": 9612
+    },
+    {
+      "id": "vendor/fontshelf/src/ui/select.ts",
+      "renderedLength": 3774
+    },
+    {
+      "id": "vendor/richdoc/src/core/locales/en.ts",
+      "renderedLength": 25276
+    },
+    {
+      "id": "\u0000vite/preload-helper.js",
+      "renderedLength": 3558
+    },
+    {
+      "id": "vendor/richdoc/src/core/i18n.ts",
+      "renderedLength": 1029
+    },
+    {
+      "id": "vendor/richdoc/src/core/fieldfmt.ts",
+      "renderedLength": 3773
+    },
+    {
+      "id": "vendor/richdoc/src/core/util.ts",
+      "renderedLength": 5774
+    },
+    {
+      "id": "vendor/richdoc/src/core/page.ts",
+      "renderedLength": 4066
+    },
+    {
+      "id": "vendor/richdoc/src/core/page-split.ts",
+      "renderedLength": 7588
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/doc/cfb.ts",
+      "renderedLength": 4864
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/shared.ts",
+      "renderedLength": 3146
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/fonts.ts",
+      "renderedLength": 6682
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/image-layout.ts",
+      "renderedLength": 8842
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/smartart.ts",
+      "renderedLength": 18617
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/wordart.ts",
+      "renderedLength": 19849
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/preset-shapes.ts",
+      "renderedLength": 163547
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/ooxml-arc.ts",
+      "renderedLength": 1458
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/drawingml-geom.ts",
+      "renderedLength": 7703
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/shape-geom.ts",
+      "renderedLength": 2113
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/shapes.ts",
+      "renderedLength": 15252
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/doc/shape-adjust.ts",
+      "renderedLength": 4697
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/doc/shapes.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/doc/shape-html.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/doc/ww6.ts",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/doc/word2.ts",
+      "renderedLength": 185
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/doc/fib.ts",
+      "renderedLength": 1402
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/odt/flat.ts",
+      "renderedLength": 264
+    },
+    {
+      "id": "vendor/richdoc/src/core/inspect.ts",
+      "renderedLength": 3811
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/host-api.ts",
+      "renderedLength": 4655
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/comments.ts",
+      "renderedLength": 18439
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/stacking.ts",
+      "renderedLength": 6899
+    },
+    {
+      "id": "vendor/richdoc/src/core/picture-look.ts",
+      "renderedLength": 3189
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/images.ts",
+      "renderedLength": 10594
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/dialog-a11y.ts",
+      "renderedLength": 1916
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/caption.ts",
+      "renderedLength": 1931
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/popover.ts",
+      "renderedLength": 6849
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/image-layout.ts",
+      "renderedLength": 30070
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/shape-edit.ts",
+      "renderedLength": 42430
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/chart-edit.ts",
+      "renderedLength": 6717
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/form-fields.ts",
+      "renderedLength": 15818
+    },
+    {
+      "id": "vendor/richdoc/src/core/toc.ts",
+      "renderedLength": 1589
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/field-bar.ts",
+      "renderedLength": 10865
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/note-bar.ts",
+      "renderedLength": 5200
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/page-view.ts",
+      "renderedLength": 45851
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/review.ts",
+      "renderedLength": 7986
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/track-changes.ts",
+      "renderedLength": 14186
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/icons.ts",
+      "renderedLength": 11589
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/styles.ts",
+      "renderedLength": 29845
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/color-split.ts",
+      "renderedLength": 4247
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/float-bar.ts",
+      "renderedLength": 5490
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/shortcuts.ts",
+      "renderedLength": 7218
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/link-bar.ts",
+      "renderedLength": 4210
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/references.ts",
+      "renderedLength": 20907
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/mathml-latex.ts",
+      "renderedLength": 6453
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/equation.ts",
+      "renderedLength": 8372
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/symbols.ts",
+      "renderedLength": 2925
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/font-picker.ts",
+      "renderedLength": 898
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/touch-bar.ts",
+      "renderedLength": 5585
+    },
+    {
+      "id": "vendor/richdoc/src/core/listnum.ts",
+      "renderedLength": 3078
+    },
+    {
+      "id": "vendor/richdoc/src/core/liststyle.ts",
+      "renderedLength": 8607
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/toolbar/index.ts",
+      "renderedLength": 97845
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/table-edit.ts",
+      "renderedLength": 49267
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/outline.ts",
+      "renderedLength": 2499
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/find-replace.ts",
+      "renderedLength": 10028
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/assist.ts",
+      "renderedLength": 9866
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/fields.ts",
+      "renderedLength": 6680
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/hf-bar.ts",
+      "renderedLength": 7870
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/history.ts",
+      "renderedLength": 4086
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/paste.ts",
+      "renderedLength": 15281
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/block-ids.ts",
+      "renderedLength": 1950
+    },
+    {
+      "id": "vendor/richdoc/src/core/feature/peer-carets.ts",
+      "renderedLength": 2392
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/docxedit.css",
+      "renderedLength": 0
+    },
+    {
+      "id": "vendor/richdoc/src/core/editor.ts",
+      "renderedLength": 104801
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/omml.ts",
+      "renderedLength": 12820
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/materialdings.ts",
+      "renderedLength": 841
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/dingbats.ts",
+      "renderedLength": 9534
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/metafile.ts",
+      "renderedLength": 46358
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/chart.ts",
+      "renderedLength": 52211
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/chart-spec.ts",
+      "renderedLength": 14229
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/chart-data.ts",
+      "renderedLength": 8563
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/charts.ts",
+      "renderedLength": 2604
+    },
+    {
+      "id": "vendor/richdoc/src/core/xml-ns.ts",
+      "renderedLength": 3058
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/read.ts",
+      "renderedLength": 109778
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/shape-hooks.ts",
+      "renderedLength": 13634
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/default-theme.ts",
+      "renderedLength": 3514
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/builtin-styles.ts",
+      "renderedLength": 5209
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/write.ts",
+      "renderedLength": 150795
+    },
+    {
+      "id": "vendor/richdoc/src/adapters/docx/index.ts",
+      "renderedLength": 3601
+    },
+    {
+      "id": "node_modules/dompurify/dist/purify.es.mjs",
+      "renderedLength": 74426
+    },
+    {
+      "id": "style.css",
+      "renderedLength": 0
+    },
+    {
+      "id": "src.js",
+      "renderedLength": 8502
+    },
+    {
+      "id": "index.html",
+      "renderedLength": 0
+    }
+  ],
+  "assets/_disabled-localml-CGAJah82.js": [
+    {
+      "id": "\u0000disabled-localml",
+      "renderedLength": 223
+    }
+  ],
+  "assets/materialdings-font-ZGZDPq22.js": [
+    {
+      "id": "vendor/richdoc/src/adapters/docx/materialdings-font.ts",
+      "renderedLength": 20884
+    }
+  ],
+  "assets/temml-BpT5nbQ-.js": [
+    {
+      "id": "node_modules/temml/dist/temml.mjs",
+      "renderedLength": 334195
+    }
+  ]
+}

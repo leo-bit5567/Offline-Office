@@ -1,0 +1,212 @@
+diff --git a/crates/media/Cargo.toml b/crates/media/Cargo.toml
+index 82118433..f6d22895 100644
+--- a/crates/media/Cargo.toml
++++ b/crates/media/Cargo.toml
+@@ -17,8 +17,6 @@ symphonia = ["dep:symphonia"]
+ [dependencies]
+ # Containers (MP4/MOV, Matroska/WebM, Ogg), the Opus decoder and the video decoders, shared with the other Craft apps.
+ craft-media = { workspace = true, features = ["isobmff", "matroska", "ogg"] }
+-craft-audio = { workspace = true }
+-craft-video = { workspace = true }
+ thiserror = { workspace = true }
+ log = { workspace = true }
+ image = { workspace = true }
+@@ -26,6 +24,10 @@ image = { workspace = true }
+ # as in FilmCraft).
+ symphonia = { version = "0.5.5", optional = true, default-features = false, features = ["aac", "adpcm", "alac", "flac", "mp1", "mp2", "mp3", "pcm", "vorbis", "wav", "aiff", "caf", "ogg", "mkv", "isomp4"] }
+ 
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
++craft-audio = { workspace = true }
++craft-video = { workspace = true }
++
+ # The integration tests decode real audio files, which needs symphonia.
+ [[test]]
+ name = "it"
+diff --git a/crates/media/src/lib.rs b/crates/media/src/lib.rs
+index 9e8ca2bc..b646df09 100644
+--- a/crates/media/src/lib.rs
++++ b/crates/media/src/lib.rs
+@@ -16,6 +16,10 @@
+ #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+ #![forbid(unsafe_code)]
+ 
++#[cfg(not(target_arch = "wasm32"))]
++pub mod audio;
++#[cfg(target_arch = "wasm32")]
++#[path = "audio_preview.rs"]
+ pub mod audio;
+ pub mod clip;
+ pub mod feed;
+@@ -24,7 +28,12 @@ mod headers;
+ mod mp4guard;
+ pub mod player;
+ pub mod probe;
++#[cfg(not(target_arch = "wasm32"))]
++pub mod video;
++#[cfg(target_arch = "wasm32")]
++#[path = "video_preview.rs"]
+ pub mod video;
++#[cfg(not(target_arch = "wasm32"))]
+ mod yuv;
+ 
+ use std::sync::Arc;
+diff --git a/crates/media/src/probe.rs b/crates/media/src/probe.rs
+index d5405973..458916f2 100644
+--- a/crates/media/src/probe.rs
++++ b/crates/media/src/probe.rs
+@@ -99,6 +99,11 @@ pub fn probe_headers(bytes: &Bytes) -> Result<MediaInfo> {
+             info.duration_ms = ms(n as f64 / rate as f64);
+         }
+     }
++    #[cfg(target_arch = "wasm32")]
++    {
++        if let Some(audio) = &mut info.audio { audio.decodable = false; }
++        if let Some(video) = &mut info.video { video.decodable = false; }
++    }
+     Ok(info)
+ }
+ 
+@@ -189,6 +194,7 @@ fn probe_mkv(bytes: &Bytes) -> Result<MediaInfo> {
+     Ok(info)
+ }
+ 
++#[cfg(not(target_arch = "wasm32"))]
+ fn probe_ogg(bytes: &Bytes) -> Option<MediaInfo> {
+     let src: &[u8] = bytes;
+     let f = craft_media::ogg::open(src).ok()?;
+@@ -204,6 +210,19 @@ fn probe_ogg(bytes: &Bytes) -> Option<MediaInfo> {
+     })
+ }
+ 
++/// Parse OpusHead container metadata only; no decoder or PCM in the wasm build.
++#[cfg(target_arch = "wasm32")]
++fn probe_ogg(bytes: &Bytes) -> Option<MediaInfo> {
++    let file = craft_media::ogg::open(bytes).ok()?;
++    let stream = file.stream_of(craft_media::ogg::Codec::Opus)?;
++    let st = file.streams.get(stream)?;
++    let head = st.headers.first()?;
++    if head.len() < 19 || &head[..8] != b"OpusHead" || head[8] > 15 || head[9] == 0 { return None; }
++    let pre_skip = u16::from_le_bytes([head[10],head[11]]) as u32;
++    let timing = craft_media::ogg::OpusTiming::of(st,pre_skip);
++    Some(MediaInfo { container:"ogg",duration_ms:ms(timing.total as f64/48000.0),audio:Some(AudioInfo{codec:"Opus".into(),sample_rate:48000,channels:head[9] as u16,decodable:false}),video:None })
++}
++
+ /// Windows Media (ASF): enough of the header to describe the file. We have no WMA/WMV decoder.
+ fn probe_asf(b: &[u8]) -> Result<MediaInfo> {
+     const FILE_PROPS: [u8; 16] = [0xA1, 0xDC, 0xAB, 0x8C, 0x47, 0xA9, 0xCF, 0x11, 0x8E, 0xE4, 0x00, 0xC0, 0x0C, 0x20, 0x53, 0x65];
+diff --git a/crates/media/src/audio_preview.rs b/crates/media/src/audio_preview.rs
+new file mode 100644
+index 00000000..2dfc53cb
+--- /dev/null
++++ b/crates/media/src/audio_preview.rs
+@@ -0,0 +1,36 @@
++//! Offline Office wasm preview: embedded audio bytes are preserved by the host; decoding is unavailable.
++use crate::{Bytes, MediaError, Result};
++/// Decoded audio: interleaved f32 samples in −1..1.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct Pcm {
++    pub rate: u32,
++    pub channels: u16,
++    pub samples: Vec<f32>,
++}
++
++impl Pcm {
++    /// Sample frames (samples per channel).
++    pub fn frames(&self) -> usize {
++        self.samples.len() / self.channels.max(1) as usize
++    }
++    pub fn duration(&self) -> f64 {
++        self.frames() as f64 / self.rate.max(1) as f64
++    }
++    /// Sample `frame` of channel `ch` (0 past the end).
++    pub fn at(&self, frame: usize, ch: usize) -> f32 {
++        let c = self.channels.max(1) as usize;
++        self.samples.get(frame * c + ch.min(c - 1)).copied().unwrap_or(0.0)
++    }
++    /// Root-mean-square level over all samples.
++    pub fn rms(&self) -> f32 {
++        if self.samples.is_empty() {
++            return 0.0;
++        }
++        (self.samples.iter().map(|s| s * s).sum::<f32>() / self.samples.len() as f32).sqrt()
++    }
++
++}
++
++pub fn decode(_bytes: &Bytes) -> Result<Pcm> {
++    Err(MediaError::Unsupported("audio playback in this preview-only build".into()))
++}
+diff --git a/crates/media/src/video_preview.rs b/crates/media/src/video_preview.rs
+new file mode 100644
+index 00000000..fa4fabd3
+--- /dev/null
++++ b/crates/media/src/video_preview.rs
+@@ -0,0 +1,68 @@
++//! Offline Office wasm preview: no video decoding or poster generation; original media is preserved by host.
++use craft_media::isobmff::CodecConfig;
++use craft_media::matroska::Codec as MkvCodec;
++use crate::{Bytes, MediaError, Result};
++
++/// A decoded picture, RGBA8 (straight alpha, always opaque), with its presentation time.
++#[derive(Clone, Debug, PartialEq)]
++pub struct Frame {
++    /// Presentation time in seconds from the start of the media.
++    pub time: f64,
++    pub width: u32,
++    pub height: u32,
++    pub rgba: Vec<u8>,
++}
++
++pub(crate) fn codec_name(c: &CodecConfig) -> String {
++    match c {
++        CodecConfig::Avc(_) => "H.264".into(),
++        CodecConfig::Hevc(_) => "HEVC".into(),
++        CodecConfig::Av1(_) => "AV1".into(),
++        CodecConfig::Vp9(_) => "VP9".into(),
++        CodecConfig::Apv(_) => "APV".into(),
++        CodecConfig::ProRes { .. } => "Apple ProRes".into(),
++        CodecConfig::Jpeg { .. } => "Motion JPEG".into(),
++        CodecConfig::Dnx { .. } => "DNxHD".into(),
++        CodecConfig::Aac(_) => "AAC".into(),
++        CodecConfig::Mp3 => "MP3".into(),
++        CodecConfig::Pcm(_) => "PCM".into(),
++        CodecConfig::Alac { .. } => "ALAC".into(),
++        CodecConfig::Opus(_) => "Opus".into(),
++        CodecConfig::Flac(_) => "FLAC".into(),
++        CodecConfig::Ac3 { .. } => "AC-3".into(),
++        CodecConfig::Eac3 { .. } => "E-AC-3".into(),
++        CodecConfig::Timecode(_) => "timecode".into(),
++        CodecConfig::Unknown { fourcc, .. } => format!("{fourcc:?}"),
++    }
++}
++
++pub(crate) fn mkv_codec_name(c: &MkvCodec) -> String {
++    match c {
++        MkvCodec::Avc { .. } => "H.264".into(),
++        MkvCodec::Hevc { .. } => "HEVC".into(),
++        MkvCodec::Vp8 => "VP8".into(),
++        MkvCodec::Vp9 { .. } => "VP9".into(),
++        MkvCodec::Av1 { .. } => "AV1".into(),
++        MkvCodec::Aac { .. } => "AAC".into(),
++        MkvCodec::Opus { .. } => "Opus".into(),
++        MkvCodec::Vorbis { .. } => "Vorbis".into(),
++        MkvCodec::Flac { .. } => "FLAC".into(),
++        MkvCodec::Mp3 => "MP3".into(),
++        MkvCodec::Pcm { .. } => "PCM".into(),
++        other => other.name(),
++    }
++}
++
++/// API-compatible non-decoding implementation: instance creation is always refused.
++pub struct VideoDecoder { _private: () }
++impl VideoDecoder {
++    pub fn open(_bytes: Bytes) -> Result<Self> { Err(unavailable()) }
++    pub fn size(&self) -> (u32,u32) { (0,0) }
++    pub fn codec(&self) -> &str { "unavailable" }
++    pub fn frame_count(&self) -> usize { 0 }
++    pub fn next_frame(&mut self) -> Result<Option<Frame>> { Err(unavailable()) }
++    pub fn seek(&mut self, _t: f64) {}
++}
++fn unavailable() -> MediaError { MediaError::Unsupported("video playback/poster generation in this preview-only build".into()) }
++pub fn poster_frame(_bytes: &Bytes, _t: f64) -> Result<Frame> { Err(unavailable()) }
++pub fn poster_png(_bytes: &Bytes, _t: f64) -> Result<Vec<u8>> { Err(unavailable()) }
