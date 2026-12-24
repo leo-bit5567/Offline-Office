@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,10 +112,18 @@ private fun NavBar(route:HomeRoute,onRoute:(HomeRoute)->Unit,onNotebook:(()->Uni
 @Composable
 private fun SectionTitle(title:String,subtitle:String?=null) {
     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-        Text(title,style=MaterialTheme.typography.titleLarge)
+        Text(title,modifier=Modifier.semantics{heading()},style=MaterialTheme.typography.titleLarge)
         if(subtitle!=null)Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+/** Replace only decorative shorthand text; keep the enclosing Material button semantics. */
+@Composable
+private fun NamedActionText(visible:String, action:String, filename:String) {
+    Text(visible,modifier=Modifier.clearAndSetSemantics {
+        contentDescription=OfficeAccessibilityPolicy.actionLabel(action,filename)
+    })
+}
+
 @Composable
 private fun RecentCard(entry:OfficeRecent,busy:Boolean,onOpen:()->Unit,onForget:(()->Unit)?=null) {
     OutlinedCard(shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().testTag("recent_document")) {
@@ -126,8 +136,8 @@ private fun RecentCard(entry:OfficeRecent,busy:Boolean,onOpen:()->Unit,onForget:
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.End){
-            if(onForget!=null)TextButton(onClick=onForget,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text("Forget")}
-            TextButton(onClick=onOpen,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text("Open")}
+            if(onForget!=null)TextButton(onClick=onForget,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){NamedActionText("Forget","Forget",entry.name)}
+            TextButton(onClick=onOpen,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){NamedActionText("Open","Open",entry.name)}
         }
     }
 }
@@ -139,8 +149,8 @@ private fun RecoveryCard(entry:RecoveryRow,busy:Boolean,onRecover:()->Unit,onDis
             Column(Modifier.weight(1f)){Text(entry.name,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyLarge);Text("Verified private copy",style=MaterialTheme.typography.labelMedium)}
         }
         Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.End){
-            TextButton(onClick=onDiscard,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text("Discard")}
-            Button(onClick=onRecover,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text("Recover")}
+            TextButton(onClick=onDiscard,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){NamedActionText("Discard","Discard private copy of",entry.name)}
+            Button(onClick=onRecover,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){NamedActionText("Recover","Recover",entry.name)}
         }
     }
 }
@@ -149,7 +159,7 @@ private fun EmptyState(title:String,detail:String,modifier:Modifier=Modifier) {
     Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=modifier.fillMaxWidth()){
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             OfficeIcon(R.drawable.office_open)
-            Text(title,style=MaterialTheme.typography.titleLarge)
+            Text(title,modifier=Modifier.semantics{heading()},style=MaterialTheme.typography.titleLarge)
             Text(detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -177,7 +187,7 @@ fun OfficeHome(recent:List<OfficeRecent>,busy:Boolean,message:String?,status:Off
                 verticalArrangement=Arrangement.spacedBy(16.dp),modifier=contentModifier.fillMaxSize().testTag("home_content")){
                 item {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                        Column(Modifier.weight(1f)){Text(if(route==HomeRoute.HOME)"Offline Office" else "Your files",style=MaterialTheme.typography.headlineMedium);Text(if(route==HomeRoute.HOME)"Your files. Your device." else "Recent and verified private copies",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                        Column(Modifier.weight(1f)){Text(if(route==HomeRoute.HOME)"Offline Office" else "Your files",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.semantics{heading()});Text(if(route==HomeRoute.HOME)"Your files. Your device." else "Recent and verified private copies",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                         Surface(shape=RoundedCornerShape(32.dp),color=MaterialTheme.colorScheme.secondaryContainer){Text("Offline",Modifier.padding(horizontal=12.dp,vertical=8.dp),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSecondaryContainer)}
                     }
                 }
@@ -187,7 +197,7 @@ fun OfficeHome(recent:List<OfficeRecent>,busy:Boolean,message:String?,status:Off
                         Card(shape=RoundedCornerShape(28.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),modifier=Modifier.fillMaxWidth()){
                             Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                                 OfficeIcon(R.drawable.office_open)
-                                Text("Your workspace",style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text("Your workspace",modifier=Modifier.semantics{heading()},style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onPrimaryContainer)
                                 Text("Open a document or start with a blank text file. Save a separate copy to protect the original.",color=MaterialTheme.colorScheme.onPrimaryContainer,style=MaterialTheme.typography.bodyMedium)
                                 if(layout.stackActions){
                                     Button(onClick={pick(null)},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open_document")){OfficeIcon(R.drawable.office_open);Spacer(Modifier.width(8.dp));Text("Open file")}
@@ -233,7 +243,7 @@ fun OfficeHome(recent:List<OfficeRecent>,busy:Boolean,message:String?,status:Off
                         var show by rememberSaveable{mutableStateOf(false)}
                         OutlinedCard(shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth().testTag("capability_matrix")){
                             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                Text("Format capabilities",style=MaterialTheme.typography.titleMedium)
+                                Text("Format capabilities",modifier=Modifier.semantics{heading()},style=MaterialTheme.typography.titleMedium)
                                 Text("Editing support varies by format and document features. Originals are never overwritten by Save copy.",style=MaterialTheme.typography.bodyMedium)
                                 TextButton(onClick={show=!show},modifier=Modifier.heightIn(min=48.dp)){Text(if(show)"Hide details" else "View supported features")}
                                 if(show){
@@ -246,7 +256,7 @@ fun OfficeHome(recent:List<OfficeRecent>,busy:Boolean,message:String?,status:Off
                         }
                     }
                 } else {
-                    item{OutlinedTextField(query,{query=it.take(128)},modifier=Modifier.fillMaxWidth().testTag("files_search"),singleLine=true,label={Text("Search local files")},trailingIcon={if(query.isNotEmpty())TextButton(onClick={query=""}){Text("Clear")}})}
+                    item{OutlinedTextField(query,{query=it.take(128)},modifier=Modifier.fillMaxWidth().testTag("files_search"),singleLine=true,label={Text("Search local files")},trailingIcon={if(query.isNotEmpty())TextButton(onClick={query=""},modifier=Modifier.heightIn(min=48.dp)){Text("Clear",modifier=Modifier.clearAndSetSemantics{contentDescription="Clear search"})}})}
                     if(shownRecoveries.isNotEmpty()){
                         item{SectionTitle("Recovered documents","Verified private copies stored on this device. Discard removes only the private copy.")}
                         items(shownRecoveries,key={"recovery:"+it.id}) { entry->RecoveryCard(entry,busy,{onRecover(entry.id)},{onDiscardRecovery(entry.id)}) }
@@ -285,7 +295,7 @@ fun OfficeWorkspace(name:String,format:OfficeFormat,canSave:Boolean,pending:Bool
                         IconButton(onClick=onClose,enabled=!pending,modifier=Modifier.size(48.dp).testTag("editor_close")){OfficeIcon(R.drawable.office_back,"Close document")}
                         FormatBadge(format,40)
                         Column(Modifier.weight(1f)){
-                            Text(name,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("document_name"))
+                            Text(name,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.semantics{heading()}.testTag("document_name"))
                             Text(saveStateLabel?:format.hint,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite}.testTag("editor_save_state"))
                         }
                         if(layout.compactToolbar){
@@ -295,10 +305,10 @@ fun OfficeWorkspace(name:String,format:OfficeFormat,canSave:Boolean,pending:Bool
                     }
                     if(!layout.compactToolbar){
                         if(layout.stackActions){
-                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                IconButton(onClick=onOpen,enabled=!pending,modifier=Modifier.size(48.dp).testTag("editor_open")){OfficeIcon(R.drawable.office_open,"Open another file")}
-                                Button(onClick=onSave,enabled=canSave&&!pending,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("editor_save_copy")){OfficeIcon(R.drawable.office_save);Spacer(Modifier.width(6.dp));Text("Save copy")}
-                                if(onUndo!=null)TextButton(onClick=onUndo,enabled=canUndo&&!pending,modifier=Modifier.heightIn(min=48.dp)){Text("Undo")}
+                            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                OutlinedButton(onClick=onOpen,enabled=!pending,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("editor_open")){Text("Open another")}
+                                Button(onClick=onSave,enabled=canSave&&!pending,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("editor_save_copy")){OfficeIcon(R.drawable.office_save);Spacer(Modifier.width(6.dp));Text("Save copy")}
+                                if(onUndo!=null)TextButton(onClick=onUndo,enabled=canUndo&&!pending,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Undo")}
                             }
                         }else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             OutlinedButton(onClick=onOpen,enabled=!pending,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("editor_open")){Text("Open another")}
@@ -328,10 +338,10 @@ fun OfficeTabsBar(tabs:List<org.example.officeshell.recovery.TabSessionManager.T
                 items(tabs,key={it.entry.id}){tab->
                     Surface(shape=RoundedCornerShape(16.dp),color=if(tab.hot)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh){
                         Row(Modifier.padding(start=8.dp),verticalAlignment=Alignment.CenterVertically){
-                            TextButton(onClick={onSelect(tab.entry.id)},enabled=!busy,modifier=Modifier.widthIn(max=160.dp).heightIn(min=48.dp).testTag(if(tab.hot)"tab_active" else "tab_cold")){
+                            TextButton(onClick={onSelect(tab.entry.id)},enabled=!busy,modifier=Modifier.widthIn(max=160.dp).heightIn(min=48.dp).testTag(if(tab.hot)"tab_active" else "tab_cold").semantics{selected=tab.hot}){
                                 Text(tab.entry.name,maxLines=2,overflow=TextOverflow.Ellipsis)
                             }
-                            IconButton(onClick={onClose(tab.entry.id)},enabled=!busy,modifier=Modifier.size(48.dp)){Text("×",style=MaterialTheme.typography.titleLarge,modifier=Modifier.semantics{contentDescription="Close tab"})}
+                            IconButton(onClick={onClose(tab.entry.id)},enabled=!busy,modifier=Modifier.size(48.dp)){Text("×",style=MaterialTheme.typography.titleLarge,modifier=Modifier.clearAndSetSemantics{contentDescription=OfficeAccessibilityPolicy.actionLabel("Close tab",tab.entry.name)})}
                         }
                     }
                 }

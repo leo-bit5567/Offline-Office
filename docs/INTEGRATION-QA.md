@@ -1,0 +1,7 @@
+# Integrated Android validation candidate
+
+This candidate combines the source changes from draft accessibility PR #1 (`e36f1098838e49743fddfbea48302c276ca94c8a`) and corrected SAF PR #2 (`643775b30bebff698d7cb619fb978b54b38db861`) on public source/recipe base `1a4d64e958d23136b306b7ff3ec710a80506b138`. It includes the API31-compatible fixture provider change; the two source patches do not overlap. This is a review/integration ref, not the default branch and not a release.
+
+The equivalent combined app source was built locally with restored historical v9 private assets, official pinned SDK/Gradle and 21 regenerated synthetic fixtures. 116/116 JVM tests passed, debug app APK assembled, app lint 0 errors/16 warnings. The standard instrumentation APK assembled with lint 0 errors/11 warnings after the API31 fix. These are local build results for historical reviewed test inputs, not a fresh public checkout build or actual device pass. No binary or signing key is published.
+
+When a full public-source rebuild is ready, bind this source revision and exact reviewed inputs to a newly built app/runner pair. Record exact app/runner hashes and signing identity privately, Android API/ABI/WebView, chooser, visible DOCX text/edit/verified export/reopen, provider fault cases, and accessibility separately. Public CI logs and summaries must be content-free; no APKs, raw device logs, screenshots, environment dumps, or user documents may be published. Keep this branch under test until actual runtime validation and dependency/security review clear the gates.
