@@ -174,12 +174,22 @@ internal fun NotebookEditor(
             busy=true;status="Exporting…"
             writer.task {
                 try {
-                    require(uri.scheme=="content" && uri!=source){"Choose a new copy, not the opened notebook"}
                     val bytes=NotebookCodec.encode(snapshot)
-                                        app.contentResolver.openOutputStream(uri,"wt")?.use { it.write(bytes); it.flush() } ?: kotlin.error("Unable to open destination")
-                    val copied=app.contentResolver.openInputStream(uri)?.use(NotebookCodec::readBounded) ?: kotlin.error("Unable to verify copy")
-                    require(copied.contentEquals(bytes)) { "Export verification failed. Local notebook preserved." }
-                    main.post { if(alive){status=if(dirty)"Copy verified; original notebook not saved" else "Export verified";busy=false;exportedCopy=snapshot} }
+                    try {
+                        val result=org.example.officeshell.SafDocumentCopy.write(app,source,uri,bytes)
+                        main.post {
+                            if(alive){
+                                busy=false
+                                if(result.status==org.example.officeshell.SafCopyGate.Status.VERIFIED){
+                                    status=if(dirty)"Copy verified; original notebook not saved" else "Export verified"
+                                    exportedCopy=snapshot
+                                }else{
+                                    status="Local notebook retained"
+                                    failure=org.example.officeshell.SafCopyGate.failureMessage(result,false)
+                                }
+                            }
+                        }
+                    } finally {bytes.fill(0)}
                 } catch(e:Exception) { main.post { if(alive){status="Local notebook retained";failure=e.message ?: "Export failed";busy=false} } }
             }
         }
