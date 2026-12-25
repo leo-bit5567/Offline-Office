@@ -38,6 +38,7 @@ finish(){
  local rc=$?
  trap - EXIT
  local deck_stage=not_applicable marker="" gradle_stage=not_applicable gradle_category=not_applicable
+ local gradle_detail="- Gradle verification detail: not_applicable"
  local runtime_docx="- DOCX runner diagnostics: $DOCX_COMMAND / $DOCX_PARSER" runtime_saf="- SAF runner diagnostics: $SAF_COMMAND / $SAF_PARSER"
  local runtime_ax="- DOCX AX (diagnostic only): NOT_RUN"
  local runtime_marker="- DOCX marker locator attempts (diagnostic only): NOT_RUN"
@@ -63,6 +64,9 @@ finish(){
  if [[ "$PHASE" == gradle_build ]];then
   case "$GRADLE_SUBSTAGE" in disk_before_gradle|app_gradle|verify_jvm|runner_gradle|verify_apk_paths|complete) gradle_stage="$GRADLE_SUBSTAGE";;esac
   case "$GRADLE_FAILURE" in insufficient_disk|dependency_verification|dependency_resolution|graph_mismatch|sdk_configuration|daemon_failure|task_failure|unknown|jvm_inventory|missing_apk|not_applicable) gradle_category="$GRADLE_FAILURE";;esac
+  if [[ "$gradle_category" == dependency_verification && ( "$gradle_stage" == app_gradle || "$gradle_stage" == runner_gradle ) ]];then
+   gradle_detail=$(python3 "$HERE/classify-gradle-failure.py" detail "$WORK/gradle-command.log" "$gradle_stage" 2>/dev/null || printf '%s' "- Gradle verification detail: unavailable")
+  fi
  fi
  # Read a bounded private marker before cleanup. Never allow arbitrary stage data in public output.
  if [[ "$PHASE" == deckcraft_build ]];then
@@ -84,7 +88,7 @@ finish(){
  # Phase is assigned literals only; commit output allowed only when exact validated hex.
  local report display_profile=not_run
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
- report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker")
+ report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker")
  printf '%s\n' "$report" >&3
  if [[ -n "$SUMMARY_PATH" ]];then printf '%s\n' "$report" >> "$SUMMARY_PATH";fi
  exit "$rc"
@@ -218,7 +222,8 @@ GRADLE_FAILURE=not_applicable
 # Strict metadata + enforcement-only graph guard for app; runner native strict lock in its own build script.
 # No --write-locks / --write-verification-metadata or dependency bypass.
 G="$WORK/tools/gradle/bin/gradle"
-GFLAGS=(--no-daemon --max-workers=2 --dependency-verification=strict -Pandroid.builder.sdkDownload=false)
+# Console verbosity only: full verification detail remains in the private command log.
+GFLAGS=(--no-daemon --max-workers=2 --dependency-verification=strict -Pandroid.builder.sdkDownload=false -Porg.gradle.dependency.verification.console=verbose)
 checked_gradle(){
  local private_log="$WORK/gradle-command.log" rc
  # Separate private command log, never emitted to public summary.

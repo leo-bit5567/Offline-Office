@@ -41,6 +41,7 @@ REQUIRED_FILES=[
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/HarnessActivity.java",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/ControlProvider.java",
  "tools/qa/verify-instrumentation.py","tools/qa/run-public-qa.sh",
+ "tools/qa/classify-gradle-failure.py","tools/qa/test-gradle-failure-classifier.py","tools/qa/observed/MAVEN-RESOLVED-ARTIFACT-SHA256.txt",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/AxVisibleText.java",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaAxProbe.java",
  "tools/qa/verify-ax-summary.py","tools/qa/capture-ax-diagnostic.py",
