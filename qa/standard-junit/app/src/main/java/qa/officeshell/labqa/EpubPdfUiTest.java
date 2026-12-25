@@ -148,14 +148,53 @@ public final class EpubPdfUiTest {
     private EpubNode epubRoot(String tag){
         return epubNode(device.findObjects(By.pkg(APP).res(tag)),false,epubScreen());
     }
+    // A Material chip/button/menu label may be a passive Text child of the
+    // real accessibility action. Text itself need not report enabled or
+    // clickable. Never use a coordinate fallback or act on an unrelated row.
+    private EpubNode epubAction(EpubNode label,android.graphics.Rect viewport,String stopTag){
+        if(label.object==null)return label;
+        UiObject2 node=label.object;
+        for(int depth=0;node!=null&&depth<=3;depth++,node=node.getParent()){
+            if(!APP.equals(node.getApplicationPackage())||stopTag.equals(node.getResourceName()))return EpubNode.missing();
+            android.graphics.Rect bounds=node.getVisibleBounds();
+            if(!epubInside(bounds,viewport)||!epubInside(label.bounds,bounds))return EpubNode.missing();
+            if(node.isClickable()){
+                if(!node.isEnabled())return new EpubNode(null,null,false,true);
+                return new EpubNode(node,new android.graphics.Rect(bounds),false,false);
+            }
+        }
+        return new EpubNode(null,null,false,true);
+    }
     private EpubNode epubLabel(String label,boolean action,boolean inEditor){
         if(!APP.equals(device.getCurrentPackageName()))return EpubNode.missing();
         EpubNode root=inEditor?epubRoot(EPUB_EDITOR):null;
         if(inEditor&&root.object==null)return root;
         List<UiObject2> matches=(inEditor?root.object.findObjects(By.pkg(APP).text(label)):device.findObjects(By.pkg(APP).text(label)));
-        EpubNode n=epubNode(matches,action,inEditor?root.bounds:epubScreen());
-        if(n.object!=null&&(!label.equals(n.object.getText())||!APP.equals(device.getCurrentPackageName())))return EpubNode.missing();
-        return n;
+        EpubNode n=epubNode(matches,false,inEditor?root.bounds:epubScreen());
+        if(n.object==null||!label.equals(n.object.getText())||!APP.equals(device.getCurrentPackageName()))return n.object==null?n:EpubNode.missing();
+        if(!action)return n;
+        if(inEditor)return epubAction(n,root.bounds,EPUB_EDITOR);
+        // DropdownMenu is a separate Compose popup. Only the exact other
+        // chapter can be selected, with both chapter labels in a common
+        // bounded popup ancestor and no editor root in that ancestor.
+        String other="OEBPS/one.xhtml".equals(label)?"OEBPS/two.xhtml":"OEBPS/two.xhtml".equals(label)?"OEBPS/one.xhtml":null;
+        if(other==null)return EpubNode.missing();
+        EpubNode editor=epubRoot(EPUB_EDITOR);
+        if(editor.object!=null&&!editor.object.findObjects(By.pkg(APP).text(label)).isEmpty())return EpubNode.missing();
+        UiObject2 parent=n.object.getParent();
+        for(int depth=0;parent!=null&&depth<5;depth++,parent=parent.getParent()){
+            if(!APP.equals(parent.getApplicationPackage())||EPUB_EDITOR.equals(parent.getResourceName())||!parent.findObjects(By.pkg(APP).res(EPUB_EDITOR)).isEmpty())break;
+            android.graphics.Rect bounds=parent.getVisibleBounds();
+            if(!epubInside(bounds,epubScreen())||!epubInside(n.bounds,bounds))break;
+            EpubNode selected=epubNode(parent.findObjects(By.pkg(APP).text(label)),false,bounds);
+            EpubNode companion=epubNode(parent.findObjects(By.pkg(APP).text(other)),false,bounds);
+            if(selected.object!=null&&selected.bounds.equals(n.bounds)&&companion.object!=null&&!android.graphics.Rect.intersects(n.bounds,companion.bounds)){
+                EpubNode result=epubAction(n,bounds,EPUB_EDITOR);
+                if(result.object!=null&&android.graphics.Rect.intersects(result.bounds,companion.bounds))return EpubNode.missing();
+                return result;
+            }
+        }
+        return EpubNode.missing();
     }
     private EpubNode epubScrollPane(String rootTag){
         EpubNode root=epubRoot(rootTag);
@@ -247,10 +286,12 @@ public final class EpubPdfUiTest {
     }
     private void epubTap(String label,boolean inEditor,boolean scroll){
         EpubNode n=awaitEpubNode(()->epubLabel(label,true,inEditor),scroll?EPUB_EDITOR:null,true);
-        QaTrace.require(APP.equals(device.getCurrentPackageName())&&APP.equals(n.object.getApplicationPackage())&&
-                label.equals(n.object.getText())&&n.object.isEnabled()&&n.object.isClickable()&&n.bounds.equals(n.object.getVisibleBounds()),
-                QaTrace.Reason.CONTROL_LABEL);
-        n.object.click();
+        try{
+            EpubNode fresh=epubLabel(label,true,inEditor);
+            QaTrace.require(fresh.object!=null&&fresh.bounds.equals(n.bounds)&&APP.equals(device.getCurrentPackageName())&&
+                    APP.equals(fresh.object.getApplicationPackage())&&fresh.object.isEnabled()&&fresh.object.isClickable()&&fresh.bounds.equals(fresh.object.getVisibleBounds()),QaTrace.Reason.CONTROL_LABEL);
+            fresh.object.click(); // exactly one attempted input; no retry
+        }catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.UI_NODE_STALE);}
     }
     private void epubField(String label,String value){
         EpubNode n=awaitEpubNode(()->epubFieldNode(label),EPUB_EDITOR,true);
@@ -348,55 +389,115 @@ public final class EpubPdfUiTest {
         }
         QaTrace.require(false,QaTrace.Reason.CONTENT_REJECTED);return null;
     }
-    private EpubNode epubRefusalBanner(RefusalSurface surface,String exact){
-        if(!APP.equals(device.getCurrentPackageName()))return EpubNode.missing();
-        if("Could not open file: DRM/scripts/unsupported".equals(exact)&&
-                !device.findObjects(By.pkg(APP).text("Could not open file: EPUB3 only")).isEmpty())
-            return EpubNode.missing();
+    private static final String[] REFUSAL_TEXT={"Could not open file: EPUB3 only","Could not open file: DRM/scripts/unsupported"};
+    private static final class RefusalObservation {
+        final EpubNode banner;final QaTrace.Reason reason;
+        RefusalObservation(EpubNode b,QaTrace.Reason r){banner=b;reason=r;}
+        static RefusalObservation reject(QaTrace.Reason r){return new RefusalObservation(EpubNode.missing(),r);}
+    }
+    private EpubNode epubVisibleNodes(List<UiObject2> nodes,android.graphics.Rect bounds){
+        List<UiObject2> visible=new ArrayList<>();
+        for(UiObject2 n:nodes)if(APP.equals(n.getApplicationPackage())&&epubInside(n.getVisibleBounds(),bounds))visible.add(n);
+        return epubNode(visible,false,bounds);
+    }
+    private RefusalObservation epubRefusalBanner(RefusalSurface surface,String exact){
+        if(!APP.equals(device.getCurrentPackageName()))return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_FOREGROUND);
+        EpubNode root=epubRoot(surface.retained()?EPUB_EDITOR:EPUB_HOME);
+        if(root.object==null)return RefusalObservation.reject(surface.retained()?QaTrace.Reason.EPUB_REFUSAL_RETAINED_ROOT:QaTrace.Reason.EPUB_REFUSAL_HOME_ROOT);
+        if(!device.findObjects(By.pkg(APP).res(surface.retained()?EPUB_HOME:EPUB_EDITOR)).isEmpty())return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_WRONG_SURFACE);
+        EpubNode scope=root;
         if(surface.retained()){
-            EpubNode editor=epubRoot(EPUB_EDITOR);
-            if(!epubRetainedState(editor,surface.name))return EpubNode.missing();
-            // The bad incoming intent can leave the prior nonmanaged PDF
-            // active. Only the exact tagged current error on that same
-            // prior workspace, never an old banner or forbidden title.
-            return epubTagged(editor,"editor_message",exact);
+            if(epubTagged(root,"document_name",surface.name).object==null)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_RETAINED_TITLE);
+            EpubNode state=epubTagged(root,"editor_save_state","Original unchanged");
+            if(state.object==null||!root.object.findObjects(By.pkg(APP).res("editor_progress")).isEmpty())return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_RETAINED_BUSY_OR_STATE);
+            EpubNode save=epubTagged(root,"editor_save_copy","Save copy");
+            if(save.object==null||save.object.isEnabled())return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_RETAINED_SAVE);
+            scope=epubTagged(root,"editor_message",null);
+            if(scope.object==null)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_RETAINED_MESSAGE);
+        }else{
+            // Home publishes the error in its actual home_content list.
+            // The source Home route exposes an enabled tagged Open file
+            // (busy disables it), or enabled Files route All filter.
+            scope=epubTagged(root,"home_content",null);
+            if(scope.object==null)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_HOME_CONTENT);
+            EpubNode control=epubTagged(scope,"open_document","Open file");
+            EpubNode files=epubTagged(scope,"filter_all","All");
+            if((control.object==null||!control.object.isEnabled())&&(files.object==null||!files.object.isEnabled()))
+                return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_HOME_NOT_READY);
         }
-        EpubNode home=epubRoot(EPUB_HOME);
-        if(home.object==null||!device.findObjects(By.pkg(APP).res(EPUB_EDITOR)).isEmpty())return EpubNode.missing();
-        return epubNode(home.object.findObjects(By.pkg(APP).text(exact)),false,home.bounds);
+        EpubNode banner;
+        if(surface.retained()&&exact.equals(scope.object.getText()))banner=scope;
+        else banner=epubVisibleNodes(scope.object.findObjects(By.pkg(APP).text(exact)),scope.bounds);
+        // The earlier EPUB2 banner must be absent from the *visible* current
+        // app surface. A stale inaccessible old node does not prove a refusal.
+        if(REFUSAL_TEXT[1].equals(exact)){
+            EpubNode old=epubVisibleNodes(device.findObjects(By.pkg(APP).text(REFUSAL_TEXT[0])),epubScreen());
+            if(old.object!=null||old.ambiguous)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_EARLIER_BANNER);
+        }
+        if(banner.ambiguous)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_BANNER_AMBIGUOUS);
+        if(banner.object==null){
+            boolean mismatch=surface.retained()&&scope.object.getText()!=null&&scope.object.getText().startsWith("Could not open file:");
+            EpubNode other=epubVisibleNodes(scope.object.findObjects(By.pkg(APP).textStartsWith("Could not open file:")),scope.bounds);
+            if(mismatch||other.object!=null||other.ambiguous)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_OTHER_BANNER);
+            return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_BANNER_MISSING);
+        }
+        if(!APP.equals(device.getCurrentPackageName()))return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_FOREGROUND);
+        return new RefusalObservation(banner,QaTrace.Reason.NONE);
     }
     private void epubRefusal(RefusalSurface surface,String reason){
         final String exact="Could not open file: "+reason;
-        // No scrolling or closing the pre-existing read-only editor. The
-        // editor_message is in its fixed visible header, not the document.
-        awaitEpubNode(()->epubRefusalBanner(surface,exact),surface.retained()?null:EPUB_HOME,false);
+        long end=SystemClock.uptimeMillis()+WAIT;
+        QaTrace.Reason last=QaTrace.Reason.EPUB_REFUSAL_BANNER_MISSING;
+        while(SystemClock.uptimeMillis()<end){
+            try{
+                RefusalObservation first=epubRefusalBanner(surface,exact);last=first.reason;
+                if(first.banner.object!=null){
+                    // Two separated actual coherent observations of the exact
+                    // current settled surface, not the incoming Intent alone.
+                    SystemClock.sleep(200);
+                    RefusalObservation fresh=epubRefusalBanner(surface,exact);last=fresh.reason;
+                    if(fresh.banner.object!=null&&first.banner.bounds.equals(fresh.banner.bounds))return;
+                    if(last==QaTrace.Reason.NONE)last=QaTrace.Reason.EPUB_REFUSAL_BANNER_CHANGED;
+                }
+            }catch(StaleObjectException stale){last=QaTrace.Reason.UI_NODE_STALE;}
+            SystemClock.sleep(150);
+        }
+        QaTrace.require(false,last);
     }
     private void epubNoSave(RefusalSurface surface,String reason)throws Exception{
         final String exact="Could not open file: "+reason;
         long end=SystemClock.uptimeMillis()+WAIT;
+        QaTrace.Reason last=QaTrace.Reason.EPUB_REFUSAL_BANNER_MISSING;
         while(SystemClock.uptimeMillis()<end){
             boolean ready=false;
             try{
-                EpubNode banner=epubRefusalBanner(surface,exact);
-                if(banner.object!=null){
+                RefusalObservation observation=epubRefusalBanner(surface,exact);last=observation.reason;
+                if(observation.banner.object!=null){
                     boolean enabled=false;
                     for(UiObject2 save:device.findObjects(By.pkg(APP).text("Save copy")))if(save.isEnabled()){enabled=true;break;}
                     ready=!enabled&&APP.equals(device.getCurrentPackageName());
+                    if(!ready)last=QaTrace.Reason.EPUB_REFUSAL_ENABLED_SAVE;
                 }
-            }catch(StaleObjectException stale){/* read-only observation; retry within bound */}
+            }catch(StaleObjectException stale){last=QaTrace.Reason.UI_NODE_STALE;}
             if(ready){epubPriorIdentity(surface,false);return;}
             SystemClock.sleep(150);
         }
-        QaTrace.require(false,QaTrace.Reason.CONTENT_REJECTED);
+        QaTrace.require(false,last);
     }
 
     @Test public void actualEpub3RtlReadEditSaveCopyReopen()throws Exception{
         trace.stage(FORMAT_LAUNCH);launch("book.epub");byte[] source=bytes("format-source","book.epub");
-        trace.stage(FORMAT_VISIBLE);epubDocumentName("book.epub");epubRead("Fixture Book",true,true);epubRead(FormatIndependent.OLD_EPUB,true,true);epubRead(FormatIndependent.ARABIC,true,true);
+        trace.stage(FORMAT_VISIBLE);epubDocumentName("book.epub");
+        trace.stage(EPUB_VISIBLE_TITLE);epubRead("Fixture Book",true,true);
+        trace.stage(EPUB_VISIBLE_OLD);epubRead(FormatIndependent.OLD_EPUB,true,true);
+        trace.stage(EPUB_VISIBLE_RTL);epubRead(FormatIndependent.ARABIC,true,true);
         // Actual chapter picker and second chapter content, not a title-only opening.
-        epubTap("OEBPS/one.xhtml",true,true);epubTap("OEBPS/two.xhtml",false,false);
-        epubRead(FormatIndependent.KEEP_CHAPTER,true,true);epubTap("OEBPS/two.xhtml",true,true);
-        epubTap("OEBPS/one.xhtml",false,false);epubRead(FormatIndependent.OLD_EPUB,true,true);
+        trace.stage(EPUB_CHAPTER_ONE_MENU);epubTap("OEBPS/one.xhtml",true,true);
+        trace.stage(EPUB_CHAPTER_TWO_SELECT);epubTap("OEBPS/two.xhtml",false,false);
+        trace.stage(EPUB_CHAPTER_TWO_VISIBLE);epubRead(FormatIndependent.KEEP_CHAPTER,true,true);
+        trace.stage(EPUB_CHAPTER_TWO_MENU);epubTap("OEBPS/two.xhtml",true,true);
+        trace.stage(EPUB_CHAPTER_ONE_SELECT);epubTap("OEBPS/one.xhtml",false,false);
+        trace.stage(EPUB_CHAPTER_ONE_VISIBLE);epubRead(FormatIndependent.OLD_EPUB,true,true);
         trace.stage(FORMAT_EDIT);
         trace.stage(EPUB_EDIT_MODE);epubTap("Edit book",true,true);epubRead("Replace text",true,true);epubRead("Exact existing text",true,true);
         trace.stage(EPUB_EDIT_OLD);epubField("Exact existing text",FormatIndependent.OLD_EPUB);
@@ -535,16 +636,180 @@ public final class EpubPdfUiTest {
         throw new AssertionError("Refused PDF save/state not verified");
     }
 
+    // PDF edit-only exact observations: no global field index, no textContains
+    // action, no largest-scrollable guess, and no retry of uncertain input.
+    private static final String PDF_FIELD="android.widget.EditText";
+    private static final java.util.regex.Pattern PDF_PAGE_OBJECT=java.util.regex.Pattern.compile("Page 1 · text object (?:[1-9][0-9]?|[1-7][0-9]{2}|800)");
+    private static final class PdfEditWitness{
+        final UiObject2 node;final android.graphics.Rect bounds;final String identity;final boolean blocked;
+        PdfEditWitness(UiObject2 n,android.graphics.Rect b,String id,boolean x){node=n;bounds=b;identity=id;blocked=x;}
+    }
+    private static PdfEditWitness pdfEditMissing(){return new PdfEditWitness(null,null,"",false);}
+    private static PdfEditWitness pdfEditBlocked(){return new PdfEditWitness(null,null,"",true);}
+    private static PdfEditWitness pdfEditFound(UiObject2 node,String identity){
+        return new PdfEditWitness(node,new android.graphics.Rect(node.getVisibleBounds()),identity,false);
+    }
+    private boolean pdfEditSame(PdfEditWitness a,PdfEditWitness b){
+        return a.node!=null&&b.node!=null&&a.bounds.equals(b.bounds)&&a.identity.equals(b.identity)&&APP.equals(device.getCurrentPackageName());
+    }
+    private PdfEditWitness pdfEditPane(){
+        UiObject2 editor=pdfEditor();if(editor==null)return pdfEditMissing();
+        android.graphics.Rect bounds=editor.getVisibleBounds();List<UiObject2> panes=new ArrayList<>();
+        for(UiObject2 n:editor.findObjects(By.pkg(APP).scrollable(true))){
+            android.graphics.Rect b=n.getVisibleBounds();
+            if(!APP.equals(n.getApplicationPackage())||!pdfInside(b,bounds)||b.width()<=bounds.width()/2||b.height()<100)continue;
+            boolean reachesEditor=false,nested=false;UiObject2 parent=n.getParent();
+            for(int depth=0;parent!=null&&depth<32;depth++,parent=parent.getParent()){
+                if(editor.equals(parent)){reachesEditor=true;break;}
+                if(parent.isScrollable())nested=true;
+            }
+            if(reachesEditor&&!nested)panes.add(n);
+        }
+        if(panes.size()>1)return pdfEditBlocked();
+        if(panes.isEmpty())return pdfEditMissing();
+        UiObject2 pane=panes.get(0);
+        return pane.isEnabled()&&pane.isScrollable()?pdfEditFound(pane,"PDF_PANEL"):pdfEditBlocked();
+    }
+    private PdfEditWitness pdfEditExact(PdfEditWitness pane,BySelector selector){
+        if(pane.node==null)return pane;
+        List<UiObject2> found=pane.node.findObjects(selector);List<UiObject2> visible=new ArrayList<>();
+        for(UiObject2 n:found)
+            if(APP.equals(n.getApplicationPackage())&&pdfInside(n.getVisibleBounds(),pane.bounds))visible.add(n);
+        if(visible.size()>1)return pdfEditBlocked();
+        if(visible.isEmpty())return pdfEditMissing();
+        return pdfEditFound(visible.get(0),"EXACT");
+    }
+    private PdfEditWitness pdfEditLabel(String label,boolean action,boolean card){
+        PdfEditWitness pane=pdfEditPane();
+        PdfEditWitness text=pdfEditExact(pane,By.pkg(APP).text(label));
+        if(text.node==null)return text;
+        if(!label.equals(text.node.getText()))return pdfEditBlocked();
+        if(!action)return text;
+        if(card&&!pane.node.findObjects(By.pkg(APP).clazz(PDF_FIELD)).isEmpty())return pdfEditBlocked();
+        // Exact run text or button label may be exposed as a separate child.
+        // Select only the nearest enabled clickable ancestor in this actual
+        // panel, not the scroll container or another card.
+        UiObject2 n=text.node;
+        for(int depth=0;n!=null&&depth<=3;depth++,n=n.getParent()){
+            android.graphics.Rect b=n.getVisibleBounds();
+            if(n.equals(pane.node)||!APP.equals(n.getApplicationPackage())
+                    ||!pdfInside(b,pane.bounds)||!pdfInside(text.bounds,b))return pdfEditBlocked();
+            if(!n.isClickable())continue;
+            if(!n.isEnabled())return pdfEditBlocked();
+            if(!card)return pdfEditFound(n,label);
+            // The selected native run must positively identify a page-1
+            // object on that same card, not just some matching page text.
+            List<UiObject2> labels=n.findObjects(By.pkg(APP).text(PDF_PAGE_OBJECT));
+            String own=n.getText();boolean ownLabel=own!=null&&PDF_PAGE_OBJECT.matcher(own).matches();
+            if(ownLabel){
+                if(!labels.isEmpty()&&(labels.size()!=1||!labels.get(0).equals(n)))return pdfEditBlocked();
+                return pdfEditFound(n,own);
+            }
+            if(labels.size()!=1)return pdfEditBlocked();
+            UiObject2 pageLabel=labels.get(0);String name=pageLabel.getText();
+            if(name==null||!PDF_PAGE_OBJECT.matcher(name).matches()||
+                    !APP.equals(pageLabel.getApplicationPackage())||!pdfInside(pageLabel.getVisibleBounds(),b))return pdfEditBlocked();
+            return pdfEditFound(n,name);
+        }
+        return pdfEditBlocked();
+    }
+    private PdfEditWitness pdfEditField(String value){
+        PdfEditWitness pane=pdfEditPane();
+        PdfEditWitness lab=pdfEditExact(pane,By.pkg(APP).text("Replacement text"));
+        if(lab.node==null)return lab;
+        // PdfPanel exposes exactly one replacement field for a selected run.
+        // Require unique actual field, exact current value, and positive
+        // label-to-field ancestry in the same visible panel.
+        List<UiObject2> fields=pane.node.findObjects(By.pkg(APP).clazz(PDF_FIELD));
+        if(fields.size()>1)return pdfEditBlocked();
+        if(fields.isEmpty())return pdfEditMissing();
+        UiObject2 field=fields.get(0);
+        android.graphics.Rect fb=field.getVisibleBounds();
+        if(!APP.equals(field.getApplicationPackage())||!field.isEnabled())return pdfEditBlocked();
+        if(!pdfInside(fb,pane.bounds))return pdfEditMissing();
+        if(!value.equals(field.getText()))return pdfEditBlocked();
+        UiObject2 n=lab.node;
+        for(int depth=0;n!=null&&depth<=3;depth++,n=n.getParent()){
+            android.graphics.Rect b=n.getVisibleBounds();
+            if(!APP.equals(n.getApplicationPackage())
+                    ||!pdfInside(b,pane.bounds)||!pdfInside(lab.bounds,b))return pdfEditBlocked();
+            if(n.equals(pane.node))break;
+            if(n.equals(field))return pdfEditFound(field,value);
+            List<UiObject2> children=n.findObjects(By.pkg(APP).clazz(PDF_FIELD));
+            if(children.size()>1)return pdfEditBlocked();
+            if(children.size()==1&&children.get(0).equals(field)&&pdfInside(fb,b))return pdfEditFound(field,value);
+        }
+        // The source's floating OutlinedTextField label can also be projected
+        // as a sibling in the accessibility tree. Admit only its actual visible
+        // overlap with the unique exact editable field, not a global label.
+        return android.graphics.Rect.intersects(lab.bounds,fb)?pdfEditFound(field,value):pdfEditBlocked();
+    }
+    private PdfEditWitness pdfEditQueued(String objectLabel){
+        PdfEditWitness pane=pdfEditPane();
+        PdfEditWitness text=pdfEditExact(pane,By.pkg(APP).text(FormatIndependent.OLD_PDF+" → "+FormatIndependent.NEW_PDF));
+        if(text.node==null)return text;
+        if(!objectLabel.matches(PDF_PAGE_OBJECT.pattern()))return pdfEditBlocked();
+        // The exact pair is emitted only in the pending row for this selected
+        // run. That nonclickable card may expose flattened sibling semantics.
+        // Selection already positively established a page-one object.
+        return pdfEditFound(text.node,objectLabel);
+    }
+
+    private PdfEditWitness awaitPdfEdit(java.util.function.Supplier<PdfEditWitness> lookup,Direction direction){
+        long end=SystemClock.uptimeMillis()+WAIT;int moves=0;boolean more=true;
+        do{
+            PdfEditWitness scroll=null;
+            long observeEnd=Math.min(end,SystemClock.uptimeMillis()+1000);
+            do{
+                scroll=null; // only the last coherent missing observation can authorize scroll
+                try{
+                    PdfEditWitness a=lookup.get();
+                    if(a.node!=null){
+                        PdfEditWitness b=lookup.get();if(pdfEditSame(a,b))return b;
+                    }else if(!a.blocked&&direction!=null&&more&&moves<8){
+                        PdfEditWitness p=pdfEditPane(),b=pdfEditPane();
+                        if(pdfEditSame(p,b))scroll=b;
+                    }else scroll=null;
+                }catch(StaleObjectException stale){scroll=null;/* read-only witness refused */}
+                SystemClock.sleep(150);
+            }while(SystemClock.uptimeMillis()<observeEnd);
+            if(scroll!=null&&SystemClock.uptimeMillis()<end){
+                // One fresh panel gesture, never replay on exception.
+                assertTrue(APP.equals(device.getCurrentPackageName())&&scroll.node.isScrollable()&&scroll.bounds.equals(scroll.node.getVisibleBounds()));
+                more=scroll.node.scroll(direction,.75f);moves++;
+            }
+        }while(SystemClock.uptimeMillis()<end);
+        throw new AssertionError("Exact PDF edit observation unavailable");
+    }
+    private void pdfEditClick(PdfEditWitness witness){
+        assertTrue(APP.equals(device.getCurrentPackageName())&&APP.equals(witness.node.getApplicationPackage())
+                &&witness.node.isClickable()&&witness.node.isEnabled()&&witness.bounds.equals(witness.node.getVisibleBounds()));
+        witness.node.click(); // exactly once; stale/uncertain action fails
+    }
+
     @Test public void actualSupportedPdfPreviewEditVerifySaveCopyReopen()throws Exception{
         trace.stage(FORMAT_LAUNCH);launch("edit-supported.pdf");byte[] source=bytes("format-source","edit-supported.pdf");
         assertEquals("efb5ff55623c612545e2f2d9d12fda497d8bc4ed2ab3de69656e03a03528cb16",DocxSmokeTest.sha(source));
         trace.stage(FORMAT_VISIBLE);text("edit-supported.pdf");text("PDF preview");text("Page 1 / 3");panelDesc("Original page 1");
         // Known editable-supported fixture: must show native text object, not tolerate a read-only alternative.
-        trace.stage(FORMAT_EDIT);clickEnabled(panel(FormatIndependent.OLD_PDF));panel("Replacement text");field(0,1,FormatIndependent.NEW_PDF);
-        clickEnabled(panel("Queue replacement"));panel("Pending edits (1/8)");
-        trace.stage(FORMAT_NATIVE_VERIFY);clickEnabled(panel("Verify 1 changes"));
-        contains("All edits passed native verification. Save a separate copy to keep them.");
-        panelDesc("Verified edited page 1");
+        trace.stage(FORMAT_EDIT);
+        trace.stage(PDF_EDIT_SELECT);PdfEditWitness selected=awaitPdfEdit(
+                ()->pdfEditLabel(FormatIndependent.OLD_PDF,true,true),Direction.DOWN);
+        pdfEditClick(selected);
+        trace.stage(PDF_EDIT_ORIGINAL);awaitPdfEdit(()->pdfEditLabel("Original: "+FormatIndependent.OLD_PDF,false,false),Direction.DOWN);
+        trace.stage(PDF_EDIT_FIELD);PdfEditWitness replacement=awaitPdfEdit(()->pdfEditField(FormatIndependent.OLD_PDF),Direction.DOWN);
+        assertTrue(APP.equals(device.getCurrentPackageName())&&APP.equals(replacement.node.getApplicationPackage())
+                &&PDF_FIELD.equals(replacement.node.getClassName())&&replacement.node.isEnabled()
+                &&FormatIndependent.OLD_PDF.equals(replacement.node.getText())&&replacement.bounds.equals(replacement.node.getVisibleBounds()));
+        replacement.node.setText(FormatIndependent.NEW_PDF); // actual field, one attempt
+        trace.stage(PDF_EDIT_VALUE);awaitPdfEdit(()->pdfEditField(FormatIndependent.NEW_PDF),null);
+        trace.stage(PDF_EDIT_QUEUE);pdfEditClick(awaitPdfEdit(()->pdfEditLabel("Queue replacement",true,false),Direction.DOWN));
+        trace.stage(PDF_EDIT_PENDING);awaitPdfEdit(()->pdfEditLabel("Pending edits (1/8)",false,false),Direction.DOWN);
+        trace.stage(PDF_EDIT_QUEUED_VALUE);awaitPdfEdit(()->pdfEditQueued(selected.identity),Direction.DOWN);
+        trace.stage(FORMAT_NATIVE_VERIFY);
+        trace.stage(PDF_NATIVE_VERIFY_ACTION);pdfEditClick(awaitPdfEdit(()->pdfEditLabel("Verify 1 changes",true,false),Direction.DOWN));
+        trace.stage(PDF_NATIVE_VERIFY_STATUS);pdfFindDirectional(By.pkg(APP).text("All edits passed native verification. Save a separate copy to keep them."),Direction.UP,true);
+        trace.stage(PDF_NATIVE_VERIFY_PREVIEW);pdfFindDirectionalUntil(By.pkg(APP).desc("Verified edited page 1"),Direction.UP,false,SystemClock.uptimeMillis()+WAIT,5000);
         trace.stage(FORMAT_SAVE);Export out=save(".pdf");trace.stage(FORMAT_SOURCE_UNCHANGED);assertArrayEquals("Original PDF source changed",source,bytes("format-source","edit-supported.pdf"));
         trace.stage(FORMAT_VERIFY);FormatIndependent.verifyPdfRaster(app.getCacheDir(),source,out.bytes);
         trace.stage(FORMAT_REOPEN);reopen(out);verifiedPdfOutput=new RefusalSurface(out.id,out.name,DocxSmokeTest.sha(out.bytes),null);

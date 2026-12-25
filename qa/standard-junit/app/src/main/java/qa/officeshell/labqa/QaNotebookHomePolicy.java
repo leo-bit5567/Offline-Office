@@ -3,7 +3,7 @@ package qa.officeshell.labqa;
 /** Pure decision policy for one actual, bounded native notebook entry action.
  * A missing, disabled, ambiguous, stale or incompatible state never authorizes input. */
 final class QaNotebookHomePolicy {
-    enum State { ABSENT, AMBIGUOUS, BAD_LABEL, BAD_GEOMETRY, DISABLED, READY }
+    enum State { ABSENT, AMBIGUOUS, BAD_LABEL, BAD_GEOMETRY, DISABLED, NOT_CLICKABLE, BAD_CHILD, READY }
     enum Route { WAIT, READY_LIBRARY, ENTER_NOTEBOOKS, LEAVE_NOTEBOOK }
     enum Block { OTHER_PACKAGE, MISSING, AMBIGUOUS, LABEL, GEOMETRY, DISABLED, STALE }
     static final class Observation {
@@ -28,10 +28,39 @@ final class QaNotebookHomePolicy {
     static Block block(Observation o) {
         if(!o.foreground)return Block.OTHER_PACKAGE;if(o.stale)return Block.STALE;
         for(State s:o.fields())if(s==State.AMBIGUOUS)return Block.AMBIGUOUS;
-        for(State s:o.fields())if(s==State.BAD_LABEL)return Block.LABEL;
+        for(State s:o.fields())if(s==State.BAD_LABEL||s==State.BAD_CHILD)return Block.LABEL;
         for(State s:o.fields())if(s==State.BAD_GEOMETRY)return Block.GEOMETRY;
-        for(State s:o.fields())if(s==State.DISABLED)return Block.DISABLED;
+        for(State s:o.fields())if(s==State.DISABLED||s==State.NOT_CLICKABLE)return Block.DISABLED;
         return Block.MISSING;
+    }
+    /** Finite failure description from the last coherent exact witness.
+     * Post-attempt states are never permission to navigate again. */
+    static String terminal(Observation o,boolean attempted,boolean freshChanged){
+        String prefix=attempted?"NB_HOME_POST_":"NB_HOME_PRE_";
+        if(!o.foreground)return prefix+"FOREIGN";
+        if(o.stale)return prefix+"STALE";
+        if(freshChanged&&!attempted)return prefix+"FRESH_CHANGED";
+        if(o.home!=State.ABSENT||o.nav!=State.ABSENT){
+            if(o.home!=State.READY)return prefix+"ROOT_"+o.home.name();
+            if(o.nav!=State.READY)return prefix+"NAV_"+o.nav.name();
+            return prefix+"HOME_STILL";
+        }
+        if(o.create!=State.ABSENT||o.importBook!=State.ABSENT){
+            if(o.create!=State.READY)return prefix+"CREATE_"+o.create.name();
+            if(o.importBook!=State.READY)return prefix+"IMPORT_"+o.importBook.name();
+            return prefix+"LIBRARY_CONFLICT";
+        }
+        if(o.library!=State.ABSENT||o.save!=State.ABSENT||o.clean!=State.ABSENT){
+            if(o.library!=State.READY)return prefix+"EDITOR_LIBRARY_"+o.library.name();
+            if(o.save!=State.READY)return prefix+"EDITOR_SAVE_"+o.save.name();
+            if(o.clean!=State.READY)return prefix+"EDITOR_CLEAN_"+o.clean.name();
+            return prefix+"EDITOR_STILL";
+        }
+        return prefix+"ROOT_ABSENT";
+    }
+    static boolean exactLabelAncestor(int depth,boolean samePackage,boolean labelContained,boolean boundaryContained,
+                                      boolean clickable,boolean enabled,boolean isBoundary){
+        return depth>=0&&depth<=3&&samePackage&&labelContained&&boundaryContained&&clickable&&enabled&&!isBoundary;
     }
     static boolean inside(int x1,int y1,int x2,int y2,int left,int top,int right,int bottom){
         return right>left&&bottom>top&&x2>x1&&y2>y1&&x1>=left&&y1>=top&&x2<=right&&y2<=bottom;

@@ -45,6 +45,30 @@ public final class NotebookHomePolicyHostTest {
             for(QaNotebookHomePolicy.Route b:QaNotebookHomePolicy.Route.values())
                 for(boolean same:new boolean[]{false,true})for(boolean used:new boolean[]{false,true})
                     need(QaNotebookHomePolicy.sameAction(a,b,same,used)==(!used&&same&&a==b&&(a==ENTER_NOTEBOOKS||a==LEAVE_NOTEBOOK)));
+        need(QaNotebookHomePolicy.terminal(obs(true,false,R,D,A,A,A,A,A),false,false).equals("NB_HOME_PRE_NAV_DISABLED"));
+        need(QaNotebookHomePolicy.terminal(obs(true,false,A,A,R,D,A,A,A),true,false).equals("NB_HOME_POST_IMPORT_DISABLED"));
+        need(QaNotebookHomePolicy.terminal(obs(true,false,A,A,QaNotebookHomePolicy.State.NOT_CLICKABLE,R,A,A,A),true,false).equals("NB_HOME_POST_CREATE_NOT_CLICKABLE"));
+        need(QaNotebookHomePolicy.terminal(obs(true,false,R,QaNotebookHomePolicy.State.BAD_CHILD,A,A,A,A,A),false,false).equals("NB_HOME_PRE_NAV_BAD_CHILD"));
+        need(QaNotebookHomePolicy.terminal(obs(true,false,home),true,false).equals("NB_HOME_POST_HOME_STILL"));
+        need(QaNotebookHomePolicy.terminal(obs(true,true,home),true,false).equals("NB_HOME_POST_STALE"));
+        need(QaNotebookHomePolicy.terminal(obs(false,false,home),false,false).equals("NB_HOME_PRE_FOREIGN"));
+        need(QaNotebookHomePolicy.terminal(obs(true,false,home),false,true).equals("NB_HOME_PRE_FRESH_CHANGED"));
+        for(int depth=-1;depth<=4;depth++)for(int bits=0;bits<64;bits++){
+            boolean p=(bits&1)!=0,l=(bits&2)!=0,b=(bits&4)!=0,c=(bits&8)!=0,e=(bits&16)!=0,stop=(bits&32)!=0;
+            need(QaNotebookHomePolicy.exactLabelAncestor(depth,p,l,b,c,e,stop)==
+                (depth>=0&&depth<=3&&p&&l&&b&&c&&e&&!stop));
+        }
+        // Every possible single predicate mutation yields a registered finite
+        // reason, never an arbitrary raw UI field or exception message.
+        for(QaNotebookHomePolicy.State[] valid:new QaNotebookHomePolicy.State[][]{home,library,editor})
+            for(int i=0;i<valid.length;i++)for(QaNotebookHomePolicy.State state:QaNotebookHomePolicy.State.values()){
+                QaNotebookHomePolicy.State[] witness=valid.clone();witness[i]=state;
+                for(boolean attempted:new boolean[]{false,true}){
+                    String code=QaNotebookHomePolicy.terminal(obs(true,false,witness),attempted,false);
+                    need(code.startsWith(attempted?"NB_HOME_POST_":"NB_HOME_PRE_"));
+                    need(QaTrace.Reason.valueOf(code)!=null);
+                }
+            }
         System.out.println(checked+" exact notebook home policy assertions passed");
     }
 }

@@ -50,7 +50,7 @@ class Gate(unittest.TestCase):
   cases=['actualEpub3RtlReadEditSaveCopyReopen','actualEpub2AndDrmRefused']
   for n in cases:
    seq=m.SEQUENCES[k][n];steps=[(i,x) for i,x in enumerate(seq) if x.startswith('EPUB_')]
-   self.assertEqual(len(steps),6 if n==cases[0] else 5)
+   self.assertEqual(len(steps),15 if n==cases[0] else 5)
    for i,stage in steps:
     raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])+trace(k,n,'FAIL',stage,'UI_NODE_STALE')+bundle({'class':k,'test':n},-2)
     result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
@@ -60,12 +60,26 @@ class Gate(unittest.TestCase):
     self.assertEqual(partial['protocol'],'VALID_PREFIX');self.assertNotEqual(partial['result'],'PASS')
     self.assertEqual(partial['cases'][n]['reason'],'UI_NODE_STALE');m.validate_summary(partial,k)
     self.reject(k,full(k).replace(trace(k,n,'STAGE',stage),'',1))
+ def test_epub_refusal_diagnostics_exact_scope(self):
+  k=m.FORMAT;n='actualEpub2AndDrmRefused';seq=m.SEQUENCES[k][n]
+  for stage in m.EPUB_REFUSAL_STAGES:
+   i=seq.index(stage);prefix=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])
+   for reason in m.EPUB_REFUSAL_REASONS:
+    raw=prefix+trace(k,n,'FAIL',stage,reason)+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':reason});m.validate_summary(result,k)
+    partial=m.diagnose(raw.removesuffix(bundle({'class':k,'test':n},-2)),len(m.SEQUENCES[k]),k);m.validate_summary(partial,k)
+    self.reject(k,full(k).replace(trace(k,n,'PASS','COMPLETE'),trace(k,n,'PASS','COMPLETE',reason),1))
+  for k in (m.FORMAT,m.NOTEBOOK,m.DOCX,m.SAF):
+   n=next(iter(m.SEQUENCES[k]));seq=m.SEQUENCES[k][n]
+   raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+trace(k,n,'FAIL',seq[0],next(iter(m.EPUB_REFUSAL_REASONS)))+bundle({'class':k,'test':n},-2)
+   self.assertEqual(m.diagnose(raw,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
  def test_no_readonly_substitute(self):
   k=m.FORMAT;n='actualSupportedPdfPreviewEditVerifySaveCopyReopen';r=full(k).replace(trace(k,n,'STAGE','FORMAT_NATIVE_VERIFY'),trace(k,n,'FAIL','FORMAT_NATIVE_VERIFY','CONTENT_REJECTED'),1);self.reject(k,r)
  def test_pdf_reopen_and_rotated_substeps_are_mandatory(self):
   k=m.FORMAT
   for n in ('actualSupportedPdfPreviewEditVerifySaveCopyReopen','actualUnsupportedRotatedPdfReadOnlyPreview'):
-   seq=m.SEQUENCES[k][n];stages=[x for x in seq if x.startswith('PDF_')]
+   seq=m.SEQUENCES[k][n];stages=[x for x in seq if x.startswith(('PDF_REOPEN_','PDF_ROTATED_'))]
    self.assertEqual(len(stages),9 if 'SupportedPdf' in n else 2)
    for stage in stages:
     i=seq.index(stage)
@@ -77,4 +91,34 @@ class Gate(unittest.TestCase):
    first,second=stages[:2];raw=full(k)
    left=trace(k,n,'STAGE',first);right=trace(k,n,'STAGE',second)
    self.reject(k,raw.replace(left+right,right+left,1))
+ def test_notebook_home_finite_reasons_are_failure_only(self):
+  k=m.NOTEBOOK;n=next(iter(m.SEQUENCES[k]));seq=m.SEQUENCES[k][n];i=seq.index('NATIVE_HOME')
+  for reason in m.NB_HOME_REASONS:
+   raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])+trace(k,n,'FAIL','NATIVE_HOME',reason)+bundle({'class':k,'test':n},-2)
+   result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+   self.assertEqual(result['cases'][n],{'state':'FAILED','stage':'NATIVE_HOME','reason':reason});self.assertNotEqual(result['result'],'PASS')
+   partial=m.diagnose(raw.removesuffix(bundle({'class':k,'test':n},-2)),len(m.SEQUENCES[k]),k)
+   m.validate_summary(partial,k);self.assertEqual(partial['cases'][n]['reason'],reason)
+   # Same finite reason in a different stage or group cannot pass/parse.
+   wrong=raw.replace(trace(k,n,'FAIL','NATIVE_HOME',reason),trace(k,n,'FAIL',seq[i-1],reason),1)
+   self.assertEqual(m.diagnose(wrong,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+   other=m.FORMAT;nn=next(iter(m.SEQUENCES[other]));ss=m.SEQUENCES[other][nn]
+   wrong=bundle({'class':other,'test':nn},1)+trace(other,nn,'BEGIN',ss[0])+trace(other,nn,'FAIL',ss[0],reason)+bundle({'class':other,'test':nn},-2)
+   self.assertEqual(m.diagnose(wrong,len(m.SEQUENCES[other]),other)['protocol'],'INVALID')
+  # Unknown string never escapes parser, even in the right stage.
+  bad=raw.replace(reason,'NB_HOME_UNKNOWN')
+  self.assertEqual(m.diagnose(bad,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+
+ def test_pdf_edit_and_native_substeps_required(self):
+  k=m.FORMAT;n='actualSupportedPdfPreviewEditVerifySaveCopyReopen';seq=m.SEQUENCES[k][n]
+  stages=[x for x in seq if x.startswith(('PDF_EDIT_','PDF_NATIVE_VERIFY_'))]
+  self.assertEqual(len(stages),10)
+  for stage in stages:
+   i=seq.index(stage);raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])+trace(k,n,'FAIL',stage,'UI_NODE_STALE')+bundle({'class':k,'test':n},-2)
+   result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+   self.assertEqual(result['result'],'TEST_FAILURE');self.assertEqual(result['passed'],0)
+   self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':'UI_NODE_STALE'})
+   self.reject(k,full(k).replace(trace(k,n,'STAGE',stage),'',1))
+  left=trace(k,n,'STAGE',stages[0]);right=trace(k,n,'STAGE',stages[1])
+  self.reject(k,full(k).replace(left+right,right+left,1))
 if __name__=='__main__':unittest.main()

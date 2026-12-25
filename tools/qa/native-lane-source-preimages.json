@@ -1031,7 +1031,7 @@
       "before": null
     },
     "host-test/NotebookHomePolicyHostTest.java": {
-      "after": "d029d9fe0bbd8b92dd82a1629b5d3fb6339e942f9b9fe34319b72cc98de8639b",
+      "after": "926a65269c656a5e0e9ccb3fc81edf3a18ca01b3e5ed5099ac00522e8309e78d",
       "before": null
     },
     "host-test/NotebookIndependentCheck.java": {
@@ -1051,7 +1051,7 @@
       "before": "8147cf94f623a10072374007e406974a1da33eafcf9006bb9e78b467f32e8795"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubPdfUiTest.java": {
-      "after": "2065bfceb67c9272366b44e0ca87ddb2cf5a79e370f8ab4ca663f04cc9c35f88",
+      "after": "720631952e83eb4010b4a461914b30da3b900863d83b95b5775b7f241c0702b7",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/FormatIndependent.java": {
@@ -1075,7 +1075,7 @@
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookUiTest.java": {
-      "after": "6f2f960fe0f756bf62bcc7be1610faf83583b1b79329cd107e8a3b79151c8971",
+      "after": "07d68b4cc0ab991a59aa5a6f053be1bc94b2b18a6c6f5c1bfebd2495f4883828",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaLaunchProtocol.java": {
@@ -1087,7 +1087,7 @@
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaNotebookHomePolicy.java": {
-      "after": "756d21582e9ce425ae47646b4e06544edab997280e07a46a10509206d9a0529b",
+      "after": "267e9ac5421da70ba04c5f5931e7dd643eb86e16601ae3fbf6a5b7cc3ac0c905",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaShellLaunch.java": {
@@ -1095,7 +1095,7 @@
       "before": "2dec33979ccb6fae4ca9bbb75b9e9429d0facae329d32c407e5a8330a659a114"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java": {
-      "after": "cdd456138bff0966646f20ffe9116ea065a40b1c9d75c15c6307f4f15fed3ffa",
+      "after": "a4e7028fd7bae23b5f67e7a41bd704bce5d506297e83d080b1af7b59dc3e7646",
       "before": "1e915396c7c0f2da1b4a145330d0c06e3eda02e85ec30a26db95bcebba8fb5f1"
     },
     "tools/qa/NATIVE-FORMAT-FIXTURE-SHA256.json": {
@@ -1107,7 +1107,7 @@
       "before": null
     },
     "tools/qa/test-native-followup-parser.py": {
-      "after": "80686543cd1c2e42b04c1097e4081ae391c57bf4d923072c3e211c3c2c265dc4",
+      "after": "4df7d47d9ca3a0145e98d3be9c6f7cf9ff79166611f54f00945452a865749fd8",
       "before": null
     },
     "tools/qa/test-native-format-fixtures.py": {
@@ -1119,7 +1119,7 @@
       "before": null
     },
     "tools/qa/verify-instrumentation.py": {
-      "after": "0cd4ce69d9a10281ddd2715f49c0586ace8c43ee56d32b5e08a841cef058fc90",
+      "after": "1f03c403ab433d9950fecb9ac71f274684c6189d74ff40bae6506b45a6686d47",
       "before": "1e2e01258e7be9b307e827f9147ac46946af39ba9001d1c7fe07f23cb67fd3e3"
     },
     "tools/qa/verify-native-format-fixtures.py": {

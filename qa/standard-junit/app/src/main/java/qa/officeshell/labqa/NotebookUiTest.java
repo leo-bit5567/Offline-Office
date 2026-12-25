@@ -49,39 +49,117 @@ public final class NotebookUiTest {
         trace.stage(NATIVE_HOME);nativeLaunch.home();
         awaitNotebookHome();
     }
-    private static final String HOME_TAG="office_home",NAV_NOTEBOOKS_TAG="nav_notebooks";
+    private static final String HOME_TAG="office_home",NAV_NOTEBOOKS_TAG="nav_notebooks",COMPACT_NAV_TAG="compact_navigation_bar";
     private static final class HomeNode {
         final QaNotebookHomePolicy.State state;final UiObject2 object;final Rect bounds;
-        HomeNode(QaNotebookHomePolicy.State s,UiObject2 o,Rect b){state=s;object=o;bounds=b;}
+        final String witness;
+        HomeNode(QaNotebookHomePolicy.State s,UiObject2 o,Rect b,String w){state=s;object=o;bounds=b;witness=w;}
     }
     private static final class HomeObservation {
         final QaNotebookHomePolicy.Observation policy;final HomeNode nav,library;
         HomeObservation(QaNotebookHomePolicy.Observation p,HomeNode n,HomeNode l){policy=p;nav=n;library=l;}
         HomeNode action(QaNotebookHomePolicy.Route route){return route==QaNotebookHomePolicy.Route.ENTER_NOTEBOOKS?nav:library;}
     }
-    private static HomeNode absentHomeNode(){return new HomeNode(QaNotebookHomePolicy.State.ABSENT,null,null);}
+    private static HomeNode state(QaNotebookHomePolicy.State s){return new HomeNode(s,null,null,"");}
+    private static HomeNode absentHomeNode(){return state(QaNotebookHomePolicy.State.ABSENT);}
     private static boolean inside(Rect b,Rect within){
         return b!=null&&within!=null&&QaNotebookHomePolicy.inside(b.left,b.top,b.right,b.bottom,within.left,within.top,within.right,within.bottom);
     }
-    private HomeNode homeNode(List<UiObject2> nodes,Rect boundary,boolean action,String exactText,String exactTag) {
+    private HomeNode exactNode(List<UiObject2> nodes,Rect boundary,String exactTag) {
         if(nodes.isEmpty())return absentHomeNode();
-        if(nodes.size()!=1)return new HomeNode(QaNotebookHomePolicy.State.AMBIGUOUS,null,null);
+        if(nodes.size()!=1)return state(QaNotebookHomePolicy.State.AMBIGUOUS);
         UiObject2 o=nodes.get(0);Rect b=o.getVisibleBounds();
-        boolean label=exactText==null||exactText.equals(o.getText());
-        // NavigationBarItem can merge its Text semantics into the tagged
-        // clickable object. Accept the exact label on it or one actual child.
-        if(!label&&NAV_NOTEBOOKS_TAG.equals(exactTag)){
-            List<UiObject2> labels=o.findObjects(By.pkg(APP).text(exactText));
-            label=labels.size()==1&&inside(labels.get(0).getVisibleBounds(),b);
+        if(!APP.equals(o.getApplicationPackage())||(exactTag!=null&&!exactTag.equals(o.getResourceName())))
+            return state(QaNotebookHomePolicy.State.BAD_LABEL);
+        if(!inside(b,boundary))return state(QaNotebookHomePolicy.State.BAD_GEOMETRY);
+        return new HomeNode(QaNotebookHomePolicy.State.READY,o,new Rect(b),exactTag==null?"TEXT":exactTag);
+    }
+    private HomeNode ownedChild(HomeNode parent,String tag){
+        if(parent.state!=QaNotebookHomePolicy.State.READY)return state(QaNotebookHomePolicy.State.BAD_CHILD);
+        HomeNode global=exactNode(device.findObjects(By.pkg(APP).res(tag)),parent.bounds,tag);
+        if(global.state!=QaNotebookHomePolicy.State.READY)return global;
+        HomeNode child=exactNode(parent.object.findObjects(By.pkg(APP).res(tag)),parent.bounds,tag);
+        if(child.state!=QaNotebookHomePolicy.State.READY||!global.bounds.equals(child.bounds))
+            return state(QaNotebookHomePolicy.State.BAD_CHILD);
+        return global;
+    }
+    // Material Button / selectable NavigationBarItem can expose their text
+    // either merged on the actionable node or as a separate child. Project
+    // an exact unique visible label to its nearest enabled clickable ancestor
+    // only within the known native surface, at most three parents.
+    private HomeNode labelAction(HomeNode label,Rect boundary,String exactText,String stopTag,String witness){
+        if(label.state!=QaNotebookHomePolicy.State.READY)return label;
+        if(!exactText.equals(label.object.getText()))return state(QaNotebookHomePolicy.State.BAD_LABEL);
+        UiObject2 n=label.object;
+        for(int depth=0;n!=null&&depth<=3;depth++){
+            Rect b=n.getVisibleBounds();String tag=n.getResourceName();
+            if(!APP.equals(n.getApplicationPackage()))return state(QaNotebookHomePolicy.State.BAD_LABEL);
+            if(!inside(b,boundary)||!inside(label.bounds,b))return state(QaNotebookHomePolicy.State.BAD_GEOMETRY);
+            boolean atBoundary=stopTag!=null&&stopTag.equals(tag);
+            if(atBoundary)return state(QaNotebookHomePolicy.State.BAD_CHILD);
+            if(n.isClickable()){
+                if(!n.isEnabled())return state(QaNotebookHomePolicy.State.DISABLED);
+                if(!QaNotebookHomePolicy.exactLabelAncestor(depth,true,true,true,true,true,false))
+                    return state(QaNotebookHomePolicy.State.BAD_CHILD);
+                return new HomeNode(QaNotebookHomePolicy.State.READY,n,new Rect(b),witness);
+            }
+            n=n.getParent();
         }
-        if(!APP.equals(o.getApplicationPackage())||!label||(exactTag!=null&&!exactTag.equals(o.getResourceName())))
-            return new HomeNode(QaNotebookHomePolicy.State.BAD_LABEL,null,null);
-        if(!inside(b,boundary))return new HomeNode(QaNotebookHomePolicy.State.BAD_GEOMETRY,null,null);
-        if(action&&(!o.isEnabled()||!o.isClickable()))return new HomeNode(QaNotebookHomePolicy.State.DISABLED,null,null);
-        return new HomeNode(QaNotebookHomePolicy.State.READY,o,new Rect(b));
+        return state(QaNotebookHomePolicy.State.NOT_CLICKABLE);
     }
     private HomeNode homeText(String label,Rect screen,boolean action){
-        return homeNode(device.findObjects(By.pkg(APP).text(label)),screen,action,label,null);
+        HomeNode n=exactNode(device.findObjects(By.pkg(APP).text(label)),screen,null);
+        if(n.state!=QaNotebookHomePolicy.State.READY)return n;
+        if(!label.equals(n.object.getText()))return state(QaNotebookHomePolicy.State.BAD_LABEL);
+        if(!action)return n;
+        return labelAction(n,screen,label,null,"TEXT");
+    }
+    private boolean exactTagInBar(HomeNode bar,HomeNode tagged){
+        if(bar.state!=QaNotebookHomePolicy.State.READY||tagged.state!=QaNotebookHomePolicy.State.READY)return false;
+        HomeNode member=exactNode(bar.object.findObjects(By.pkg(APP).res(NAV_NOTEBOOKS_TAG)),bar.bounds,NAV_NOTEBOOKS_TAG);
+        return member.state==QaNotebookHomePolicy.State.READY&&tagged.bounds.equals(member.bounds);
+    }
+    private HomeNode navigation(HomeNode home){
+        if(home.state!=QaNotebookHomePolicy.State.READY)return absentHomeNode();
+        HomeNode tagged=ownedChild(home,NAV_NOTEBOOKS_TAG);
+        if(tagged.state==QaNotebookHomePolicy.State.READY){
+            // Exact tagged clickable node may merge label semantics or expose
+            // one visible exact child. Require the actual tag membership.
+            if("Notebooks".equals(tagged.object.getText())){
+                if(tagged.object.isClickable()){
+                    if(!tagged.object.isEnabled())return state(QaNotebookHomePolicy.State.DISABLED);
+                    return tagged;
+                }
+                // A label/tag-only child can map to a nearest selectable
+                // ancestor only inside the exact compact navigation bar.
+                HomeNode bar=ownedChild(home,COMPACT_NAV_TAG);
+                if(!exactTagInBar(bar,tagged))return state(QaNotebookHomePolicy.State.BAD_CHILD);
+                return labelAction(tagged,bar.bounds,"Notebooks",COMPACT_NAV_TAG,"TAG_PARENT");
+            }
+            HomeNode lab=exactNode(tagged.object.findObjects(By.pkg(APP).text("Notebooks")),tagged.bounds,null);
+            if(lab.state!=QaNotebookHomePolicy.State.READY)return state(lab.state==QaNotebookHomePolicy.State.ABSENT?QaNotebookHomePolicy.State.BAD_LABEL:lab.state);
+            if(tagged.object.isClickable()){
+                if(!tagged.object.isEnabled())return state(QaNotebookHomePolicy.State.DISABLED);
+                return tagged;
+            }
+            // Do not jump to another text target when the exact tag is present.
+            HomeNode bar=ownedChild(home,COMPACT_NAV_TAG);
+            if(!exactTagInBar(bar,tagged))return state(QaNotebookHomePolicy.State.BAD_CHILD);
+            HomeNode projected=labelAction(lab,bar.bounds,"Notebooks",COMPACT_NAV_TAG,"TAG_PARENT");
+            // If tag is merely the inner label, the actionable ancestor must
+            // physically contain that exact tag too.
+            if(projected.state==QaNotebookHomePolicy.State.READY&&!inside(tagged.bounds,projected.bounds))
+                return state(QaNotebookHomePolicy.State.BAD_CHILD);
+            return projected;
+        }
+        if(tagged.state!=QaNotebookHomePolicy.State.ABSENT)return tagged;
+        // Only when the raw nav item tag is genuinely absent, use the unique
+        // exact Notebooks text under the one source-owned compact nav bar.
+        // Never use a package-wide label or the Browse by format card.
+        HomeNode bar=ownedChild(home,COMPACT_NAV_TAG);
+        if(bar.state!=QaNotebookHomePolicy.State.READY)return state(bar.state==QaNotebookHomePolicy.State.ABSENT?QaNotebookHomePolicy.State.BAD_CHILD:bar.state);
+        HomeNode label=exactNode(bar.object.findObjects(By.pkg(APP).text("Notebooks")),bar.bounds,null);
+        return labelAction(label,bar.bounds,"Notebooks",COMPACT_NAV_TAG,"BAR_LABEL");
     }
     private HomeObservation observeNotebookHome() {
         HomeNode absent=absentHomeNode();
@@ -90,25 +168,21 @@ public final class NotebookUiTest {
                         absent.state,absent.state,absent.state,absent.state),absent,absent);
         try{
             Rect screen=new Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight());
-            HomeNode home=homeNode(device.findObjects(By.pkg(APP).res(HOME_TAG)),screen,false,null,HOME_TAG);
-            // Global uniqueness too; require containment within the one exact
-            // OfficeHome root, never the duplicate format-card text.
-            List<UiObject2> navNodes=device.findObjects(By.pkg(APP).res(NAV_NOTEBOOKS_TAG));
-            HomeNode nav=homeNode(navNodes,home.bounds,true,"Notebooks",NAV_NOTEBOOKS_TAG);
-            if(nav.state==QaNotebookHomePolicy.State.READY){
-                List<UiObject2> child=home.object.findObjects(By.pkg(APP).res(NAV_NOTEBOOKS_TAG));
-                if(child.size()!=1||!nav.bounds.equals(child.get(0).getVisibleBounds()))
-                    nav=new HomeNode(QaNotebookHomePolicy.State.AMBIGUOUS,null,null);
-            }
+            HomeNode home=exactNode(device.findObjects(By.pkg(APP).res(HOME_TAG)),screen,HOME_TAG);
+            HomeNode nav=navigation(home);
             HomeNode create=homeText("New notebook",screen,true),importBook=homeText("Import",screen,true);
             HomeNode library=homeText("Library",screen,true),save=homeText("Save copy",screen,true);
+            // The two labels must project to distinct actual controls, not
+            // the same clickable aggregate or overlapping sibling target.
+            if(create.bounds!=null&&importBook.bounds!=null&&Rect.intersects(create.bounds,importBook.bounds))
+                create=state(QaNotebookHomePolicy.State.AMBIGUOUS);
+            if(library.bounds!=null&&save.bounds!=null&&Rect.intersects(library.bounds,save.bounds))
+                library=state(QaNotebookHomePolicy.State.AMBIGUOUS);
             List<UiObject2> cleanNodes=new ArrayList<>(device.findObjects(By.pkg(APP).text(SAVED)));
             cleanNodes.addAll(device.findObjects(By.pkg(APP).text("Export verified")));
-            HomeNode clean=homeNode(cleanNodes,screen,false,null,null);
-            // These controls are only offered for dirty notebook state. Do
-            // not close a notebook even if a stale clean label remains.
+            HomeNode clean=exactNode(cleanNodes,screen,null);
             if(device.hasObject(By.pkg(APP).text("Retry save"))||device.hasObject(By.pkg(APP).text("Keep as new notebook")))
-                clean=new HomeNode(QaNotebookHomePolicy.State.DISABLED,null,null);
+                clean=state(QaNotebookHomePolicy.State.DISABLED);
             boolean foreground=APP.equals(device.getCurrentPackageName());
             return new HomeObservation(new QaNotebookHomePolicy.Observation(foreground,false,home.state,nav.state,
                     create.state,importBook.state,library.state,save.state,clean.state),nav,library);
@@ -117,48 +191,39 @@ public final class NotebookUiTest {
                     absent.state,absent.state,absent.state,absent.state,absent.state),absent,absent);
         }
     }
-    private static QaTrace.Reason homeFailure(QaNotebookHomePolicy.Block block){
-        switch(block){
-            case OTHER_PACKAGE:return LAUNCH_FAILED;
-            case AMBIGUOUS:case LABEL:return CONTROL_LABEL;
-            case GEOMETRY:return NODE_GEOMETRY;
-            case DISABLED:return CONTROL_DISABLED;
-            case STALE:return NODE_TIMEOUT;
-            default:return CONTROL_MISSING;
-        }
-    }
     private void awaitNotebookHome(){
         final long end=SystemClock.uptimeMillis()+WAIT;
-        boolean attempted=false;
-        QaNotebookHomePolicy.Block last=QaNotebookHomePolicy.Block.MISSING;
+        boolean attempted=false,freshChanged=false;
+        QaNotebookHomePolicy.Observation last=observeNotebookHome().policy;
         while(SystemClock.uptimeMillis()<end){
             HomeObservation first=observeNotebookHome();
             QaNotebookHomePolicy.Route route=QaNotebookHomePolicy.route(first.policy,attempted);
             if(route==QaNotebookHomePolicy.Route.READY_LIBRARY)return;
-            last=QaNotebookHomePolicy.block(first.policy);
+            last=first.policy;freshChanged=false;
             if(route==QaNotebookHomePolicy.Route.ENTER_NOTEBOOKS||route==QaNotebookHomePolicy.Route.LEAVE_NOTEBOOK){
-                // Fresh observation and exact same visible geometry before the
-                // sole possible tap. After the tap only library observation
-                // is allowed, even if the UI remains on the original screen.
+                // Fresh observation and exact same visible geometry AND
+                // witness kind before the sole possible action.
                 HomeObservation fresh=observeNotebookHome();
                 QaNotebookHomePolicy.Route now=QaNotebookHomePolicy.route(fresh.policy,attempted);
                 HomeNode before=first.action(route),after=fresh.action(route);
-                if(QaNotebookHomePolicy.sameAction(route,now,before.bounds!=null&&before.bounds.equals(after.bounds),attempted)
+                if(QaNotebookHomePolicy.sameAction(route,now,before.bounds!=null&&before.bounds.equals(after.bounds)&&
+                        before.witness.equals(after.witness),attempted)
                         &&APP.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end){
                     attempted=true;
                     try{
                         QaTrace.require(after.object!=null&&after.object.isEnabled()&&after.object.isClickable()&&
                                 after.bounds.equals(after.object.getVisibleBounds())&&APP.equals(after.object.getApplicationPackage())&&
-                                (route==QaNotebookHomePolicy.Route.ENTER_NOTEBOOKS?
-                                    NAV_NOTEBOOKS_TAG.equals(after.object.getResourceName()):"Library".equals(after.object.getText()))&&
-                                APP.equals(device.getCurrentPackageName()),CONTROL_LABEL);
+                                ("nav_notebooks".equals(after.witness)?NAV_NOTEBOOKS_TAG.equals(after.object.getResourceName()):true)&&
+                                APP.equals(device.getCurrentPackageName()),NB_HOME_TAP_IDENTITY);
                         after.object.click();
-                    }catch(StaleObjectException stale){QaTrace.require(false,NODE_TIMEOUT);}
-                }else last=QaNotebookHomePolicy.block(fresh.policy);
+                    }catch(StaleObjectException stale){QaTrace.require(false,NB_HOME_TAP_STALE);}
+                }else{last=fresh.policy;freshChanged=now==route;}
             }
             SystemClock.sleep(150);
         }
-        QaTrace.require(false,attempted?NODE_TIMEOUT:homeFailure(last));
+        // Fixed enum-only failure; prefix reports whether the sole action
+        // was attempted and identifies the last exact predicate that blocked.
+        QaTrace.require(false,QaTrace.Reason.valueOf(QaNotebookHomePolicy.terminal(last,attempted,freshChanged)));
     }
     private UiObject2 visible(BySelector selector,long timeout){
         UiObject2 object=device.wait(Until.findObject(selector),timeout);
@@ -208,7 +273,23 @@ public final class NotebookUiTest {
     }
     private String create(String title)throws Exception{
         Set<String> before=bookIds();
-        enabled("New notebook").click();text("Create");
+        long end=SystemClock.uptimeMillis()+WAIT;boolean clicked=false;
+        while(SystemClock.uptimeMillis()<end){
+            HomeNode first=null,fresh=null;
+            try{
+                if(APP.equals(device.getCurrentPackageName())){
+                    Rect screen=new Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight());
+                    first=homeText("New notebook",screen,true);fresh=homeText("New notebook",screen,true);
+                }
+            }catch(StaleObjectException stale){first=null;fresh=null;}
+            if(first!=null&&fresh!=null&&first.state==QaNotebookHomePolicy.State.READY&&fresh.state==QaNotebookHomePolicy.State.READY&&
+                    first.bounds.equals(fresh.bounds)&&APP.equals(device.getCurrentPackageName())){
+                QaTrace.require(fresh.object.isEnabled()&&fresh.object.isClickable()&&fresh.bounds.equals(fresh.object.getVisibleBounds()),CONTROL_LABEL);
+                fresh.object.click();clicked=true;break;
+            }
+            SystemClock.sleep(150);
+        }
+        QaTrace.require(clicked,CONTROL_MISSING);text("Create");
         fieldText(0,1,title);enabled("Create").click();
         text("Page 1 / 1");text(SAVED);
         String id=newBookId(before);
