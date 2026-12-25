@@ -13,6 +13,9 @@ SERIAL = 'emulator-5554'
 SERVICES = {'input', 'wifi', 'phone', 'webviewupdate', 'settings'}
 ATTEMPTS = 3
 READINESS_ATTEMPTS = 6
+OFFLINE_ATTEMPTS = 10
+OFFLINE_DETAIL_FIELDS = ("identity", "wifi_status", "wifi_setting", "mobile_setting", "sim_topology", "convergence", "observation", "seen_failures")
+OFFLINE_PROBE_FIELDS = OFFLINE_DETAIL_FIELDS[:5]
 MAX = 131072
 FAILURES = {'ACTIVE_MISSING', 'ACTIVE_MALFORMED', 'ACTIVE_AMBIGUOUS',
             'VERSION_BELOW_MINIMUM', 'OUTPUT_LIMIT', 'DECODE_FAILED', 'INPUT_REFUSED'}
@@ -63,8 +66,10 @@ class Gate:
         self.adb, self.webview, self.status = adb, webview, status
         self.run, self.pause = run, pause
 
-    def mark(self, stage, reason):
-        atomic(self.status, stage + ' ' + reason + '\n')
+    def mark(self, stage, reason, details=None):
+        # Only internally classified finite fields, never command output.
+        suffix = '' if details is None else ' ' + ' '.join(k + '=' + details[k] for k in OFFLINE_DETAIL_FIELDS)
+        atomic(self.status, stage + ' ' + reason + suffix + '\n')
 
     def adb_call(self, *args):
         return self.run([str(self.adb), '-s', SERIAL, *args])
@@ -73,23 +78,37 @@ class Gate:
     def clean(reply):
         return reply.code == 0 and not reply.err
 
-    def identity(self):
-        for args, lines in [
-            (('emu', 'avd', 'name'), ['office-synthetic', 'OK']),
-            (('get-state',), ['device']),
-            (('shell', 'getprop', 'sys.boot_completed'), ['1']),
-            (('shell', 'getprop', 'ro.product.cpu.abi'), ['x86_64']),
-            (('shell', 'getprop', 'ro.build.version.sdk'), ['35']),
-            (('shell', 'wm', 'size'), ['Physical size: 944x1890']),
-            (('shell', 'wm', 'density'), ['Physical density: 420']),
+    @staticmethod
+    def reply_failure(reply):
+        if reply.code == 124:
+            return 'timeout'
+        if not Gate.clean(reply):
+            return 'command_failed'
+        return None
+
+    def identity_detail(self):
+        for name, args, lines in [
+            ('avd_name', ('emu', 'avd', 'name'), ['office-synthetic', 'OK']),
+            ('device_state', ('get-state',), ['device']),
+            ('boot_state', ('shell', 'getprop', 'sys.boot_completed'), ['1']),
+            ('abi', ('shell', 'getprop', 'ro.product.cpu.abi'), ['x86_64']),
+            ('sdk', ('shell', 'getprop', 'ro.build.version.sdk'), ['35']),
+            ('display_size', ('shell', 'wm', 'size'), ['Physical size: 944x1890']),
+            ('display_density', ('shell', 'wm', 'density'), ['Physical density: 420']),
         ]:
             reply = self.adb_call(*args)
-            if not self.clean(reply) or reply.out.splitlines() != lines:
-                return False
-        return True
+            failure = self.reply_failure(reply)
+            if failure is not None:
+                return name + '_' + failure
+            if reply.out.splitlines() != lines:
+                return name + '_mismatch'
+        return 'verified'
 
-    def fail(self, stage, reason):
-        self.mark(stage, reason)
+    def identity(self):
+        return self.identity_detail() == 'verified'
+
+    def fail(self, stage, reason, details=None):
+        self.mark(stage, reason, details)
         raise Refused()
 
     def services_ready(self):
@@ -140,33 +159,87 @@ class Gate:
             self.pause(2)
         self.fail(stage, 'command_failed')
 
+    @staticmethod
+    def wifi_status_detail(reply):
+        failure = Gate.reply_failure(reply)
+        if failure is not None:
+            return failure
+        lines = [line.strip() for line in reply.out.splitlines()]
+        states = [line for line in lines if line in ('Wifi is enabled', 'Wifi is disabled')]
+        if not states:
+            return 'status_missing'
+        if len(states) != 1:
+            return 'status_ambiguous'
+        if states != ['Wifi is disabled']:
+            return 'enabled'
+        if any(line.startswith('Wifi is connected to ') for line in lines):
+            return 'connected'
+        return 'verified'
+
+    @staticmethod
+    def setting_detail(reply):
+        failure = Gate.reply_failure(reply)
+        if failure is not None:
+            return failure
+        lines = reply.out.splitlines()
+        if lines == ['0']:
+            return 'verified'
+        if lines in ([], [''], ['null']):
+            return 'setting_missing'
+        if len(lines) == 1 and re.fullmatch(r'[1-9][0-9]{0,8}', lines[0]):
+            return 'setting_nonzero'
+        return 'setting_malformed'
+
+    @staticmethod
+    def sim_detail(reply):
+        failure = Gate.reply_failure(reply)
+        if failure is not None:
+            return failure
+        value = reply.out.strip()
+        # The existing narrow singleton guard is preserved. An accepted empty
+        # property is not positive proof of actual SIM count/effective APN state.
+        if value in ('', 'ssss'):
+            return 'verified'
+        if value in ('dsds', 'dsda', 'tsts'):
+            return 'multi_sim'
+        return 'topology_unrecognized'
+
     def offline(self):
         self.mark('offline_verify', 'pending')
         reason = 'verification_failed'
         consecutive = 0
-        for attempt in range(ATTEMPTS):
-            if not self.identity():
-                self.fail('offline_verify', 'verification_failed')
+        last_failed = None
+        seen_failures = set()
+        for attempt in range(OFFLINE_ATTEMPTS):
+            identity = self.identity_detail()
+            if identity != 'verified':
+                seen_failures.add('identity')
+                details = dict(identity=identity, wifi_status='not_checked',
+                               wifi_setting='not_checked', mobile_setting='not_checked',
+                               sim_topology='not_checked', convergence='one_read' if consecutive else 'none',
+                               observation='identity_abort',
+                               seen_failures=','.join(k for k in OFFLINE_PROBE_FIELDS if k in seen_failures))
+                # Preserve the original identity gate and top-level failure reason.
+                self.fail('offline_verify', 'verification_failed', details)
             wifi = self.adb_call('shell', 'cmd', 'wifi', 'status')
             wifi_on = self.adb_call('shell', 'settings', 'get', 'global', 'wifi_on')
             data = self.adb_call('shell', 'settings', 'get', 'global', 'mobile_data')
             sim = self.adb_call('shell', 'getprop', 'persist.radio.multisim.config')
-            # API35 WifiShellCommand prints one explicit enabled/disabled line.
-            lines = [line.strip() for line in wifi.out.splitlines()]
-            states = [line for line in lines if line in ('Wifi is enabled', 'Wifi is disabled')]
-            # Android's status labels any non-enabled state disabled, so also
-            # require the persisted setting and two consecutive readbacks.
-            # Global mobile_data is only singleton for single-SIM; refuse DSDS/DSDA.
-            if (self.clean(wifi) and states == ['Wifi is disabled'] and
-                    not any(line.startswith('Wifi is connected to ') for line in lines) and
-                    self.clean(wifi_on) and wifi_on.out.splitlines() == ['0'] and
-                    self.clean(data) and data.out.splitlines() == ['0'] and
-                    self.clean(sim) and sim.out.strip() in ('', 'ssss')):
+            checks = dict(identity=identity, wifi_status=self.wifi_status_detail(wifi),
+                          wifi_setting=self.setting_detail(wifi_on),
+                          mobile_setting=self.setting_detail(data),
+                          sim_topology=self.sim_detail(sim))
+            # Exactly the existing readback predicates, now named individually.
+            # Two consecutive valid observations are still mandatory; never
+            # retry with settings writes or change SIM/profile settings.
+            if all(value == 'verified' for value in checks.values()):
                 consecutive += 1
                 if consecutive == 2:
                     return
             else:
                 consecutive = 0
+                last_failed = checks
+                seen_failures.update(k for k,v in checks.items() if v != 'verified')
             replies = (wifi, wifi_on, data, sim)
             if any(r.code == 124 for r in replies):
                 reason = 'timeout'
@@ -174,9 +247,15 @@ class Gate:
                 reason = 'command_failed'
             else:
                 reason = 'verification_failed'
-            if attempt + 1 < ATTEMPTS:
+            if attempt + 1 < OFFLINE_ATTEMPTS:
                 self.pause(2)
-        self.fail('offline_verify', reason)
+        # When the final read passed but did not converge twice, show the most
+        # recent failed vector explicitly as previous_failure, not final values.
+        details = dict(last_failed if consecutive else checks)
+        details.update(convergence='one_read' if consecutive else 'none',
+                       observation='previous_failure' if consecutive else 'last_attempt',
+                       seen_failures=','.join(k for k in OFFLINE_PROBE_FIELDS if k in seen_failures))
+        self.fail('offline_verify', reason, details)
 
     def execute(self):
         self.ready()

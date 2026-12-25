@@ -36,6 +36,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(report.parse(b"complete verified\n"),("complete","verified"))
         for raw in [b"private file\n",b"unlock private account\n",b"wifi_disable ACTIVE_MISSING\n",b"complete pending\n",b"unlock verified\n",b"complete verified\nreadiness pending\n",b"webview_verify VERIFIED\n",b"unlock command_failed",b"unlock command_failed\nsecret",b"\xff",b"x"*129]:
             with self.assertRaises(ValueError):report.parse(raw)
+    def test_offline_details_strict_enum_mask_and_reason_validation(self):
+        multi=b"offline_verify timeout identity=verified wifi_status=timeout wifi_setting=verified mobile_setting=command_failed sim_topology=verified convergence=none observation=last_attempt seen_failures=wifi_status,mobile_setting\n"
+        previous=b"offline_verify verification_failed identity=verified wifi_status=verified wifi_setting=verified mobile_setting=setting_missing sim_topology=verified convergence=one_read observation=previous_failure seen_failures=wifi_status,mobile_setting\n"
+        abort=b"offline_verify verification_failed identity=display_density_timeout wifi_status=not_checked wifi_setting=not_checked mobile_setting=not_checked sim_topology=not_checked convergence=none observation=identity_abort seen_failures=identity\n"
+        for raw in (multi,previous,abort):
+            stage,reason,d=report.parse_details(raw);self.assertEqual(stage,"offline_verify");self.assertIsNotNone(d)
+            p=self.root/"status";p.write_bytes(raw)
+            out=subprocess.run(["python3",str(HERE/"report-postboot-status.py"),str(p)],capture_output=True,text=True)
+            self.assertEqual(out.returncode,0);self.assertIn("Synthetic radio settings observation",out.stdout)
+            self.assertIn("seen_failures="+d["seen_failures"],out.stdout)
+        for raw in (multi.replace(b"timeout identity",b"verification_failed identity"),multi.replace(b"wifi_status=timeout",b"wifi_status=PRIVATE_SSID"),multi.replace(b"seen_failures=wifi_status,mobile_setting",b"seen_failures=mobile_setting,wifi_status"),multi.replace(b"seen_failures=wifi_status,mobile_setting",b"seen_failures=wifi_status"),multi.replace(b"seen_failures=wifi_status,mobile_setting",b"seen_failures=wifi_status,wifi_status,mobile_setting"),multi.replace(b"identity=verified",b"identity=verified identity=verified"),multi.replace(b"offline_verify",b"wifi_disable"),previous.replace(b"convergence=one_read",b"convergence=none"),abort.replace(b"wifi_status=not_checked",b"wifi_status=verified"),multi.replace(b"observation=last_attempt",b"observation=identity_abort"),multi[:-1]+b" raw=PRIVATE_PATH\n",b"x"*(report.MAX_BYTES+1)):
+            with self.assertRaises(ValueError):report.parse_details(raw)
     def test_status_file_symlink_hardlink_and_missing(self):
         p=self.root/"status";p.write_bytes(b"wifi_disable command_failed\n")
         self.assertEqual(report.read(p),("wifi_disable","command_failed"))
@@ -76,8 +88,9 @@ case "$*" in
  "shell svc wifi disable") if [ "$FAIL_AT" = wifi_disable ];then echo PRIVATE_ADB_ERROR >&2;exit 20;fi;;
  "shell svc data disable") if [ "$FAIL_AT" = data_disable ];then echo PRIVATE_ADB_ERROR >&2;exit 20;fi;;
  "shell cmd wifi status") printf 'Wifi is disabled\\nWifi is not connected\\n';;
- "shell settings get global mobile_data"|"shell settings get global wifi_on") echo 0;;
- "shell getprop persist.radio.multisim.config") echo "";;
+ "shell settings get global mobile_data") if [ "$FAIL_AT" = offline_verify ];then echo null;else echo 0;fi;;
+ "shell settings get global wifi_on") if [ "$FAIL_AT" = offline_verify ];then echo 2;else echo 0;fi;;
+ "shell getprop persist.radio.multisim.config") if [ "$FAIL_AT" = offline_verify ];then echo dsds;else echo "";fi;;
  "shell dumpsys webviewupdate")
   if [ "$FAIL_AT" = webview_dump ];then echo PRIVATE_ADB_ERROR >&2;exit 20;fi
   if [ "$FAIL_AT" = webview_verify ];then echo 'Current WebView package (name, version): (private.provider, 91.0)';else echo 'Current WebView package (name, version): (private.provider, 124.0)';fi;;
@@ -85,18 +98,25 @@ case "$*" in
 esac
 """)
         adb.chmod(0o700)
-        for stage,reason in [("unlock","command_failed"),("wifi_disable","command_failed"),("data_disable","command_failed"),("webview_dump","command_failed"),("webview_verify","VERSION_BELOW_MINIMUM"),("complete","verified")]:
+        for stage,reason in [("unlock","command_failed"),("wifi_disable","command_failed"),("data_disable","command_failed"),("offline_verify","verification_failed"),("webview_dump","command_failed"),("webview_verify","VERSION_BELOW_MINIMUM"),("complete","verified")]:
             work=self.root/stage;work.mkdir()
             env=dict(os.environ,ANDROID_HOME=str(sdk),FAIL_AT=stage)
-            run=subprocess.run(["python3",str(HERE/"synthetic-avd-postboot.py"),str(adb),str(work/"webview.txt"),str(work/"postboot-status.txt")],env=env,capture_output=True,text=True,timeout=10)
+            run=subprocess.run(["python3",str(HERE/"synthetic-avd-postboot.py"),str(adb),str(work/"webview.txt"),str(work/"postboot-status.txt")],env=env,capture_output=True,text=True,timeout=35 if stage=="offline_verify" else 10)
             self.assertEqual(run.returncode,0 if stage=="complete" else 1);self.assertEqual(run.stdout+run.stderr,"")
             self.assertEqual(report.read(work/"postboot-status.txt"),(stage,reason))
             out=subprocess.run(["python3",str(HERE/"report-postboot-status.py"),str(work/"postboot-status.txt")],capture_output=True,text=True)
-            self.assertEqual(out.stdout,f"- Synthetic postboot: {stage} / {reason}\n")
+            if stage=="offline_verify":
+                self.assertIn(f"- Synthetic postboot: {stage} / {reason}\n",out.stdout)
+                self.assertIn("seen_failures=wifi_setting,mobile_setting,sim_topology",out.stdout)
+                self.assertIn("mobile_setting=setting_missing",out.stdout)
+                self.assertIn("sim_topology=multi_sim",out.stdout)
+                self.assertFalse((work/"webview.txt").exists())
+            else:self.assertEqual(out.stdout,f"- Synthetic postboot: {stage} / {reason}\n")
             self.assertNotIn("private.provider",out.stdout+out.stderr)
     def test_actual_finish_fixed_status_exit_and_cleanup(self):
         script=(HERE/"run-public-qa.sh").read_text();fn="finish(){"+script.split("finish(){",1)[1].split("\n}\ntrap finish EXIT",1)[0]+"\n}\n"
-        for raw,expected,rc,phase in [(b"unlock command_failed\n","unlock / command_failed",20,"emulator_postboot"),(b"wifi_disable timeout\n","wifi_disable / timeout",124,"emulator_postboot"),(b"data_disable command_failed\n","data_disable / command_failed",20,"emulator_postboot"),(b"webview_dump command_failed\n","webview_dump / command_failed",20,"emulator_postboot"),(b"webview_verify VERSION_BELOW_MINIMUM\n","webview_verify / VERSION_BELOW_MINIMUM",1,"emulator_postboot"),(b"complete verified\n","complete / verified",0,"complete"),(None,"unavailable",1,"emulator_postboot"),(None,"not_run",1,"gradle_build"),(b"webview_verify private-account-path\n","unavailable",20,"emulator_postboot")]:
+        offline=b"offline_verify verification_failed identity=verified wifi_status=verified wifi_setting=setting_nonzero mobile_setting=setting_missing sim_topology=multi_sim convergence=none observation=last_attempt seen_failures=wifi_setting,mobile_setting,sim_topology\n"
+        for raw,expected,rc,phase in [(offline,"offline_verify / verification_failed",1,"emulator_postboot"),(b"unlock command_failed\n","unlock / command_failed",20,"emulator_postboot"),(b"wifi_disable timeout\n","wifi_disable / timeout",124,"emulator_postboot"),(b"data_disable command_failed\n","data_disable / command_failed",20,"emulator_postboot"),(b"webview_dump command_failed\n","webview_dump / command_failed",20,"emulator_postboot"),(b"webview_verify VERSION_BELOW_MINIMUM\n","webview_verify / VERSION_BELOW_MINIMUM",1,"emulator_postboot"),(b"complete verified\n","complete / verified",0,"complete"),(None,"unavailable",1,"emulator_postboot"),(None,"not_run",1,"gradle_build"),(b"webview_verify private-account-path\n","unavailable",20,"emulator_postboot")]:
             work=self.root/"work";work.mkdir()
             if raw is not None:(work/"postboot-status.txt").write_bytes(raw)
             (work/"webview.txt").write_text("PRIVATE_PROVIDER_DATA");(work/"log.txt").write_text("PRIVATE_ADB_LOGS")
@@ -104,5 +124,9 @@ esac
             run=subprocess.run(["bash","-c","set -uo pipefail\nexec 3>&1\n"+fn+"trap finish EXIT\nexit "+str(rc)],env=env,capture_output=True,text=True)
             self.assertEqual(run.returncode,rc,run.stderr)
             self.assertIn("- Synthetic postboot: "+expected,run.stdout);self.assertIn(f"- Exit status: {rc}",run.stdout)
+            if raw==offline:
+                self.assertIn("Synthetic radio settings observation",run.stdout)
+                self.assertIn("seen_failures=wifi_setting,mobile_setting,sim_topology",run.stdout)
+
             self.assertNotIn("PRIVATE_",run.stdout+run.stderr);self.assertNotIn("private-account-path",run.stdout+run.stderr);self.assertFalse(work.exists())
 if __name__=="__main__":unittest.main()
