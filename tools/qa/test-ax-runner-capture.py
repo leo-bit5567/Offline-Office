@@ -80,7 +80,7 @@ esac
             if summary.exists():summary.unlink()
             self.junitraw.write_text(raw);self.axraw.write_text(axraw)
             env=dict(self.env,ADB=str(self.adb),WORK=str(self.root),LOG=str(self.root/"private-log"),APP_SHA="a"*64,APP_SIGNER="b"*64)
-            p=subprocess.run(["bash","-c","set -uo pipefail\n"+fn+"run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3; rc=$?; printf '%s %s\\n' \"$rc\" \"$PASSED_DOCX\"; exit \"$rc\""],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
+            p=subprocess.run(["bash","-c","set -uo pipefail\nsource tools/qa/qa-work-deadline.sh\nqa_work_start\n"+fn+"run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3; rc=$?; printf '%s %s\\n' \"$rc\" \"$PASSED_DOCX\"; exit \"$rc\""],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
             self.assertEqual(p.returncode,expected,p.stderr);self.assertEqual(p.stdout.strip(),f"{expected} {passed}")
             self.assertEqual(self.calls.exists(),call)
             s=json.loads(summary.read_text());self.assertEqual(s["status"],status);self.assertEqual(s["scope"],scope)

@@ -72,7 +72,7 @@ class Protocol(unittest.TestCase):
                 raw.write_text(text)
                 if summary.exists():summary.unlink()
                 env=dict(os.environ,ADB=str(adb),WORK=str(root),LOG=str(log),FAKE_RAW=str(raw),FAKE_RC=str(rc),APP_SHA="a"*64,APP_SIGNER="b"*64)
-                p=subprocess.run(["bash","-c","set -uo pipefail\n"+fn+"run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3; rc=$?; printf '%s %s\\n' \"$rc\" \"$PASSED_DOCX\"; exit \"$rc\""],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
+                p=subprocess.run(["bash","-c","set -uo pipefail\nsource tools/qa/qa-work-deadline.sh\nqa_work_start\n"+fn+"run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3; rc=$?; printf '%s %s\\n' \"$rc\" \"$PASSED_DOCX\"; exit \"$rc\""],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
                 self.assertEqual(p.returncode,expected,p.stderr);self.assertEqual(p.stdout.strip(),f"{expected} {passed}");self.assertTrue(summary.is_file());self.assertEqual(json.loads(summary.read_text())["passed"],passed)
 
 if __name__=="__main__":unittest.main()

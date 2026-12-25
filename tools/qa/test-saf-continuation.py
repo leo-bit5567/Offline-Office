@@ -32,6 +32,7 @@ class Eligibility(unittest.TestCase):
 class ShellFlow(unittest.TestCase):
  def test_actual_bottom_sequence_and_init_with_fake_adb(self):
   script=(HERE/"run-public-qa.sh").read_text();init="prepare_saf_group(){"+script.split("prepare_saf_group(){",1)[1].split("\n}\nrun_runtime(){",1)[0]+"\n}\n";bottom="PHASE=visible_docx\n"+script.split("\n}\nPHASE=visible_docx\n",1)[1]
+  checkpoint=script.split('exec 3>&1\n',1)[1].split('finish(){',1)[0]
   mock='''run_runtime(){
  if [[ "$1" == docx ]];then
    printf 'docx\\n' >>"$CALLS";DOCX_COMMAND="$DOCX_CMD";DOCX_PARSER="$DOCX_PARSE";PASSED_DOCX="$DOCX_COUNT";return "$DOCX_EXIT"
@@ -55,7 +56,7 @@ esac
    def run(raw,docx_rc=1,command="OK",parser="REFUSED",docx_count=2,saf_rc=0,saf_count=6,init_fail="",export_fail="",hash_bad=False):
     calls.write_text("");rawpath.write_text(raw);summary.write_text(json.dumps(report(raw,124 if command=="TIMEOUT" else 1 if command=="ADB_COMMAND_EXIT" else 0)))
     env=dict(os.environ,ADB=str(adb),PY=str(py),WORK=str(root),LOG=str(log),FIXTURE=str(fixture),ORIGINAL_SHA="f"*64 if hash_bad else hashlib.sha256(fixture.read_bytes()).hexdigest(),CALLS=str(calls),DOCX_CMD=command,DOCX_PARSE=parser,DOCX_COUNT=str(docx_count),DOCX_EXIT=str(docx_rc),SAF_COUNT=str(saf_count),SAF_EXIT=str(saf_rc),INIT_FAIL=init_fail,EXPORT_FAIL=export_fail)
-    code='set -euo pipefail\nSTATUS=FAILED; PASSED_DOCX=0; PASSED_INDEPENDENT=0; PASSED_SAF=0\nsleep(){ :; }\ntrap \'rc=$?; printf "%s|%s|%s|%s|%s|%s\\n" "$STATUS" "$PHASE" "$PASSED_DOCX" "$PASSED_INDEPENDENT" "$PASSED_SAF" "$rc"\' EXIT\n'+init+mock+bottom
+    code='set -euo pipefail\nsource tools/qa/qa-work-deadline.sh\nqa_work_start\nSTATUS=FAILED; PASSED_DOCX=0; PASSED_INDEPENDENT=0; PASSED_SAF=0\nsleep(){ :; }\ntrap \'rc=$?; printf "%s|%s|%s|%s|%s|%s\\n" "$STATUS" "$PHASE" "$PASSED_DOCX" "$PASSED_INDEPENDENT" "$PASSED_SAF" "$rc"\' EXIT\nexec 3>/dev/null\n'+checkpoint+'CHECKPOINT_PHASE=install\n'+init+mock+bottom
     proc=subprocess.run(["bash","-c",code],cwd=HERE.parent.parent,env=env,capture_output=True,text=True,timeout=20)
     return proc.returncode,proc.stdout.strip(),calls.read_text().splitlines()
    successful=run(fixtures.good(v.DOCX),0,"OK","PASS",3);self.assertEqual(successful[0],0);self.assertEqual(successful[1],"PASS|complete|3|1|6|0");self.assertIn("saf",successful[2]);self.assertIn("pull",successful[2]);self.assertIn("verify",successful[2])

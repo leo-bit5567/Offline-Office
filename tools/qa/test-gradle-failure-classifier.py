@@ -138,7 +138,7 @@ class Detail(unittest.TestCase):
         self.assertNotIn("-Porg.gradle.dependency.verification=",flags)
         self.assertEqual(flags.count("--dependency-verification=strict"),1)
         self.assertEqual(script.count("-Porg.gradle.dependency.verification.console=verbose"),1)
-        self.assertIn('if "$G" "$@" >"$private_log" 2>&1;then',script)
+        self.assertIn('if qa_bounded 1800 "$G" "$@" >"$private_log" 2>&1;then',script)
         self.assertIn('cat "$private_log" >>"$LOG"',script)
     def test_actual_checked_gradle_and_finish_preserve_exit_privacy(self):
         script=(ROOT/"tools/qa/run-public-qa.sh").read_text()
@@ -159,7 +159,7 @@ class Detail(unittest.TestCase):
                 raw.write_text(text+"\nPRIVATE_ACCOUNT_PATH")
                 work=root/"work";work.mkdir()
                 env=dict(os.environ,HERE=str(ROOT/"tools/qa"),WORK=str(work),LOG=str(work/"private-log"),G=str(g),FAKE_RAW=str(raw),FAKE_RC=str(code),ADB="",EMU_PID="",PHASE="gradle_build",STATUS="FAILED",ACCEL="0",DISPLAY_PROFILE="not_run",GRADLE_SUBSTAGE="app_gradle",GRADLE_FAILURE="not_applicable",PASSED_JVM="0",PASSED_DOCX="0",PASSED_SAF="0",PASSED_INDEPENDENT="0",DOCX_COMMAND="not_run",DOCX_PARSER="not_run",SAF_COMMAND="not_run",SAF_PARSER="not_run",SUMMARY_PATH="")
-                run=subprocess.run(["bash","-c","set -euo pipefail\nexec 3>&1\n"+finish+checked+"trap finish EXIT\nchecked_gradle --dependency-verification=strict -Porg.gradle.dependency.verification.console=verbose\n"],cwd=ROOT,env=env,capture_output=True,text=True)
+                run=subprocess.run(["bash","-c","set -euo pipefail\nsource tools/qa/qa-work-deadline.sh\nqa_work_start\nexec 3>&1\n"+finish+checked+"trap finish EXIT\nchecked_gradle --dependency-verification=strict -Porg.gradle.dependency.verification.console=verbose\n"],cwd=ROOT,env=env,capture_output=True,text=True)
                 self.assertEqual(run.returncode,code,run.stderr);self.assertIn(f"- Exit status: {code}",run.stdout)
                 self.assertIn("- Gradle verification detail: "+reason,run.stdout)
                 if component:self.assertIn("component "+component,run.stdout)

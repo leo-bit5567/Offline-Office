@@ -65,10 +65,11 @@ class Tests(unittest.TestCase):
         # Exact postdisplay shell stanza using a fake python executable. Nonzero
         # helper code must terminate before install and must not be hidden.
         stanza=text[text.index("PHASE=emulator_postboot\n"):text.index("PHASE=install\n",text.index("PHASE=emulator_postboot\n"))]
+        checkpoint=text.split('exec 3>&1\n',1)[1].split('finish(){',1)[0]
         fake=self.root/"python3";fake.write_text('#!/bin/sh\n[ "$1" = tools/qa/synthetic-avd-postboot.py ] || exit 99\nprintf "wifi_disable command_failed\\n" > "$4"\nexit "$FAKE_RC"\n');fake.chmod(0o700)
         for rc in (0,20,124):
             env=dict(os.environ,PATH=str(self.root)+os.pathsep+os.environ["PATH"],ADB="fake-adb",WORK=str(self.root),LOG=str(self.root/"private-log"),FAKE_RC=str(rc))
-            run=subprocess.run(["bash","-c","set -euo pipefail\n"+stanza+"printf 'INSTALL_REACHED\\n'"],env=env,capture_output=True,text=True)
+            run=subprocess.run(["bash","-c","set -euo pipefail\nsource tools/qa/qa-work-deadline.sh\nqa_work_start\nexec 3>/dev/null\n"+checkpoint+"CHECKPOINT_PHASE=emulator_display_profile\n"+stanza+"printf 'INSTALL_REACHED\\n'"],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
             self.assertEqual(run.returncode,rc,run.stderr);self.assertEqual(run.stdout,"INSTALL_REACHED\n" if rc==0 else "")
     def test_actual_peer_helper_cli_with_fake_adb(self):
         sdk=self.root/"sdk";adb=sdk/"platform-tools"/"adb";adb.parent.mkdir(parents=True)

@@ -108,7 +108,7 @@ esac
             if self.calls.exists():self.calls.unlink()
             self.raw.write_text(text);self.junit.write_text(raw)
             env=dict(self.env,ADB=str(self.adb),WORK=str(self.root),LOG=str(self.root/"private-log"),APP_SHA="a"*64,APP_SIGNER="b"*64)
-            run=subprocess.run(["bash","-c","set -uo pipefail\n"+fn+"run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3; rc=$?; printf '%s %s\\n' \"$rc\" \"$PASSED_DOCX\"; exit \"$rc\""],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
+            run=subprocess.run(["bash","-c","set -uo pipefail\nsource tools/qa/qa-work-deadline.sh\nqa_work_start\n"+fn+"run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3; rc=$?; printf '%s %s\\n' \"$rc\" \"$PASSED_DOCX\"; exit \"$rc\""],cwd=HERE.parent.parent,env=env,capture_output=True,text=True)
             self.assertEqual(run.returncode,code,run.stderr);self.assertEqual(run.stdout.strip(),f"{code} {passed}")
             self.assertEqual(self.calls.exists(),called)
             s=json.loads((self.root/"docx-marker-summary.json").read_text());self.assertEqual(s["status"],status)
