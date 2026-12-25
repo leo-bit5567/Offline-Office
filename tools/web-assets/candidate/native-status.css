@@ -7,14 +7,17 @@
 }
 
 
-/* The native WebView is the editor's viewport. Resolve height against that
-   viewport directly instead of depending on a percentage-height root chain.
-   vh is the older WebView fallback; dvh follows dynamic viewport changes
-   when supported. A definite zero flex basis keeps the three existing
-   column allocations independent of percentage-basis resolution. */
+/* The native WebView is the editor's viewport. Its measured layout height
+   can be positive even when percentage or viewport units resolve to zero.
+   Prefer the validated pixel property; retain vh/dvh as older/newer
+   fallback units. Never anchor to pinch-dependent visual viewport height.
+   A definite zero flex basis keeps the existing column allocations. */
 html.docx-native-channel, body.docx-native-channel {
  height:100vh;
- height:100dvh;
+ height:var(--docx-native-layout-height,100vh);
+}
+@supports (height:100dvh) {
+ html.docx-native-channel, body.docx-native-channel { height:var(--docx-native-layout-height,100dvh); }
 }
 body.docx-native-channel > main#editor,
 body.docx-native-channel > main#editor > .docxedit-wrap,

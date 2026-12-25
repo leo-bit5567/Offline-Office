@@ -1,5 +1,5 @@
 {
-  "assets/index-CBz3o7e2.js": [
+  "assets/index-CKWzx83R.js": [
     {
       "id": "\u0000vite/modulepreload-polyfill.js",
       "renderedLength": 1185
@@ -409,8 +409,12 @@
       "renderedLength": 0
     },
     {
+      "id": "native-viewport.js",
+      "renderedLength": 1563
+    },
+    {
       "id": "src.js",
-      "renderedLength": 8785
+      "renderedLength": 8953
     },
     {
       "id": "index.html",

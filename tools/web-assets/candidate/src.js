@@ -4,14 +4,17 @@ import { unzipSync } from 'fflate';
 import DOMPurify from 'dompurify';
 import './style.css';
 import './native-status.css';
+import {installNativeLayoutHeight} from './native-viewport.js';
 const maxBytes=2*1024*1024, maxInflated=24*1024*1024;
 const mount=document.querySelector('#editor'), status=document.querySelector('#status'), saveBtn=document.querySelector('#save');
 const nativeChannel=window.AndroidDocChannel;
 if(nativeChannel && !window.AndroidDocBridge)window.AndroidDocBridge={ready:()=>nativeChannel.postMessage(JSON.stringify({type:'ready'})),error:(message)=>nativeChannel.postMessage(JSON.stringify({type:'error',message:String(message)})),saveBase64:(base64)=>nativeChannel.postMessage(JSON.stringify({type:'saveBase64',base64}))};
 const statusHeader=status.parentElement;
+let refreshNativeLayout=null;
 if (nativeChannel) {
  saveBtn.hidden=true; document.documentElement.classList.add('docx-native-channel'); document.body.classList.add('docx-native-channel');
  statusHeader.tabIndex=0;
+ refreshNativeLayout=installNativeLayoutHeight(window,document.documentElement);
 }
 let editor=null, busy=false, fileName='document.docx';
 const show=s=>{if(status.textContent!==s){status.textContent=s;if(nativeChannel)statusHeader.scrollTop=0;}};
@@ -45,12 +48,14 @@ function validate(bytes){
  return files;
 }
 async function openBytes(bytes,name){
+ refreshNativeLayout?.();
  const files=validate(bytes);editor?.destroy();editor=null;mount.replaceChildren();saveBtn.disabled=true;fileName=name||'document.docx';
  editor=createRichEditor(mount,sanitizedAdapter(bytes,files),{author:'Local editor',fileName,assist:false,fonts:{remote:false,local:false},spellcheck:false,paginated:true,onChange:()=>{show('Unsaved edits');nativeChannel?.postMessage(JSON.stringify({type:'dirty'}))},onSave:()=>{if(!nativeChannel)void save().catch(()=>{})}});
  if(editor.isReadOnly()){editor.destroy();editor=null;mount.replaceChildren();throw Error('DOCX could not be opened for safe editing.');}
  show('DOCX opened • local editing');saveBtn.disabled=false;
 }
 async function open(url){
+ refreshNativeLayout?.();
  if(busy)throw Error('Editor is busy.');busy=true;saveBtn.disabled=true;
  try {const u=new URL(url,location.href);if(u.origin!==location.origin||u.pathname!=='/document/current.docx'||u.search||u.hash)throw Error('Invalid local document URL.');const resp=await fetch(u,{cache:'no-store',credentials:'omit',redirect:'error'});if(!resp.ok)throw Error('Unable to read local document.');if(Number(resp.headers.get('content-length'))>maxBytes)throw Error('DOCX exceeds 2 MiB.');const reader=resp.body.getReader(), chunks=[];let total=0;while(true){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes){await reader.cancel();throw Error('DOCX exceeds 2 MiB.');}chunks.push(value)}const bytes=new Uint8Array(total);let n=0;for(const c of chunks){bytes.set(c,n);n+=c.length}await openBytes(bytes,'document.docx');}
  catch(e){report(e);throw e}finally{busy=false;saveBtn.disabled=!editor;}

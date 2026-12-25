@@ -28,11 +28,11 @@ def reveal_failure_wire():
 def dom_data():
     d={"trigger":"POST_REVEAL","request_delay":"LE_1000","status":"COMPLETE"}
     for k in cap.DOM_FIELDS:
-        d[k]="LE_360" if cap.dom_choices(k) in (cap.DOM_SIZE,cap.DOM_CSS_HEIGHT) else "ONE" if cap.dom_choices(k) in (cap.DOM_SCALE,cap.DOM_ZOOM) else "COMPLETE" if k in {"chrome_status","root_status"} else "FLEX" if k=="body_display" else "ZERO_PERCENT" if k.endswith("_basis") else "POSITIVE" if k.endswith("_grow") else "HIDDEN" if cap.dom_choices(k)==cap.DOM_OVERFLOW else "ZERO" if cap.dom_choices(k)==cap.DOM_OFFSET else "INSIDE" if cap.dom_choices(k)==cap.DOM_RELATION else "ALIGNED" if k=="page_footprint" else "TARGET" if k=="hit" else "KNOWN_ONLY"
+        d[k]="LE_360" if cap.dom_choices(k) in (cap.DOM_SIZE,cap.DOM_CSS_HEIGHT) else "ONE" if cap.dom_choices(k) in (cap.DOM_SCALE,cap.DOM_ZOOM) else "COMPLETE" if k in {"chrome_status","root_status"} else "FLEX" if k=="body_display" else "BOTH" if k in {"lock_classes","lock_match"} else "LE_360" if k.startswith("lock_") else "ZERO_PERCENT" if k.endswith("_basis") else "POSITIVE" if k.endswith("_grow") else "HIDDEN" if cap.dom_choices(k)==cap.DOM_OVERFLOW else "ZERO" if cap.dom_choices(k)==cap.DOM_OFFSET else "INSIDE" if cap.dom_choices(k)==cap.DOM_RELATION else "ALIGNED" if k=="page_footprint" else "TARGET" if k=="hit" else "KNOWN_ONLY"
     return d
 def dom_wire(d=None):
     d=dom_data() if d is None else d
-    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_DOM4 "+" ".join(k+"="+d[k] for k in cap.DOM_KEYS)+"\n"
+    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_DOM5 "+" ".join(k+"="+d[k] for k in cap.DOM_KEYS)+"\n"
 
 def no_reveal_first(**kwargs):
     fields=dict(ax="NO_TEXT",ax_path="NONE",color="SHAPE_REJECTED",color_shape="NO_COLOR",color_scale="HIGH",color_viewport="LARGE")
@@ -79,7 +79,7 @@ esac
         self.assertEqual(enum("QaTargetRevealPolicy.java","Code"),cap.REVEAL)
         for name,expected in (("Status",cap.VIEWPORT_STATUS),("Size",cap.SIZE),("Relation",cap.RELATION),("Edge",cap.EDGE),("Unclip",cap.UNCLIP),("ScrollClip",cap.SCROLL_CLIP),("Change",cap.CHANGE),("Identity",cap.IDENTITY),("Raster",cap.RASTER),("Presence",cap.PRESENCE)):
             self.assertEqual(enum("QaViewportEvidence.java",name),expected)
-        for name,expected in (("Status",cap.DOM_STATUS),("Size",cap.DOM_SIZE),("Relation",cap.DOM_RELATION),("Scale",cap.DOM_SCALE),("Overflow",cap.DOM_OVERFLOW),("Offset",cap.DOM_OFFSET),("Hit",cap.DOM_HIT),("Ancestor",cap.DOM_ANCESTOR),("Footprint",cap.DOM_FOOTPRINT),("Trigger",cap.DOM_TRIGGER),("RequestDelay",cap.DOM_DELAY),("ZoomBand",cap.DOM_ZOOM),("ChromeStatus",cap.DOM_CHROME),("CssHeight",cap.DOM_CSS_HEIGHT),("LayoutMode",cap.DOM_LAYOUT),("FlexBasis",cap.DOM_FLEX_BASIS),("FlexGrow",cap.DOM_FLEX_GROW)):
+        for name,expected in (("Status",cap.DOM_STATUS),("Size",cap.DOM_SIZE),("Relation",cap.DOM_RELATION),("Scale",cap.DOM_SCALE),("Overflow",cap.DOM_OVERFLOW),("Offset",cap.DOM_OFFSET),("Hit",cap.DOM_HIT),("Ancestor",cap.DOM_ANCESTOR),("Footprint",cap.DOM_FOOTPRINT),("Trigger",cap.DOM_TRIGGER),("RequestDelay",cap.DOM_DELAY),("ZoomBand",cap.DOM_ZOOM),("ChromeStatus",cap.DOM_CHROME),("CssHeight",cap.DOM_CSS_HEIGHT),("LayoutMode",cap.DOM_LAYOUT),("FlexBasis",cap.DOM_FLEX_BASIS),("FlexGrow",cap.DOM_FLEX_GROW),("LockClasses",cap.DOM_LOCK_CLASSES),("LockValue",cap.DOM_LOCK_VALUE),("LockMatch",cap.DOM_LOCK_MATCH)):
             # DOM size tokens include digits; exact inventory checked separately.
             text=(root/"QaDomFailureDiagnostic.java").read_text();actual=set(re.findall(r"\b[A-Z][A-Z_0-9]+\b",text.split("enum "+name+" {",1)[1].split("}",1)[0]));self.assertEqual(actual,expected)
         source=(root/"DocxSmokeTest.java").read_text()
@@ -191,7 +191,7 @@ esac
         d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL",header_box_h="LE_220",header_client_h="LE_220",header_scroll_h="LE_360",header_oy="AUTO",header_y="ZERO",native_text_zoom="LE_150_PERCENT",native_font_scale="ONE")
         valid=cap.interpret((prefix+dom_wire(d)).encode(),1,0)
         self.assertEqual(valid["status"],"OBSERVED")
-        self.assertEqual(valid["schema"],8)
+        self.assertEqual(valid["schema"],9)
         self.assertIn("CSS px, box/client/scroll heights",cap.report(valid))
         for key,value in (("native_text_zoom","130"),("native_font_scale","NOT_CHECKED"),("header_scroll_h","LE_90"),("header_box_h","NOT_CHECKED"),("chrome_status","UNAVAILABLE"),("rich_main_box_h","raw"),("header_oy","PRIVATE")):
             bad=dict(d);bad[key]=value
@@ -199,11 +199,11 @@ esac
         unavailable=dict(d,chrome_status="UNAVAILABLE")
         unavailable.update({k:"NOT_CHECKED" for k in cap.CHROME_FIELDS})
         self.assertEqual(cap.interpret((prefix+dom_wire(unavailable)).encode(),1,0)["status"],"OBSERVED")
-        self.assertEqual(cap.interpret((prefix+dom_wire(d).replace("QA_DOM4","QA_DOM3")).encode(),1,0)["status"],"MALFORMED")
+        self.assertEqual(cap.interpret((prefix+dom_wire(d).replace("QA_DOM5","QA_DOM4")).encode(),1,0)["status"],"MALFORMED")
         self.assertEqual(cap.interpret((prefix+dom_wire(d).replace(" header_box_h=LE_220","")).encode(),1,0)["status"],"MALFORMED")
     def test_root_budget_classes_and_independent_optional_groups(self):
         prefix=no_reveal_failure_wire()
-        d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL",html_box_h="ZERO",html_computed_h="ZERO",html_client_h="LE_540",body_box_h="ZERO",body_client_h="ZERO",body_computed_h="ZERO",body_display="FLEX",host_main_basis="ZERO_PERCENT",host_main_grow="POSITIVE",wrap_basis="ZERO_PX",wrap_grow="ZERO",rich_main_basis="AUTO")
+        d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL",html_box_h="ZERO",html_computed_h="ZERO",html_client_h="LE_540",body_box_h="ZERO",body_client_h="ZERO",body_computed_h="ZERO",body_display="FLEX",host_main_basis="ZERO_PERCENT",host_main_grow="POSITIVE",wrap_basis="ZERO_PX",wrap_grow="ZERO",rich_main_basis="AUTO",lock_inline="ABSENT",lock_html_computed="ABSENT",lock_body_computed="ABSENT",lock_match="NOT_APPLICABLE")
         valid=cap.interpret((prefix+dom_wire(d)).encode(),1,0)
         self.assertEqual(valid["status"],"OBSERVED")
         self.assertIn("resolved computed heights",cap.report(valid))
@@ -217,6 +217,24 @@ esac
             tampered=dict(optional);tampered[fields[0]]="ZERO"
             self.assertEqual(cap.interpret((prefix+dom_wire(tampered)).encode(),1,0)["status"],"MALFORMED")
         self.assertEqual(cap.interpret((prefix+dom_wire(d).replace(" body_display=FLEX","")).encode(),1,0)["status"],"MALFORMED")
+    def test_lock_contract_finite_without_implying_source_history(self):
+        prefix=no_reveal_failure_wire()
+        d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL",html_client_h="LE_540",layout_h="LE_540",lock_inline="LE_540",lock_html_computed="LE_540",lock_body_computed="LE_540",lock_match="BOTH")
+        valid=cap.interpret((prefix+dom_wire(d)).encode(),1,0)
+        self.assertEqual(valid["status"],"OBSERVED")
+        self.assertIn("current match not source history",cap.report(valid))
+        for key,value in (("lock_classes","RAW"),("lock_inline","440px"),("lock_html_computed","ZERO"),("lock_body_computed","NOT_CHECKED"),("lock_match","NOT_APPLICABLE"),("lock_inline","LE_360"),("html_client_h","ZERO"),("layout_h","LE_360")):
+            bad=dict(d);bad[key]=value
+            self.assertEqual(cap.interpret((prefix+dom_wire(bad)).encode(),1,0)["status"],"MALFORMED")
+        for inline in ("ABSENT","INVALID"):
+            absent=dict(d,lock_inline=inline,lock_match="NOT_APPLICABLE")
+            self.assertEqual(cap.interpret((prefix+dom_wire(absent)).encode(),1,0)["status"],"OBSERVED")
+            absent["lock_match"]="DIFFERENT"
+            self.assertEqual(cap.interpret((prefix+dom_wire(absent)).encode(),1,0)["status"],"MALFORMED")
+        # A stale previously-valid value might differ despite same buckets.
+        stale=dict(d,lock_match="DIFFERENT")
+        self.assertEqual(cap.interpret((prefix+dom_wire(stale)).encode(),1,0)["status"],"OBSERVED")
+        self.assertEqual(cap.interpret((prefix+dom_wire(d).replace(" lock_match=BOTH","")).encode(),1,0)["status"],"MALFORMED")
     def test_terminal_dom_is_not_an_interaction_or_acceptance_route(self):
         root=HERE.parent.parent/"qa/standard-junit/app/src/main/java/qa/officeshell/labqa"
         source=(root/"DocxSmokeTest.java").read_text().split("private MarkerPoint visibleMarker(",1)[1].split("private void hideImeIfVisible(",1)[0]

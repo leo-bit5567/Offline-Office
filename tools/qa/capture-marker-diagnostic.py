@@ -165,16 +165,22 @@ DOM_CSS_HEIGHT=DOM_SIZE|{"AUTO","OTHER"}
 DOM_LAYOUT=set("NOT_CHECKED FLEX INLINE_FLEX GRID INLINE_GRID BLOCK NONE OTHER".split())
 DOM_FLEX_BASIS=set("NOT_CHECKED AUTO CONTENT ZERO_PX POSITIVE_PX ZERO_PERCENT POSITIVE_PERCENT INVALID OTHER".split())
 DOM_FLEX_GROW=set("NOT_CHECKED INVALID ZERO POSITIVE".split())
-ROOT_FIELDS=("html_box_h","html_client_h","html_computed_h","body_box_h","body_client_h","body_computed_h","body_display")
+DOM_LOCK_CLASSES=set("NOT_CHECKED BOTH HTML_ONLY BODY_ONLY NEITHER".split())
+DOM_LOCK_VALUE=set("NOT_CHECKED ABSENT INVALID LE_90 LE_220 LE_360 LE_540 GT_540".split())
+DOM_LOCK_MATCH=set("NOT_CHECKED NOT_APPLICABLE BOTH CLIENT_ONLY INNER_ONLY DIFFERENT".split())
+ROOT_FIELDS=("html_box_h","html_client_h","html_computed_h","body_box_h","body_client_h","body_computed_h","body_display","lock_classes","lock_inline","lock_html_computed","lock_body_computed","lock_match")
 CHROME_FIELDS=("header_box_h","header_client_h","header_scroll_h","header_oy","header_y","status_box_h","host_main_box_h","wrap_box_h","toolbar_box_h","rich_main_box_h","footer_box_h","host_main_basis","host_main_grow","wrap_basis","wrap_grow","rich_main_basis","rich_main_grow")
 DOM_FIELDS=("native_w","native_h","visible_w","visible_h","native_text_zoom","native_font_scale","layout_w","layout_h","visual_w","visual_h","visual_scale","desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y","pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint","target_desk","target_pagebox","target_viewport","hit","clip_ancestors","chrome_status")+CHROME_FIELDS+("root_status",)+ROOT_FIELDS
 DOM_TRIGGER={"POST_REVEAL","NO_REVEAL_TERMINAL"}
 DOM_DELAY={"LE_250","LE_1000","LE_3000","GT_3000"}
 DOM_KEYS=("trigger","request_delay","status")+DOM_FIELDS
-DOM_WIRE=re.compile(PREFIX+r"QA_DOM4 "+" ".join(key+r"=([A-Z_0-9]+)" for key in DOM_KEYS)+r"\s*")
+DOM_WIRE=re.compile(PREFIX+r"QA_DOM5 "+" ".join(key+r"=([A-Z_0-9]+)" for key in DOM_KEYS)+r"\s*")
 def dom_choices(k):
     if k in {"native_text_zoom","native_font_scale"}:return DOM_ZOOM
     if k in {"chrome_status","root_status"}:return DOM_CHROME
+    if k=="lock_classes":return DOM_LOCK_CLASSES
+    if k=="lock_match":return DOM_LOCK_MATCH
+    if k.startswith("lock_"):return DOM_LOCK_VALUE
     if k.endswith("_computed_h"):return DOM_CSS_HEIGHT
     if k=="body_display":return DOM_LAYOUT
     if k.endswith("_basis"):return DOM_FLEX_BASIS
@@ -225,6 +231,10 @@ def validate_dom(d,viewport,rows,a,r):
             if any(d[k]!="NOT_CHECKED" for k in ROOT_FIELDS):raise ValueError()
         elif d["root_status"]=="COMPLETE":
             if any(d[k]=="NOT_CHECKED" for k in ROOT_FIELDS):raise ValueError()
+            if (d["lock_inline"] in {"ABSENT","INVALID"})!=(d["lock_match"]=="NOT_APPLICABLE"):raise ValueError()
+            # Exact match booleans can imply matching buckets but not conversely.
+            if d["lock_match"] in {"BOTH","CLIENT_ONLY"} and d["lock_inline"]!=d["html_client_h"]:raise ValueError()
+            if d["lock_match"] in {"BOTH","INNER_ONLY"} and d["lock_inline"]!=d["layout_h"]:raise ValueError()
             # Root clientHeight may reflect viewport, not html border box: no rank comparison.
         else:raise ValueError()
         for p in ("desk","pagebox"):
@@ -234,9 +244,9 @@ def validate_dom(d,viewport,rows,a,r):
     return d
 
 def result(allowed,required,status,rows=None,viewport=None,dom=None):
-    return {"schema":8,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport,"dom":dom}
+    return {"schema":9,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport,"dom":dom}
 def validate(s):
-    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport","dom"} or type(s["schema"]) is not int or s["schema"]!=8 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
+    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport","dom"} or type(s["schema"]) is not int or s["schema"]!=9 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
     a,r=s["allowed"],s["required"]
     if type(a) is not int or type(r) is not int or not 0<=r<=a<=3 or a-r>1 or s["status"] not in STATUS or (a==0)!=(s["status"]=="NOT_APPLICABLE"):raise ValueError()
     rows=s["observations"]
@@ -325,7 +335,8 @@ def report(s):
             lines.append("- DOCX chrome: "+" / ".join(k+"="+d[k] for k in group))
         lines.append("- DOCX flex budget (diagnostic only; computed basis/grow classes): "+" / ".join(k+"="+d[k] for k in CHROME_FIELDS[11:]))
         lines.append("- DOCX root budget (diagnostic only; CSS px, box/client/resolved computed heights): "+d["root_status"])
-        lines.append("- DOCX root: "+" / ".join(k+"="+d[k] for k in ROOT_FIELDS))
+        lines.append("- DOCX root: "+" / ".join(k+"="+d[k] for k in ROOT_FIELDS[:7]))
+        lines.append("- DOCX viewport lock (diagnostic only; fixed property CSS px buckets, current match not source history): "+" / ".join(k+"="+d[k] for k in ROOT_FIELDS[7:]))
     return "\n".join(lines)
 def unique_object(pairs):
     result={}

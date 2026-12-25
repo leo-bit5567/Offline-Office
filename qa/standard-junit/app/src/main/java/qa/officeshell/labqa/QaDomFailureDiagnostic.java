@@ -33,6 +33,9 @@ final class QaDomFailureDiagnostic {
     enum LayoutMode { NOT_CHECKED, FLEX, INLINE_FLEX, GRID, INLINE_GRID, BLOCK, NONE, OTHER }
     enum FlexBasis { NOT_CHECKED, AUTO, CONTENT, ZERO_PX, POSITIVE_PX, ZERO_PERCENT, POSITIVE_PERCENT, INVALID, OTHER }
     enum FlexGrow { NOT_CHECKED, INVALID, ZERO, POSITIVE }
+    enum LockClasses { NOT_CHECKED, BOTH, HTML_ONLY, BODY_ONLY, NEITHER }
+    enum LockValue { NOT_CHECKED, ABSENT, INVALID, LE_90, LE_220, LE_360, LE_540, GT_540 }
+    enum LockMatch { NOT_CHECKED, NOT_APPLICABLE, BOTH, CLIENT_ONLY, INNER_ONLY, DIFFERENT }
     enum Relation { NOT_CHECKED, INVALID, INSIDE, ABOVE, BELOW, LEFT, RIGHT, OUTSIDE_DIAGONAL, PARTIAL_X, PARTIAL_Y, PARTIAL_BOTH }
     enum Scale { NOT_CHECKED, INVALID, LT_ONE, ONE, GT_ONE, OTHER }
     enum Overflow { NOT_CHECKED, HIDDEN, CLIP, AUTO, SCROLL, VISIBLE, OTHER }
@@ -43,7 +46,7 @@ final class QaDomFailureDiagnostic {
     private static final String APP="org.example.officeshell.office.qa", ACTIVITY="org.example.officeshell.MainActivity";
     private static final String URL="https://appassets.androidplatform.net/assets/docx/index.html";
     private static final int MAX_VIEWS=768,MAX_DEPTH=24; private static final long WAIT_MS=6000;
-    private static final String[] KEYS={"layout_w","layout_h","visual_w","visual_h","visual_scale","desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y","pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint","target_desk","target_pagebox","target_viewport","hit","clip_ancestors","chrome_status","header_box_h","header_client_h","header_scroll_h","header_oy","header_y","status_box_h","host_main_box_h","wrap_box_h","toolbar_box_h","rich_main_box_h","footer_box_h","host_main_basis","host_main_grow","wrap_basis","wrap_grow","rich_main_basis","rich_main_grow","root_status","html_box_h","html_client_h","html_computed_h","body_box_h","body_client_h","body_computed_h","body_display"};
+    private static final String[] KEYS={"layout_w","layout_h","visual_w","visual_h","visual_scale","desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y","pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint","target_desk","target_pagebox","target_viewport","hit","clip_ancestors","chrome_status","header_box_h","header_client_h","header_scroll_h","header_oy","header_y","status_box_h","host_main_box_h","wrap_box_h","toolbar_box_h","rich_main_box_h","footer_box_h","host_main_basis","host_main_grow","wrap_basis","wrap_grow","rich_main_basis","rich_main_grow","root_status","html_box_h","html_client_h","html_computed_h","body_box_h","body_client_h","body_computed_h","body_display","lock_classes","lock_inline","lock_html_computed","lock_body_computed","lock_match"};
     // Fixed source, fixed literal synthetic paragraph, no document/string interpolation,
     // no selection change, scroll, DOM write, bridge call, request or storage access.
     static final String SCRIPT="""
@@ -59,6 +62,9 @@ final class QaDomFailureDiagnostic {
         const flexBasis=s=>{if(s==='auto')return 'AUTO';if(s==='content')return 'CONTENT';let unit=s.endsWith('px')?'PX':s.endsWith('%')?'PERCENT':null;if(!unit)return 'OTHER';let n=cssNumber(s.slice(0,unit==='PX'?-2:-1));return !Number.isFinite(n)||n<0?'INVALID':(n===0?'ZERO_':'POSITIVE_')+unit;};
         const flexGrow=s=>{let n=cssNumber(s);return !Number.isFinite(n)||n<0?'INVALID':n===0?'ZERO':'POSITIVE';};
         const display=s=>({flex:'FLEX','inline-flex':'INLINE_FLEX',grid:'GRID','inline-grid':'INLINE_GRID',block:'BLOCK',none:'NONE'})[s]||'OTHER';
+        const lockNumber=s=>{let v=s.trim();if(v==='')return null;if(!/^[0-9]+px$/.test(v))return NaN;let n=Number(v.slice(0,-2));return Number.isSafeInteger(n)&&n>0?n:NaN;};
+        const lockValue=n=>n===null?'ABSENT':S(n);
+        const lockMatch=(n,c,i)=>{if(!Number.isFinite(n))return 'NOT_APPLICABLE';let a=n===c,b=n===i;return a&&b?'BOTH':a?'CLIENT_ONLY':b?'INNER_ONLY':'DIFFERENT';};
         const one=s=>{let a=document.querySelectorAll(s);return a.length===1?a[0]:null;};
         const doc=one('.docxedit-doc'),desk=one('.docxedit-scroll'),box=one('.docxedit-pagebox'),page=one('.docxedit-page'),main=one('main');
         if(!doc||!desk||!box||!page||!main||!desk.contains(box)||!box.contains(page)||!page.contains(doc)||!main.contains(desk))return 'DOM_UNAVAILABLE';
@@ -79,10 +85,13 @@ final class QaDomFailureDiagnostic {
           chrome=['COMPLETE',h(hdr),S(hdr.clientHeight),S(hdr.scrollHeight),F(getComputedStyle(hdr).overflowY),O(hdr.scrollTop),h(status),h(host),h(wrap),h(toolbar),h(richMain),h(footer),...flex(host),...flex(wrap),...flex(richMain)];
         }
         const html=one('html'),body=one('html > body');
-        let root=['UNAVAILABLE',...Array(7).fill('NOT_CHECKED')];
+        let root=['UNAVAILABLE',...Array(12).fill('NOT_CHECKED')];
         if(html&&body&&html===document.documentElement&&body===document.body&&body.parentElement===html){
           const hc=getComputedStyle(html),bc=getComputedStyle(body);
-          root=['COMPLETE',S(html.getBoundingClientRect().height),S(html.clientHeight),cssHeight(hc.height),S(body.getBoundingClientRect().height),S(body.clientHeight),cssHeight(bc.height),display(bc.display)];
+          const lock='--docx-native-layout-height',nativeClass='docx-native-channel';
+          let a=html.classList.contains(nativeClass),b=body.classList.contains(nativeClass),n=lockNumber(html.style.getPropertyValue(lock));
+          let classes=a&&b?'BOTH':a?'HTML_ONLY':b?'BODY_ONLY':'NEITHER';
+          root=['COMPLETE',S(html.getBoundingClientRect().height),S(html.clientHeight),cssHeight(hc.height),S(body.getBoundingClientRect().height),S(body.clientHeight),cssHeight(bc.height),display(bc.display),classes,lockValue(n),lockValue(lockNumber(hc.getPropertyValue(lock))),lockValue(lockNumber(bc.getPropertyValue(lock))),lockMatch(n,html.clientHeight,innerHeight)];
         }
         return ['COMPLETE',S(innerWidth),S(innerHeight),S(vv.width),S(vv.height),V(vv.scale),S(desk.clientWidth),S(desk.clientHeight),S(desk.scrollWidth),S(desk.scrollHeight),F(ds.overflowX),F(ds.overflowY),O(desk.scrollLeft),O(desk.scrollTop),S(box.clientWidth),S(box.clientHeight),S(box.scrollWidth),S(box.scrollHeight),F(bs.overflowX),F(bs.overflowY),O(box.scrollLeft),O(box.scrollTop),F(ms.overflowX),F(ms.overflowY),O(main.scrollLeft),O(main.scrollTop),scale,footprint,R(rect,dr),R(rect,br),R(rect,vp),hit,other?'OTHER_PRESENT':known?'KNOWN_ONLY':'NONE',...chrome,...root].join(' ');
       }catch(e){return 'ERROR';}})()
@@ -98,6 +107,9 @@ final class QaDomFailureDiagnostic {
     }
     private static boolean enumField(String key,String value){
         try{if(key.equals("chrome_status")||key.equals("root_status"))return ChromeStatus.valueOf(value)!=ChromeStatus.NOT_CHECKED;
+            if(key.equals("lock_classes"))return LockClasses.valueOf(value)!=LockClasses.NOT_CHECKED;
+            if(key.equals("lock_match"))return LockMatch.valueOf(value)!=LockMatch.NOT_CHECKED;
+            if(key.startsWith("lock_"))return LockValue.valueOf(value)!=LockValue.NOT_CHECKED;
             if(key.endsWith("_computed_h"))return CssHeight.valueOf(value)!=CssHeight.NOT_CHECKED;
             if(key.equals("body_display"))return LayoutMode.valueOf(value)!=LayoutMode.NOT_CHECKED;
             if(key.endsWith("_basis"))return FlexBasis.valueOf(value)!=FlexBasis.NOT_CHECKED;
@@ -184,7 +196,7 @@ final class QaDomFailureDiagnostic {
         try{if(!main.post(task)||!completed.await(WAIT_MS,TimeUnit.MILLISECONDS)){live.set(false);main.removeCallbacks(task);observed=Result.fail(Status.TIMEOUT);}else observed=result.get();}
         catch(InterruptedException e){Thread.currentThread().interrupt();live.set(false);main.removeCallbacks(task);observed=Result.fail(Status.ERROR);}
         if(observed==null)observed=Result.fail(Status.ERROR);
-        StringBuilder line=new StringBuilder("QA_DOM4 trigger=").append(trigger.name()).append(" request_delay=").append(delay.name()).append(" status=").append(observed.status.name()).append(" native_w=").append(observed.nativeW.name()).append(" native_h=").append(observed.nativeH.name()).append(" visible_w=").append(observed.visibleW.name()).append(" visible_h=").append(observed.visibleH.name()).append(" native_text_zoom=").append(observed.textZoom.name()).append(" native_font_scale=").append(observed.fontScale.name());
+        StringBuilder line=new StringBuilder("QA_DOM5 trigger=").append(trigger.name()).append(" request_delay=").append(delay.name()).append(" status=").append(observed.status.name()).append(" native_w=").append(observed.nativeW.name()).append(" native_h=").append(observed.nativeH.name()).append(" visible_w=").append(observed.visibleW.name()).append(" visible_h=").append(observed.visibleH.name()).append(" native_text_zoom=").append(observed.textZoom.name()).append(" native_font_scale=").append(observed.fontScale.name());
         for(int i=0;i<KEYS.length;i++)line.append(' ').append(KEYS[i]).append('=').append(observed.fields==null?"NOT_CHECKED":observed.fields[i]);
         Log.i("OfflineOfficeMarker",line.toString());return observed.safe();
     }

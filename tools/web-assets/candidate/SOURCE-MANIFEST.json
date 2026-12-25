@@ -5,7 +5,7 @@
     {
       "path": "tools/web-assets/candidate/ASSET-SHA256SUMS",
       "bytes": 6727,
-      "sha256": "3c3b5da9d138814e5ae7343085b9e0436d44724dab6d73f8945381e02fdef43e"
+      "sha256": "3b53a673a43957ed74a3bfe1ac02adc4d4af19b2046e0852e16343451960e9fc"
     },
     {
       "path": "tools/web-assets/candidate/ATTRIBUTION.md",
@@ -24,8 +24,8 @@
     },
     {
       "path": "tools/web-assets/candidate/RUNTIME-GRAPH.json",
-      "bytes": 10670,
-      "sha256": "dc0ef631a38f988491500373fba2bf80e686e6ffcc69a5f1437c69b4ecbcdb3b"
+      "bytes": 10746,
+      "sha256": "4621f71f21575eef21c1f995220969e220268f561ff1d5a1cf17ed74826859be"
     },
     {
       "path": "tools/web-assets/candidate/SBOM-runtime-candidate.json",
@@ -34,13 +34,18 @@
     },
     {
       "path": "tools/web-assets/candidate/build-candidate.sh",
-      "bytes": 1199,
-      "sha256": "8e690418ccedcf29b80469b2af15d35a99dba92e5fea931f67e0ebeb15f65b3a"
+      "bytes": 1218,
+      "sha256": "a1c22f01e61d067dbc944f2cc475ac373927b6c2bc4d4b6854a533e7b404084c"
     },
     {
       "path": "tools/web-assets/candidate/native-status.css",
-      "bytes": 1164,
-      "sha256": "8f7ad0dc2f410af73541ae928b176271a97dd464dd9cb90e42f49c2dca7fb51d"
+      "bytes": 1329,
+      "sha256": "82a9013eb1d2ffc9b408e1627743f1f1bdc93c83d639d1db105294180afec3ec"
+    },
+    {
+      "path": "tools/web-assets/candidate/native-viewport.js",
+      "bytes": 1680,
+      "sha256": "d7e03f012394df5d75bcbe769841a03e56abf6672f5368110e3edb22fc97ccab"
     },
     {
       "path": "tools/web-assets/candidate/notes-preservation.patch",
@@ -74,13 +79,18 @@
     },
     {
       "path": "tools/web-assets/candidate/src.js",
-      "bytes": 8023,
-      "sha256": "7186c0161e8ff9648a7cb0eebae25c75d7f18285c5e8b378a3106286f8d7f7de"
+      "bytes": 8250,
+      "sha256": "b3f71c7706a6910dc60d7bc7950fb93fa3a338dcf8e1c69077e456438401aad7"
     },
     {
       "path": "tools/web-assets/candidate/test-guardrails.py",
       "bytes": 4655,
       "sha256": "bcbe5ccf3029aa36dc780d92123c6c3d3e4f3ca54dbc1191d26524d2f1a2de82"
+    },
+    {
+      "path": "tools/web-assets/candidate/test-native-viewport.mjs",
+      "bytes": 3921,
+      "sha256": "3136f50cbfc49e7ef9fc6e0dedc92f1e8eea8426d9344483704bb52de6af35e5"
     },
     {
       "path": "tools/web-assets/candidate/test-note-and-symbol.py",
