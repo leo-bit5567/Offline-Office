@@ -1,0 +1,65 @@
+name: Native synthetic Android QA (manual only)
+run-name: Native synthetic QA / ${{ inputs.cohort }} / ${{ inputs.reviewed_commit }}
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_commit:
+        description: "Exact reviewed 40-character native candidate commit SHA"
+        required: true
+        type: string
+      review_lock_sha256:
+        description: "Exact reviewed tools/qa/review-lock.json SHA-256"
+        required: true
+        type: string
+      acknowledgment:
+        description: "Enter SYNTHETIC-QA-ONLY-FREE-RUNNER after review"
+        required: true
+        default: "NO"
+        type: string
+      cohort:
+        description: "One independent fresh-AVD native cohort"
+        type: choice
+        required: true
+        options:
+          - NOTEBOOK
+          - FORMAT
+permissions:
+  contents: read
+concurrency:
+  group: offline-office-public-native-synthetic-qa
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/native-runtime' && github.repository == 'leo-bit5567/Offline-Office' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Native review gate
+        env:
+          REQUESTED_COMMIT: ${{ inputs.reviewed_commit }}
+          ACKNOWLEDGMENT: ${{ inputs.acknowledgment }}
+          REVIEW_LOCK_SHA: ${{ inputs.review_lock_sha256 }}
+          COHORT: ${{ inputs.cohort }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ACKNOWLEDGMENT" == SYNTHETIC-QA-ONLY-FREE-RUNNER ]]
+          [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$REQUESTED_COMMIT" == "$GITHUB_SHA" ]]
+          [[ "$REVIEW_LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$COHORT" == NOTEBOOK || "$COHORT" == FORMAT ]]
+      - name: Checkout exact dispatched source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Native synthetic QA (no uploaded binaries or logs)
+        env:
+          REQUESTED_COMMIT: ${{ inputs.reviewed_commit }}
+          ACKNOWLEDGMENT: ${{ inputs.acknowledgment }}
+          REVIEW_LOCK_SHA: ${{ inputs.review_lock_sha256 }}
+          COHORT: ${{ inputs.cohort }}
+        shell: bash
+        run: bash tools/qa/run-native-public-qa.sh "$REQUESTED_COMMIT" "$ACKNOWLEDGMENT" "$REVIEW_LOCK_SHA" "$COHORT"

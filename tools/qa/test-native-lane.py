@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Private host/mock checks only. This never launches ADB, CI or an emulator."""
+import copy,hashlib,importlib.util,json,os,pathlib,shutil,subprocess,sys,tempfile,unittest,zipfile,warnings
+from pathlib import Path
+HERE=Path(__file__).parent
+
+def mod(name):
+    p=HERE/(name+'.py');s=importlib.util.spec_from_file_location(name,p);x=importlib.util.module_from_spec(s);s.loader.exec_module(x);return x
+lane=mod('verify-native-lane-source');assets=mod('verify-native-runner-assets')
+# Test uses actual locally regenerated six pinned assets, never downloads or device results.
+if len(sys.argv)!=3:raise SystemExit('usage: test-native-lane.py VERIFIED_GENERATED_ASSET_DIR NF_SOURCE_TOOLS_DIR')
+GENERATED=Path(sys.argv.pop(1)).absolute(); NF=Path(sys.argv.pop(1)).absolute(); m=json.loads((HERE/'native-lane-source-preimages.json').read_text())
+
+def lock():
+    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update(m['lane_additions']);d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
+    return {'source_sha256':d,'tools':copy.deepcopy(m['baseline_tools']),'outputs':copy.deepcopy(m['baseline_outputs'])}
+class Source(unittest.TestCase):
+    def test_exact(self):self.assertTrue(lane.validate(lock(),m))
+    def test_changed_production(self):
+        x=lock();key=next(k for k in x['source_sha256'] if k.startswith('app/'));x['source_sha256'][key]='0'*64
+        with self.assertRaises(ValueError):lane.validate(x,m)
+    def test_changed_old_workflow(self):
+        x=lock();x['source_sha256']['tools/qa/run-public-qa.sh']='0'*64
+        with self.assertRaises(ValueError):lane.validate(x,m)
+    def test_missing_extra_delta(self):
+        for add in (False,True):
+            x=lock();k=next(iter(m['lane_additions']))
+            if add:x['source_sha256']['extra.txt']='0'*64
+            else:del x['source_sha256'][k]
+            with self.assertRaises(ValueError):lane.validate(x,m)
+    def test_changed_tools_outputs(self):
+        for key in ('tools','outputs'):
+            x=lock();x[key]={}
+            with self.assertRaises(ValueError):lane.validate(x,m)
+    def test_previous_hash(self):
+        bad=copy.deepcopy(m);k=next(iter(bad['native_overlay']));bad['native_overlay'][k]['before']='0'*64
+        with self.assertRaises(ValueError):lane.validate(lock(),bad)
+class Asset(unittest.TestCase):
+    def setUp(self):self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.p=Path(self.temp.name);self.apk=self.p/'fake-test.apk';self.want=assets.expected(NF)
+    def fake(self,alter=None):
+        with zipfile.ZipFile(self.apk,'w') as z:
+            z.writestr('classes.dex',b'not an APK; synthetic ZIP gate test only')
+            for k in self.want:
+                if alter=='missing' and k.endswith('fake.pdf'):continue
+                raw=(GENERATED/k.removeprefix('assets/')).read_bytes()
+                if alter=='changed' and k.endswith('fake.pdf'):raw=b'bad'
+                z.writestr(k,raw)
+            if alter=='extra':z.writestr('assets/extra.txt',b'x')
+            if alter=='duplicate':
+                with warnings.catch_warnings():warnings.simplefilter('ignore');z.writestr('assets/office-rich.docx',b'x')
+    def test_exact(self):self.fake();assets.verify(self.apk,NF)
+    def test_negatives(self):
+        for a in ('missing','extra','changed','duplicate'):
+            self.fake(a)
+            with self.assertRaises(ValueError):assets.verify(self.apk,NF)
+    def test_export_inventory(self):
+        p=self.p/'exports';p.mkdir();(p/'epub-output.epub').write_bytes(b'test');(p/'pdf-output.pdf').write_bytes(b'test');assets.verify_exports(p)
+        (p/'extra').write_bytes(b'x')
+        with self.assertRaises(ValueError):assets.verify_exports(p)
+        (p/'extra').unlink();(p/'epub-output.epub').unlink();(p/'epub-output.epub').symlink_to(p/'pdf-output.pdf')
+        with self.assertRaises(ValueError):assets.verify_exports(p)
+class Static(unittest.TestCase):
+    def test_workflow(self):
+        t=(HERE.parent.parent/'.github/workflows/native-synthetic-qa.yml').read_text()
+        for text in ('workflow_dispatch:','refs/heads/qa/native-runtime','runs-on: ubuntu-24.04','timeout-minutes: 90','contents: read','persist-credentials: false','actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5','run-native-public-qa.sh','NOTEBOOK','FORMAT'):self.assertIn(text,t)
+        for text in ('push:','pull_request:','schedule:','upload-artifact','integrated-runtime','self-hosted'):self.assertNotIn(text,t)
+    def test_shell(self):
+        p=HERE/'run-native-public-qa.sh';subprocess.run(['bash','-n',str(p)],check=True);s=p.read_text()
+        self.assertEqual(s.count(' shell am instrument '),1);self.assertEqual(s.count('-avd office-synthetic -accel on'),1)
+        for text in ('refs/heads/qa/native-runtime','verify-native-lane-source.py','verify-native-runner-assets.py','preflight.py" review','--dependency-verification=strict','check-provider-sdk-licenses.py','qa-work-deadline.sh','host_export_verified','onb_in_device_verified','verify-epub-pdf-results.py','PASSED_JVM" == 117','verify-apk-assets.py','synthetic-avd-postboot.py','qa_bounded "$NATIVE_CAP"','QA_CLEANUP1'):self.assertIn(text,s)
+        for text in ('run_runtime docx','run_runtime saf','settings put','sdkmanager --licenses','--dependency-verification=off','refs/heads/qa/integrated-runtime'):self.assertNotIn(text,s)
+class RunnerTail(unittest.TestCase):
+    """Exercise actual native runtime tail with fake adb and real parser; never launch a device."""
+    def raw(self,cohort):
+        q=NF/'verify-instrumentation.py';sp=importlib.util.spec_from_file_location('currentparser',q);v=importlib.util.module_from_spec(sp);sp.loader.exec_module(v)
+        k=v.NOTEBOOK if cohort=='NOTEBOOK' else v.FORMAT
+        def bundle(values,code):return ''.join(f'INSTRUMENTATION_STATUS: {a}={b}\n' for a,b in values.items())+f'INSTRUMENTATION_STATUS_CODE: {code}\n'
+        def trace(n,event,stage):return bundle(dict(office_protocol='OFFICE_QA1',office_group=v.group(k),office_case=n,office_event=event,office_stage=stage,office_reason='NONE'),2)
+        raw=''
+        for n,seq in v.SEQUENCES[k].items():raw+=bundle({'class':k,'test':n},1)+trace(n,'BEGIN',seq[0])+''.join(trace(n,'STAGE',s) for s in seq[1:])+trace(n,'PASS',seq[-1])+bundle({'class':k,'test':n},0)
+        return k,raw+f'OK ({len(v.SEQUENCES[k])} tests)\nINSTRUMENTATION_CODE: -1\n'
+    def run_tail(self,cohort,rc=0,broken=False):
+        k,raw=self.raw(cohort)
+        if broken:raw=raw.replace('office_event=PASS','office_event=UNKNOWN',1)
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);work=d/'work';work.mkdir();tools=d/'tools'/'qa';tools.mkdir(parents=True)
+            for name in ('verify-instrumentation.py','verify-native-format-fixtures.py','verify-epub-pdf-results.py','NATIVE-FORMAT-FIXTURE-SHA256.json'):shutil.copyfile(NF/name,tools/name)
+            shutil.copyfile(HERE/'verify-native-runner-assets.py',tools/'verify-native-runner-assets.py');(work/'fake-raw').write_text(raw)
+            script=(HERE/'run-native-public-qa.sh').read_text();tail=script[script.index('PHASE=native_runtime\n'):]
+            prefix="""set -euo pipefail
+exec 3>/dev/null
+qa_phase(){ :; }; qa_substage(){ :; }; qa_budget_check(){ :; }
+qa_bounded(){ shift; if [[ "$1" == /fake/adb ]];then
+ if [[ "$4" == shell && "$5" == am && "$6" == instrument ]];then cat "$WORK/fake-raw";return "$FAKE_RC";fi
+ if [[ "$4" == pull ]];then printf 'synthetic invalid output, not APK data' >"$6";return 0;fi
+ return 9
+ fi; "$@"; }
+"""
+            env=dict(os.environ,COHORT=cohort,NATIVE_CLASS=k,NATIVE_TOTAL='2' if cohort=='NOTEBOOK' else '5',NATIVE_CAP='600' if cohort=='NOTEBOOK' else '900',WORK=str(work),LOG=str(work/'log'),ADB='/fake/adb',APP_SHA='a'*64,APP_SIGNER='b'*64,FAKE_RC=str(rc),PY=sys.executable,NATIVE_FIXTURES=str(GENERATED/'format-fixtures'),FIXTURE=str(GENERATED/'office-rich.docx'),ORIGINAL_SHA=assets.ORIGINAL,PASSED_JVM='117',NATIVE_INDEPENDENT='not_run',PASSED_NATIVE='0',STATUS='FAILED',PYTHONDONTWRITEBYTECODE='1')
+            return subprocess.run(['bash','-c',prefix+tail+'\nprintf "%s:%s:%s\\n" "$STATUS" "$PASSED_NATIVE" "$NATIVE_INDEPENDENT"'],cwd=d,env=env,capture_output=True,text=True,timeout=20)
+    def test_notebook_fake_trace_only(self):
+        p=self.run_tail('NOTEBOOK');self.assertEqual(p.returncode,0);self.assertEqual(p.stdout.strip(),'PASS:2:onb_in_device_verified')
+        # Fake trace verifies wrapper wiring only, NOT notebook or Android behavior.
+    def test_nonzero_and_bad_trace(self):
+        for rc,broken in ((124,False),(1,False),(0,True)):
+            p=self.run_tail('NOTEBOOK',rc,broken);self.assertNotEqual(p.returncode,0);self.assertNotIn('PASS:',p.stdout)
+    def test_format_fake_trace_bad_actual_exports_refused(self):
+        p=self.run_tail('FORMAT');self.assertNotEqual(p.returncode,0);self.assertNotIn('PASS:',p.stdout)
+if __name__=='__main__':unittest.main()

@@ -12,7 +12,7 @@ import java.util.Set;
 /** Fixed, small diagnostic vocabulary carried in standard instrumentation status bundles.
  * No exception messages, user data, file paths, URLs, hashes, screenshots or hierarchy text. */
 final class QaTrace extends TestWatcher {
-    enum Group { DOCX, SAF }
+    enum Group { DOCX, SAF, NOTEBOOK, FORMAT }
     enum Stage {
         CASE_START, SETUP_CONTEXT, SETUP_EVIDENCE, IDENTITY_PACKAGE, IDENTITY_PERMISSIONS,
         IDENTITY_APK, IDENTITY_SIGNER, IDENTITY_WEBVIEW, RESOLVE_EXACT, RESOLVE_GENERIC,
@@ -24,6 +24,8 @@ final class QaTrace extends TestWatcher {
         SAF_GRANT_PRESENT, SAF_POSITIVE_READ, SAF_CREATE_OUTPUT, SAF_SET_FAULT, SAF_COPY,
         SAF_GRANT_STILL_PRESENT, SAF_OUTPUT_CHECK, SAF_REVOKE, SAF_RETRY_MODE, SAF_RETRY_CREATE,
         SAF_RETRY_COPY, SAF_RETRY_VERIFY, SAF_REFUSE_ORIGINAL, SAF_REFUSE_FILE, BODY_COMPLETE,
+        NATIVE_CONTROL, NATIVE_HOME, NB_CREATE, NB_STROKE, NB_UNDO_REDO_ERASE, NB_PAGES_NOTE, NB_REOPEN, NB_EXPORT, NB_IMPORT, NB_EDIT_COPY, NB_EXPORT_COPY, NB_SOURCE_UNCHANGED,
+        FORMAT_LAUNCH, FORMAT_VISIBLE, FORMAT_EDIT, FORMAT_NATIVE_VERIFY, FORMAT_SAVE, FORMAT_SOURCE_UNCHANGED, FORMAT_VERIFY, FORMAT_REOPEN, FORMAT_EVIDENCE, FORMAT_REFUSAL_ONE, FORMAT_REFUSAL_TWO,
         CLEANUP, COMPLETE
     }
     enum Reason {
@@ -43,6 +45,8 @@ final class QaTrace extends TestWatcher {
     }
     private static final Set<String> DOCX=Set.of("a_standardRunnerDiscoveryAndExactIdentity","b_exactGenericResolver","c_actualGrantedDocxVisibleEditSaveReopen");
     private static final Set<String> SAF=Set.of("exactFixtureGrantNegativeThenPositive","grantedWriteRefusalDoesNotVerifyOrModifyOriginal","readbackMismatchAndNondeletableOutputNeverVerify","revokedDestinationRefusedBeforeWrite","sameStagedBytesRetryInNewGrantedOutput","originalAndFileUriRefusedBeforeAnyWrite");
+    private static final Set<String> NOTEBOOK=Set.of("actualHandwritingUndoRedoErasePagesReopenAndExport","actualImportedEditableCopyKeepsOriginalAndExportsNew");
+    private static final Set<String> FORMAT=Set.of("actualEpub3RtlReadEditSaveCopyReopen","actualEpub2AndDrmRefused","actualSupportedPdfPreviewEditVerifySaveCopyReopen","actualUnsupportedRotatedPdfReadOnlyPreview","actualFakePdfRefused");
     private final Group group;
     private String method;
     private Stage current=Stage.CASE_START;
@@ -57,7 +61,7 @@ final class QaTrace extends TestWatcher {
     }
     @Override protected void starting(Description description){
         method=description.getMethodName();
-        if(!(group==Group.DOCX?DOCX:SAF).contains(method))throw new AssertionError("Unexpected QA test method");
+        if(!(group==Group.DOCX?DOCX:group==Group.SAF?SAF:group==Group.NOTEBOOK?NOTEBOOK:FORMAT).contains(method))throw new AssertionError("Unexpected QA test method");
         active=true;current=Stage.CASE_START;send("BEGIN",Reason.NONE);
     }
     void stage(Stage stage){

@@ -138,7 +138,7 @@ public final class DocxSmokeTest {
         catch(ExecutionException readFailure){QaTrace.require(false,LAUNCH_SOURCE_READ_FAILED);}
         finally{read.cancel(true);worker.shutdownNow();}
     }
-    private void awaitDispatch(String nonce){
+    void awaitDispatch(String nonce){
         long end=SystemClock.elapsedRealtime()+20000;boolean anyResponse=false,denied=false;
         while(SystemClock.elapsedRealtime()<end){
             Bundle b;
