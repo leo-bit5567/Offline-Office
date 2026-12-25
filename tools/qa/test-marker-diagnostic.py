@@ -28,11 +28,11 @@ def reveal_failure_wire():
 def dom_data():
     d={"trigger":"POST_REVEAL","request_delay":"LE_1000","status":"COMPLETE"}
     for k in cap.DOM_FIELDS:
-        d[k]="LE_360" if cap.dom_choices(k)==cap.DOM_SIZE else "ONE" if cap.dom_choices(k)==cap.DOM_SCALE else "HIDDEN" if cap.dom_choices(k)==cap.DOM_OVERFLOW else "ZERO" if cap.dom_choices(k)==cap.DOM_OFFSET else "INSIDE" if cap.dom_choices(k)==cap.DOM_RELATION else "ALIGNED" if k=="page_footprint" else "TARGET" if k=="hit" else "KNOWN_ONLY"
+        d[k]="LE_360" if cap.dom_choices(k)==cap.DOM_SIZE else "ONE" if cap.dom_choices(k) in (cap.DOM_SCALE,cap.DOM_ZOOM) else "COMPLETE" if k=="chrome_status" else "HIDDEN" if cap.dom_choices(k)==cap.DOM_OVERFLOW else "ZERO" if cap.dom_choices(k)==cap.DOM_OFFSET else "INSIDE" if cap.dom_choices(k)==cap.DOM_RELATION else "ALIGNED" if k=="page_footprint" else "TARGET" if k=="hit" else "KNOWN_ONLY"
     return d
 def dom_wire(d=None):
     d=dom_data() if d is None else d
-    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_DOM2 "+" ".join(k+"="+d[k] for k in cap.DOM_KEYS)+"\n"
+    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_DOM3 "+" ".join(k+"="+d[k] for k in cap.DOM_KEYS)+"\n"
 
 def no_reveal_first(**kwargs):
     fields=dict(ax="NO_TEXT",ax_path="NONE",color="SHAPE_REJECTED",color_shape="NO_COLOR",color_scale="HIGH",color_viewport="LARGE")
@@ -79,7 +79,7 @@ esac
         self.assertEqual(enum("QaTargetRevealPolicy.java","Code"),cap.REVEAL)
         for name,expected in (("Status",cap.VIEWPORT_STATUS),("Size",cap.SIZE),("Relation",cap.RELATION),("Edge",cap.EDGE),("Unclip",cap.UNCLIP),("ScrollClip",cap.SCROLL_CLIP),("Change",cap.CHANGE),("Identity",cap.IDENTITY),("Raster",cap.RASTER),("Presence",cap.PRESENCE)):
             self.assertEqual(enum("QaViewportEvidence.java",name),expected)
-        for name,expected in (("Status",cap.DOM_STATUS),("Size",cap.DOM_SIZE),("Relation",cap.DOM_RELATION),("Scale",cap.DOM_SCALE),("Overflow",cap.DOM_OVERFLOW),("Offset",cap.DOM_OFFSET),("Hit",cap.DOM_HIT),("Ancestor",cap.DOM_ANCESTOR),("Footprint",cap.DOM_FOOTPRINT),("Trigger",cap.DOM_TRIGGER),("RequestDelay",cap.DOM_DELAY)):
+        for name,expected in (("Status",cap.DOM_STATUS),("Size",cap.DOM_SIZE),("Relation",cap.DOM_RELATION),("Scale",cap.DOM_SCALE),("Overflow",cap.DOM_OVERFLOW),("Offset",cap.DOM_OFFSET),("Hit",cap.DOM_HIT),("Ancestor",cap.DOM_ANCESTOR),("Footprint",cap.DOM_FOOTPRINT),("Trigger",cap.DOM_TRIGGER),("RequestDelay",cap.DOM_DELAY),("ZoomBand",cap.DOM_ZOOM),("ChromeStatus",cap.DOM_CHROME)):
             # DOM size tokens include digits; exact inventory checked separately.
             text=(root/"QaDomFailureDiagnostic.java").read_text();actual=set(re.findall(r"\b[A-Z][A-Z_0-9]+\b",text.split("enum "+name+" {",1)[1].split("}",1)[0]));self.assertEqual(actual,expected)
         source=(root/"DocxSmokeTest.java").read_text()
@@ -186,6 +186,21 @@ esac
         for k in cap.FRAME:v["late_"+k]="NOT_CHECKED"
         for k in cap.COMPARE:v["delayed_"+k]="NOT_CHECKED"
         self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(v)+dom_wire()).encode(),1,0)["status"],"MALFORMED")
+    def test_chrome_budget_strict_and_optional(self):
+        prefix=no_reveal_failure_wire()
+        d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL",header_box_h="LE_220",header_client_h="LE_220",header_scroll_h="LE_360",header_oy="AUTO",header_y="ZERO",native_text_zoom="LE_150_PERCENT",native_font_scale="ONE")
+        valid=cap.interpret((prefix+dom_wire(d)).encode(),1,0)
+        self.assertEqual(valid["status"],"OBSERVED")
+        self.assertEqual(valid["schema"],7)
+        self.assertIn("CSS px, box/client/scroll heights",cap.report(valid))
+        for key,value in (("native_text_zoom","130"),("native_font_scale","NOT_CHECKED"),("header_scroll_h","LE_90"),("header_box_h","NOT_CHECKED"),("chrome_status","UNAVAILABLE"),("rich_main_box_h","raw"),("header_oy","PRIVATE")):
+            bad=dict(d);bad[key]=value
+            self.assertEqual(cap.interpret((prefix+dom_wire(bad)).encode(),1,0)["status"],"MALFORMED")
+        unavailable=dict(d,chrome_status="UNAVAILABLE")
+        unavailable.update({k:"NOT_CHECKED" for k in cap.CHROME_FIELDS})
+        self.assertEqual(cap.interpret((prefix+dom_wire(unavailable)).encode(),1,0)["status"],"OBSERVED")
+        self.assertEqual(cap.interpret((prefix+dom_wire(d).replace("QA_DOM3","QA_DOM2")).encode(),1,0)["status"],"MALFORMED")
+        self.assertEqual(cap.interpret((prefix+dom_wire(d).replace(" header_box_h=LE_220","")).encode(),1,0)["status"],"MALFORMED")
     def test_terminal_dom_is_not_an_interaction_or_acceptance_route(self):
         root=HERE.parent.parent/"qa/standard-junit/app/src/main/java/qa/officeshell/labqa"
         source=(root/"DocxSmokeTest.java").read_text().split("private MarkerPoint visibleMarker(",1)[1].split("private void hideImeIfVisible(",1)[0]

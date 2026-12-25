@@ -8,7 +8,7 @@ ROOT=${1:?pass a new empty absolute build directory}; mkdir -p "$ROOT"; ROOT=$(c
 bash "$HERE/../build.sh" "$ROOT/historical"
 mkdir "$ROOT/docx-candidate"
 cp -a "$ROOT/historical/docx/"{vendor,index.html,style.css,vite.config.js,copy-licenses.sh} "$ROOT/docx-candidate/"
-cp "$HERE/"{src.js,package.json,package-lock.json} "$ROOT/docx-candidate/"
+cp "$HERE/"{src.js,native-status.css,package.json,package-lock.json} "$ROOT/docx-candidate/"
 patch -d "$ROOT/docx-candidate/vendor/richdoc" -p1 < "$HERE/notes-preservation.patch"
 (cd "$ROOT/docx-candidate"; npm ci --ignore-scripts --no-audit --no-fund; npm run build)
 mkdir "$ROOT/candidate-assets"

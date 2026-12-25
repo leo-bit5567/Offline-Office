@@ -42,6 +42,9 @@ final class QaDomFailureDiagnosticTest {
             check(QaDomFailureDiagnostic.noRevealRow(miss,absent,new QaTargetRevealPolicy.Result(code,target),false)==(code==none.code&&target==none.target));
         long[] times={0,250,251,1000,1001,3000,3001,Long.MAX_VALUE};String[] delays={"LE_250","LE_250","LE_1000","LE_1000","LE_3000","LE_3000","GT_3000","GT_3000"};
         for(int i=0;i<times.length;i++)check(QaDomFailureDiagnostic.requestDelay(times[i]).name().equals(delays[i]));
+        float[] ratios={Float.NaN,Float.POSITIVE_INFINITY,-1,0,.99f,1,1.01f,1.5f,1.51f,2,2.01f};
+        String[] bands={"INVALID","INVALID","INVALID","INVALID","LT_ONE","ONE","LE_150_PERCENT","LE_150_PERCENT","LE_200_PERCENT","LE_200_PERCENT","GT_200_PERCENT"};
+        for(int j=0;j<ratios.length;j++)check(QaDomFailureDiagnostic.zoomBand(ratios[j]).name().equals(bands[j]));
         System.out.println("QA DOM failure predicate assertions: "+assertions);
     }
 }

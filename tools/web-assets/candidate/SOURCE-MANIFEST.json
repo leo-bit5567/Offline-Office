@@ -5,7 +5,7 @@
     {
       "path": "tools/web-assets/candidate/ASSET-SHA256SUMS",
       "bytes": 6727,
-      "sha256": "0b0f40975ae1dad4b9d1dda7e0f2e10391ae07a3860d3dacd2c710691e7615f0"
+      "sha256": "48e7a171fd4049a032e5f5c2d22b8445db8da2ef0d0aa03c8a0ed4bd40f5df3d"
     },
     {
       "path": "tools/web-assets/candidate/ATTRIBUTION.md",
@@ -24,8 +24,8 @@
     },
     {
       "path": "tools/web-assets/candidate/RUNTIME-GRAPH.json",
-      "bytes": 10597,
-      "sha256": "572018b50a4576b397b079a5815b2369efebe7222f6e7b02318401eb95833539"
+      "bytes": 10670,
+      "sha256": "060f13044346a674bc8cec3d092fc2feed144a32e5b5b301b09e5e5110fa32cf"
     },
     {
       "path": "tools/web-assets/candidate/SBOM-runtime-candidate.json",
@@ -34,8 +34,13 @@
     },
     {
       "path": "tools/web-assets/candidate/build-candidate.sh",
-      "bytes": 1181,
-      "sha256": "6fd773a96046ac2ea121de8c73b4a88933be7a99d80699ac6e5cefe68cd48325"
+      "bytes": 1199,
+      "sha256": "8e690418ccedcf29b80469b2af15d35a99dba92e5fea931f67e0ebeb15f65b3a"
+    },
+    {
+      "path": "tools/web-assets/candidate/native-status.css",
+      "bytes": 520,
+      "sha256": "4f035c1f80762c535f28aff4dfdc8909141018e89781e5560845c81b9784ab71"
     },
     {
       "path": "tools/web-assets/candidate/notes-preservation.patch",
@@ -69,8 +74,8 @@
     },
     {
       "path": "tools/web-assets/candidate/src.js",
-      "bytes": 7733,
-      "sha256": "5810039da09b1f403b6c20ce6fbf830c896ad1a941955cf6b5bb2d464d1a9810"
+      "bytes": 7960,
+      "sha256": "d9542ca329873b617bc222552c6ee28cced5def8903c85f587bd8a7da03f924d"
     },
     {
       "path": "tools/web-assets/candidate/test-guardrails.py",

@@ -3,13 +3,18 @@ import { createRichEditor } from './vendor/richdoc/src/core/editor.ts';
 import { unzipSync } from 'fflate';
 import DOMPurify from 'dompurify';
 import './style.css';
+import './native-status.css';
 const maxBytes=2*1024*1024, maxInflated=24*1024*1024;
 const mount=document.querySelector('#editor'), status=document.querySelector('#status'), saveBtn=document.querySelector('#save');
 const nativeChannel=window.AndroidDocChannel;
 if(nativeChannel && !window.AndroidDocBridge)window.AndroidDocBridge={ready:()=>nativeChannel.postMessage(JSON.stringify({type:'ready'})),error:(message)=>nativeChannel.postMessage(JSON.stringify({type:'error',message:String(message)})),saveBase64:(base64)=>nativeChannel.postMessage(JSON.stringify({type:'saveBase64',base64}))};
-if (nativeChannel) saveBtn.hidden=true;
+const statusHeader=status.parentElement;
+if (nativeChannel) {
+ saveBtn.hidden=true; document.body.classList.add('docx-native-channel');
+ statusHeader.tabIndex=0;
+}
 let editor=null, busy=false, fileName='document.docx';
-const show=s=>status.textContent=s;
+const show=s=>{if(status.textContent!==s){status.textContent=s;if(nativeChannel)statusHeader.scrollTop=0;}};
 function report(e){const message=e instanceof Error?e.message:String(e);show(message);window.AndroidDocBridge?.error?.(message)}
 // Import DOM only through a sanitizer. Richdoc's data-* OOXML preservation metadata stays intact.
 DOMPurify.addHook('uponSanitizeAttribute', (_node, data)=>{

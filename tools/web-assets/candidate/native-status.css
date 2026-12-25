@@ -1,0 +1,7 @@
+/* Native shell provides the file controls. Retain the full live status but
+   bound its share of a short viewport; overflow remains touch/keyboard scrollable.
+   Preserve the same flex layout and document scroll behavior. */
+@media (max-width:600px), (max-height:360px) {
+ body.docx-native-channel > header { max-height:25%; overflow-y:auto; align-items:flex-start; padding-block:4px; overscroll-behavior:contain; }
+ body.docx-native-channel > header:focus-visible { outline:2px solid #124da8; outline-offset:-2px; }
+}

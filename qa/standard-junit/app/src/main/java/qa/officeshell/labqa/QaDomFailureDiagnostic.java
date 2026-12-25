@@ -27,6 +27,8 @@ final class QaDomFailureDiagnostic {
     enum Status { COMPLETE, NO_ACTIVITY, WRONG_ACTIVITY, NO_WEBVIEW, MULTIPLE_WEBVIEWS, WRONG_URL,
         PROFILE_MISMATCH, NOT_VISIBLE, LIMIT, TARGET_UNAVAILABLE, DOM_UNAVAILABLE, STALE, TIMEOUT, ERROR }
     enum Size { NOT_CHECKED, INVALID, ZERO, LE_90, LE_220, LE_360, LE_540, GT_540 }
+    enum ZoomBand { NOT_CHECKED, INVALID, LT_ONE, ONE, LE_150_PERCENT, LE_200_PERCENT, GT_200_PERCENT }
+    enum ChromeStatus { NOT_CHECKED, COMPLETE, UNAVAILABLE }
     enum Relation { NOT_CHECKED, INVALID, INSIDE, ABOVE, BELOW, LEFT, RIGHT, OUTSIDE_DIAGONAL, PARTIAL_X, PARTIAL_Y, PARTIAL_BOTH }
     enum Scale { NOT_CHECKED, INVALID, LT_ONE, ONE, GT_ONE, OTHER }
     enum Overflow { NOT_CHECKED, HIDDEN, CLIP, AUTO, SCROLL, VISIBLE, OTHER }
@@ -37,7 +39,7 @@ final class QaDomFailureDiagnostic {
     private static final String APP="org.example.officeshell.office.qa", ACTIVITY="org.example.officeshell.MainActivity";
     private static final String URL="https://appassets.androidplatform.net/assets/docx/index.html";
     private static final int MAX_VIEWS=768,MAX_DEPTH=24; private static final long WAIT_MS=6000;
-    private static final String[] KEYS={"layout_w","layout_h","visual_w","visual_h","visual_scale","desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y","pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint","target_desk","target_pagebox","target_viewport","hit","clip_ancestors"};
+    private static final String[] KEYS={"layout_w","layout_h","visual_w","visual_h","visual_scale","desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y","pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint","target_desk","target_pagebox","target_viewport","hit","clip_ancestors","chrome_status","header_box_h","header_client_h","header_scroll_h","header_oy","header_y","status_box_h","host_main_box_h","wrap_box_h","toolbar_box_h","rich_main_box_h","footer_box_h"};
     // Fixed source, fixed literal synthetic paragraph, no document/string interpolation,
     // no selection change, scroll, DOM write, bridge call, request or storage access.
     static final String SCRIPT="""
@@ -60,18 +62,27 @@ final class QaDomFailureDiagnostic {
         let footprint='UNAVAILABLE';if(effective!==null&&page.offsetHeight>0&&box.clientHeight>0){let expected=Math.round(page.offsetHeight*effective),actual=box.clientHeight;if(Number.isFinite(expected)&&expected>0)footprint=Math.abs(expected-actual)<=2?'ALIGNED':actual<expected?'SHORT':'TALL';}
         let hit='UNAVAILABLE';if(V(vv.scale)==='ONE'&&vv.offsetLeft===0&&vv.offsetTop===0&&valid(rect)&&valid(vp)){hit='OUTSIDE';}if(hit==='OUTSIDE'){let x=(rect.left+rect.right)/2,y=(rect.top+rect.bottom)/2;if(x>=vp.left&&x<vp.right&&y>=vp.top&&y<vp.bottom){let h=document.elementFromPoint(x,y);hit=h&&p.contains(h)?'TARGET':'OTHER';}}
         let other=false,known=false,depth=0;for(let e=p.parentElement;e;e=e.parentElement){if(++depth>24)return 'LIMIT';let c=getComputedStyle(e);if(['hidden','clip','auto','scroll'].includes(c.overflowX)||['hidden','clip','auto','scroll'].includes(c.overflowY)){if(e===desk||e===box||e===main)known=true;else other=true;}}
-        return ['COMPLETE',S(innerWidth),S(innerHeight),S(vv.width),S(vv.height),V(vv.scale),S(desk.clientWidth),S(desk.clientHeight),S(desk.scrollWidth),S(desk.scrollHeight),F(ds.overflowX),F(ds.overflowY),O(desk.scrollLeft),O(desk.scrollTop),S(box.clientWidth),S(box.clientHeight),S(box.scrollWidth),S(box.scrollHeight),F(bs.overflowX),F(bs.overflowY),O(box.scrollLeft),O(box.scrollTop),F(ms.overflowX),F(ms.overflowY),O(main.scrollLeft),O(main.scrollTop),scale,footprint,R(rect,dr),R(rect,br),R(rect,vp),hit,other?'OTHER_PRESENT':known?'KNOWN_ONLY':'NONE'].join(' ');
+        const hdr=one('body > header'),status=one('#status'),host=one('body > main#editor'),wrap=one('.docxedit-wrap'),toolbar=one('.docxedit-wrap > .docxedit-toolbar:not(.docxedit-tb-overflow)'),richMain=one('.docxedit-wrap > .docxedit-main'),footer=one('.docxedit-wrap > .docxedit-bottombar');
+        let chrome=['UNAVAILABLE',...Array(11).fill('NOT_CHECKED')];
+        if(hdr&&status&&host===main&&wrap&&toolbar&&richMain&&footer&&hdr.contains(status)&&wrap.parentElement===host&&toolbar.parentElement===wrap&&richMain.parentElement===wrap&&footer.parentElement===wrap&&desk.parentElement===richMain){
+          const h=e=>S(e.getBoundingClientRect().height);
+          chrome=['COMPLETE',h(hdr),S(hdr.clientHeight),S(hdr.scrollHeight),F(getComputedStyle(hdr).overflowY),O(hdr.scrollTop),h(status),h(host),h(wrap),h(toolbar),h(richMain),h(footer)];
+        }
+        return ['COMPLETE',S(innerWidth),S(innerHeight),S(vv.width),S(vv.height),V(vv.scale),S(desk.clientWidth),S(desk.clientHeight),S(desk.scrollWidth),S(desk.scrollHeight),F(ds.overflowX),F(ds.overflowY),O(desk.scrollLeft),O(desk.scrollTop),S(box.clientWidth),S(box.clientHeight),S(box.scrollWidth),S(box.scrollHeight),F(bs.overflowX),F(bs.overflowY),O(box.scrollLeft),O(box.scrollTop),F(ms.overflowX),F(ms.overflowY),O(main.scrollLeft),O(main.scrollTop),scale,footprint,R(rect,dr),R(rect,br),R(rect,vp),hit,other?'OTHER_PRESENT':known?'KNOWN_ONLY':'NONE',...chrome].join(' ');
       }catch(e){return 'ERROR';}})()
       """;
     private static Size size(float n){return !Float.isFinite(n)||n<0?Size.INVALID:n==0?Size.ZERO:n<=90?Size.LE_90:n<=220?Size.LE_220:n<=360?Size.LE_360:n<=540?Size.LE_540:Size.GT_540;}
+    static ZoomBand zoomBand(float ratio){return !Float.isFinite(ratio)||ratio<=0?ZoomBand.INVALID:ratio<1?ZoomBand.LT_ONE:ratio==1?ZoomBand.ONE:ratio<=1.5f?ZoomBand.LE_150_PERCENT:ratio<=2?ZoomBand.LE_200_PERCENT:ZoomBand.GT_200_PERCENT;}
     private static final class Result {
         final Status status;final Size nativeW,nativeH,visibleW,visibleH;final String[] fields;
-        Result(Status s,Size w,Size h,Size vw,Size vh,String[] f){status=s;nativeW=w;nativeH=h;visibleW=vw;visibleH=vh;fields=f;}
-        static Result fail(Status s){return new Result(s,Size.NOT_CHECKED,Size.NOT_CHECKED,Size.NOT_CHECKED,Size.NOT_CHECKED,null);}
+        final ZoomBand textZoom,fontScale;
+        Result(Status s,Size w,Size h,Size vw,Size vh,String[] f,ZoomBand tz,ZoomBand fs){status=s;nativeW=w;nativeH=h;visibleW=vw;visibleH=vh;fields=f;textZoom=tz;fontScale=fs;}
+        static Result fail(Status s){return new Result(s,Size.NOT_CHECKED,Size.NOT_CHECKED,Size.NOT_CHECKED,Size.NOT_CHECKED,null,ZoomBand.NOT_CHECKED,ZoomBand.NOT_CHECKED);}
         boolean safe(){return status!=Status.TIMEOUT&&status!=Status.ERROR&&status!=Status.STALE;}
     }
     private static boolean enumField(String key,String value){
-        try{if(key.endsWith("_scale"))return Scale.valueOf(value)!=Scale.NOT_CHECKED;
+        try{if(key.equals("chrome_status"))return ChromeStatus.valueOf(value)!=ChromeStatus.NOT_CHECKED;
+            if(key.endsWith("_scale"))return Scale.valueOf(value)!=Scale.NOT_CHECKED;
             if(key.endsWith("_ox")||key.endsWith("_oy"))return Overflow.valueOf(value)!=Overflow.NOT_CHECKED;
             if(key.endsWith("_x")||key.endsWith("_y"))return Offset.valueOf(value)!=Offset.NOT_CHECKED;
             if(key.startsWith("target_"))return Relation.valueOf(value)!=Relation.NOT_CHECKED;
@@ -80,17 +91,22 @@ final class QaDomFailureDiagnostic {
             if(key.equals("clip_ancestors"))return Ancestor.valueOf(value)!=Ancestor.NOT_CHECKED&&Ancestor.valueOf(value)!=Ancestor.LIMIT;
             return Size.valueOf(value)!=Size.NOT_CHECKED;}catch(IllegalArgumentException e){return false;}
     }
-    private static Result decode(String raw,Size w,Size h,Size vw,Size vh){
+    private static Result decode(String raw,Size w,Size h,Size vw,Size vh,ZoomBand tz,ZoomBand fs){
         if(raw==null||raw.length()>2048)return Result.fail(Status.DOM_UNAVAILABLE);
         try{JSONTokener tok=new JSONTokener(raw);Object val=tok.nextValue();if(!(val instanceof String)||tok.nextClean()!=0)return Result.fail(Status.DOM_UNAVAILABLE);
             String[] fields=((String)val).split(" ",-1);Status st=Status.valueOf(fields[0]);
             if(st!=Status.COMPLETE)return fields.length==1&&(st==Status.DOM_UNAVAILABLE||st==Status.TARGET_UNAVAILABLE||st==Status.LIMIT||st==Status.ERROR)?Result.fail(st):Result.fail(Status.DOM_UNAVAILABLE);
             if(fields.length!=KEYS.length+1)return Result.fail(Status.DOM_UNAVAILABLE);
-            for(int i=0;i<KEYS.length;i++)if(!enumField(KEYS[i],fields[i+1]))return Result.fail(Status.DOM_UNAVAILABLE);
-            return new Result(st,w,h,vw,vh,java.util.Arrays.copyOfRange(fields,1,fields.length));
+            boolean chromeUnavailable=false;
+            for(int i=0;i<KEYS.length;i++){
+                if(KEYS[i].equals("chrome_status"))chromeUnavailable=fields[i+1].equals("UNAVAILABLE");
+                else if(chromeUnavailable){if(!fields[i+1].equals("NOT_CHECKED"))return Result.fail(Status.DOM_UNAVAILABLE);continue;}
+                if(!enumField(KEYS[i],fields[i+1]))return Result.fail(Status.DOM_UNAVAILABLE);
+            }
+            return new Result(st,w,h,vw,vh,java.util.Arrays.copyOfRange(fields,1,fields.length),tz,fs);
         }catch(Exception e){return Result.fail(Status.DOM_UNAVAILABLE);}
     }
-    private static final class NativeTarget {Activity activity;WebView web;Status status;int width,height;Rect visible;}
+    private static final class NativeTarget {Activity activity;WebView web;Status status;int width,height,textZoom;float fontScale;Rect visible;}
     private static boolean walk(View v,int depth,int[] count,ArrayList<WebView> webs){
         if(v==null||depth>MAX_DEPTH||++count[0]>MAX_VIEWS)return false;
         if(v instanceof WebView)webs.add((WebView)v);
@@ -112,6 +128,7 @@ final class QaDomFailureDiagnostic {
         if(web.getDisplay()==null||web.getDisplay().getDisplayId()!=android.view.Display.DEFAULT_DISPLAY){out.status=Status.PROFILE_MISMATCH;return out;}web.getDisplay().getRealMetrics(physical);
         if(!QaMarkerProfile.metrics(metrics.densityDpi,metrics.density)||!QaMarkerProfile.screenshot(physical.widthPixels,physical.heightPixels)){out.status=Status.PROFILE_MISMATCH;return out;}
         out.visible=new Rect(visible);out.width=web.getWidth();out.height=web.getHeight();if(out.width<=0||out.height<=0){out.status=Status.NOT_VISIBLE;return out;}
+        out.textZoom=web.getSettings().getTextZoom();out.fontScale=web.getResources().getConfiguration().fontScale;
         out.status=Status.COMPLETE;return out;
     }
     // Shared with the wire parser: first missing target/no-color scan,
@@ -139,15 +156,15 @@ final class QaDomFailureDiagnostic {
             try{NativeTarget before=target();if(!live.get()||SystemClock.elapsedRealtime()>=deadline)return;if(before.status!=Status.COMPLETE){if(live.compareAndSet(true,false)){result.set(Result.fail(before.status));completed.countDown();}return;}
                 if(!live.get()||SystemClock.elapsedRealtime()>=deadline)return;
                 before.web.evaluateJavascript(SCRIPT,raw->{if(!live.get()||SystemClock.elapsedRealtime()>=deadline)return;
-                    Result checked;try{NativeTarget after=target();checked=after.status==Status.COMPLETE&&after.activity==before.activity&&after.web==before.web&&after.width==before.width&&after.height==before.height&&before.visible.equals(after.visible)?
-                        decode(raw,size(before.width/QaMarkerProfile.DENSITY),size(before.height/QaMarkerProfile.DENSITY),size(before.visible.width()/QaMarkerProfile.DENSITY),size(before.visible.height()/QaMarkerProfile.DENSITY)):Result.fail(Status.STALE);}catch(RuntimeException e){checked=Result.fail(Status.ERROR);}
+                    Result checked;try{NativeTarget after=target();checked=after.status==Status.COMPLETE&&after.activity==before.activity&&after.web==before.web&&after.width==before.width&&after.height==before.height&&before.visible.equals(after.visible)&&before.textZoom==after.textZoom&&Float.compare(before.fontScale,after.fontScale)==0?
+                        decode(raw,size(before.width/QaMarkerProfile.DENSITY),size(before.height/QaMarkerProfile.DENSITY),size(before.visible.width()/QaMarkerProfile.DENSITY),size(before.visible.height()/QaMarkerProfile.DENSITY),zoomBand(before.textZoom/100f),zoomBand(before.fontScale)):Result.fail(Status.STALE);}catch(RuntimeException e){checked=Result.fail(Status.ERROR);}
                     if(SystemClock.elapsedRealtime()<deadline&&live.compareAndSet(true,false)){result.set(SystemClock.elapsedRealtime()<deadline?checked:Result.fail(Status.TIMEOUT));completed.countDown();}});
             }catch(RuntimeException e){if(live.compareAndSet(true,false)){result.set(Result.fail(Status.ERROR));completed.countDown();}}};
         Result observed;
         try{if(!main.post(task)||!completed.await(WAIT_MS,TimeUnit.MILLISECONDS)){live.set(false);main.removeCallbacks(task);observed=Result.fail(Status.TIMEOUT);}else observed=result.get();}
         catch(InterruptedException e){Thread.currentThread().interrupt();live.set(false);main.removeCallbacks(task);observed=Result.fail(Status.ERROR);}
         if(observed==null)observed=Result.fail(Status.ERROR);
-        StringBuilder line=new StringBuilder("QA_DOM2 trigger=").append(trigger.name()).append(" request_delay=").append(delay.name()).append(" status=").append(observed.status.name()).append(" native_w=").append(observed.nativeW.name()).append(" native_h=").append(observed.nativeH.name()).append(" visible_w=").append(observed.visibleW.name()).append(" visible_h=").append(observed.visibleH.name());
+        StringBuilder line=new StringBuilder("QA_DOM3 trigger=").append(trigger.name()).append(" request_delay=").append(delay.name()).append(" status=").append(observed.status.name()).append(" native_w=").append(observed.nativeW.name()).append(" native_h=").append(observed.nativeH.name()).append(" visible_w=").append(observed.visibleW.name()).append(" visible_h=").append(observed.visibleH.name()).append(" native_text_zoom=").append(observed.textZoom.name()).append(" native_font_scale=").append(observed.fontScale.name());
         for(int i=0;i<KEYS.length;i++)line.append(' ').append(KEYS[i]).append('=').append(observed.fields==null?"NOT_CHECKED":observed.fields[i]);
         Log.i("OfflineOfficeMarker",line.toString());return observed.safe();
     }
