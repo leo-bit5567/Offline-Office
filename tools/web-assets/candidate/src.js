@@ -10,7 +10,7 @@ const nativeChannel=window.AndroidDocChannel;
 if(nativeChannel && !window.AndroidDocBridge)window.AndroidDocBridge={ready:()=>nativeChannel.postMessage(JSON.stringify({type:'ready'})),error:(message)=>nativeChannel.postMessage(JSON.stringify({type:'error',message:String(message)})),saveBase64:(base64)=>nativeChannel.postMessage(JSON.stringify({type:'saveBase64',base64}))};
 const statusHeader=status.parentElement;
 if (nativeChannel) {
- saveBtn.hidden=true; document.body.classList.add('docx-native-channel');
+ saveBtn.hidden=true; document.documentElement.classList.add('docx-native-channel'); document.body.classList.add('docx-native-channel');
  statusHeader.tabIndex=0;
 }
 let editor=null, busy=false, fileName='document.docx';

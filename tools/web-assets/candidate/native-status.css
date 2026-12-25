@@ -5,3 +5,19 @@
  body.docx-native-channel > header { max-height:25%; overflow-y:auto; align-items:flex-start; padding-block:4px; overscroll-behavior:contain; }
  body.docx-native-channel > header:focus-visible { outline:2px solid #124da8; outline-offset:-2px; }
 }
+
+
+/* The native WebView is the editor's viewport. Resolve height against that
+   viewport directly instead of depending on a percentage-height root chain.
+   vh is the older WebView fallback; dvh follows dynamic viewport changes
+   when supported. A definite zero flex basis keeps the three existing
+   column allocations independent of percentage-basis resolution. */
+html.docx-native-channel, body.docx-native-channel {
+ height:100vh;
+ height:100dvh;
+}
+body.docx-native-channel > main#editor,
+body.docx-native-channel > main#editor > .docxedit-wrap,
+body.docx-native-channel > main#editor > .docxedit-wrap > .docxedit-main {
+ flex:1 1 0px;
+}

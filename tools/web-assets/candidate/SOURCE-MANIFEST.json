@@ -5,7 +5,7 @@
     {
       "path": "tools/web-assets/candidate/ASSET-SHA256SUMS",
       "bytes": 6727,
-      "sha256": "48e7a171fd4049a032e5f5c2d22b8445db8da2ef0d0aa03c8a0ed4bd40f5df3d"
+      "sha256": "3c3b5da9d138814e5ae7343085b9e0436d44724dab6d73f8945381e02fdef43e"
     },
     {
       "path": "tools/web-assets/candidate/ATTRIBUTION.md",
@@ -25,7 +25,7 @@
     {
       "path": "tools/web-assets/candidate/RUNTIME-GRAPH.json",
       "bytes": 10670,
-      "sha256": "060f13044346a674bc8cec3d092fc2feed144a32e5b5b301b09e5e5110fa32cf"
+      "sha256": "dc0ef631a38f988491500373fba2bf80e686e6ffcc69a5f1437c69b4ecbcdb3b"
     },
     {
       "path": "tools/web-assets/candidate/SBOM-runtime-candidate.json",
@@ -39,8 +39,8 @@
     },
     {
       "path": "tools/web-assets/candidate/native-status.css",
-      "bytes": 520,
-      "sha256": "4f035c1f80762c535f28aff4dfdc8909141018e89781e5560845c81b9784ab71"
+      "bytes": 1164,
+      "sha256": "8f7ad0dc2f410af73541ae928b176271a97dd464dd9cb90e42f49c2dca7fb51d"
     },
     {
       "path": "tools/web-assets/candidate/notes-preservation.patch",
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/web-assets/candidate/src.js",
-      "bytes": 7960,
-      "sha256": "d9542ca329873b617bc222552c6ee28cced5def8903c85f587bd8a7da03f924d"
+      "bytes": 8023,
+      "sha256": "7186c0161e8ff9648a7cb0eebae25c75d7f18285c5e8b378a3106286f8d7f7de"
     },
     {
       "path": "tools/web-assets/candidate/test-guardrails.py",
