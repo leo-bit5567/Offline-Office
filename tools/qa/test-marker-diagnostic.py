@@ -7,11 +7,11 @@ def load(name):
     mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);return mod
 cap=load("capture-marker-diagnostic");fixture=load("test-runtime-diagnostics")
 v=fixture.v
-def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND",ax_path="VIRTUAL_GEOMETRY",ax_pixels="NOT_CHECKED",color_shape=None,color_scale=None,color_viewport=None):
+def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND",ax_path="VIRTUAL_GEOMETRY",ax_pixels="NOT_CHECKED",color_shape=None,color_scale=None,color_viewport=None,reveal_target="NOT_CHECKED",reveal="NOT_CHECKED"):
     if color_shape is None:color_shape="NOT_CHECKED" if color=="NOT_CHECKED" else "FOUND"
     if color_scale is None:color_scale="NOT_CHECKED" if color=="NOT_CHECKED" else "HIGH"
     if color_viewport is None:color_viewport="NOT_CHECKED" if color=="NOT_CHECKED" else "MEDIUM"
-    return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER2 phase={phase} ax={ax} color={color} ax_path={ax_path} ax_pixels={ax_pixels} color_shape={color_shape} color_scale={color_scale} color_viewport={color_viewport}\n"
+    return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER3 phase={phase} ax={ax} color={color} ax_path={ax_path} ax_pixels={ax_pixels} color_shape={color_shape} color_scale={color_scale} color_viewport={color_viewport} reveal_target={reveal_target} reveal={reveal}\n"
 def full():
     return wire()+wire("EDITED","FOUND","NOT_CHECKED")+wire("REOPENED","FOUND","NOT_CHECKED")
 def failure(stage,reason="NODE_TIMEOUT"):
@@ -46,8 +46,10 @@ esac
         self.assertEqual(enum("QaColorMarkerLocator.java","Shape"),cap.COLOR_SHAPE)
         self.assertEqual(enum("QaColorMarkerLocator.java","Scale"),cap.COLOR_SCALE)
         self.assertEqual(enum("QaColorMarkerLocator.java","Viewport"),cap.COLOR_VIEWPORT)
+        self.assertEqual(enum("QaTargetRevealPolicy.java","Target"),cap.REVEAL_TARGET)
+        self.assertEqual(enum("QaTargetRevealPolicy.java","Code"),cap.REVEAL)
         source=(root/"DocxSmokeTest.java").read_text()
-        line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER2 ',1)[1].split(');',1)[0]
+        line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER3 ',1)[1].split(');',1)[0]
         self.assertEqual(tuple(re.findall(r'(?:^| )([a-z_]+)=',line)),cap.KEYS)
 
     def test_profile_mismatch_is_fixed_diagnostic_only(self):
@@ -76,7 +78,7 @@ esac
         text=wire(ax="NO_TEXT",color="SHAPE_REJECTED",ax_path="VIRTUAL_BOTH",ax_pixels="NO_GLYPH_LIKE_INK",color_shape="NO_COLOR")
         s=cap.interpret(text.encode(),1,0);self.assertEqual(s["status"],"OBSERVED")
         report=cap.report(s);self.assertIn("VIRTUAL_BOTH",report);self.assertIn("NO_GLYPH_LIKE_INK",report);self.assertIn("NO_COLOR",report);self.assertIn("color scale HIGH",report);self.assertIn("color viewport MEDIUM",report)
-        for bad in [text.replace("VIRTUAL_BOTH","PRIVATE_TEXT"),text.replace("NO_GLYPH_LIKE_INK","x_1089"),text.replace("color_shape=NO_COLOR","color_shape=PRIVATE_IMAGE"),text.replace(" ax_path=VIRTUAL_BOTH",""),text.replace("QA_MARKER2","QA_MARKER1"),text.replace(" ax_pixels="," ax_path=NONE ax_pixels="),text.replace(" color_shape=NO_COLOR"," color_shape=NO_COLOR viewport=101x202"),text.replace("color_scale=HIGH","color_scale=2.625"),text.replace("color_viewport=MEDIUM","color_viewport=720"),wire(color="NOT_CHECKED",color_scale="HIGH")]:
+        for bad in [text.replace("VIRTUAL_BOTH","PRIVATE_TEXT"),text.replace("NO_GLYPH_LIKE_INK","x_1089"),text.replace("color_shape=NO_COLOR","color_shape=PRIVATE_IMAGE"),text.replace(" ax_path=VIRTUAL_BOTH",""),text.replace("QA_MARKER3","QA_MARKER2"),text.replace(" ax_pixels="," ax_path=NONE ax_pixels="),text.replace(" color_shape=NO_COLOR"," color_shape=NO_COLOR viewport=101x202"),text.replace("color_scale=HIGH","color_scale=2.625"),text.replace("color_viewport=MEDIUM","color_viewport=720"),wire(color="NOT_CHECKED",color_scale="HIGH")]:
             result=cap.interpret(bad.encode(),1,0);self.assertEqual(result["status"],"MALFORMED")
             self.assertEqual(result["observations"],[]);self.assertNotIn("PRIVATE",cap.report(result))
         for path in ("TARGET_OFFSCREEN","TARGET_HIDDEN","TARGET_GEOMETRY","TARGET_SCROLL_CLIPPED","MIXED"):
@@ -85,6 +87,26 @@ esac
             self.assertIn(path,cap.report(reject));self.assertIn("BAD_VIEWPORT",cap.report(reject))
         s["observations"][0]["color_shape"]="PRIVATE"
         with self.assertRaises(ValueError):cap.report(s)
+    def test_target_reveal_is_navigation_only_and_fixed_scope(self):
+        start=wire(ax="NO_TEXT",color="NOT_CHECKED",ax_path="TARGET_OFFSCREEN",reveal_target="LEAF_OFFSCREEN_TRUE",reveal="REQUESTED")
+        found=wire(ax="FOUND",color="NOT_CHECKED",ax_path="ALL_VISIBLE",ax_pixels="CORROBORATED")
+        self.assertEqual(cap.interpret(start.encode(),1,0)["status"],"OBSERVED")
+        self.assertEqual(cap.interpret((start+found).encode(),1,1)["status"],"OBSERVED")
+        self.assertIn("reveal request REQUESTED",cap.report(cap.interpret(start.encode(),1,0)))
+        self.assertNotIn("PASS",cap.report(cap.interpret(start.encode(),1,0)))
+        for bad,a,r in [(start,1,1),(start+wire(ax="NO_TEXT",color="FOUND"),1,1),(start+wire(ax="NO_TEXT",color="FOUND"),1,0),
+                        (start+wire(ax="FOUND",color="NOT_CHECKED"),1,1),
+                        (start.replace("LEAF_OFFSCREEN_TRUE","LEAF_OFFSCREEN_FALSE"),1,0),
+                        (start.replace("TARGET_OFFSCREEN","TARGET_HIDDEN"),1,0),
+                        (start.replace("reveal=REQUESTED","reveal=PRIVATE_COORD"),1,0),
+                        (wire()+start,1,0),(wire()+start.replace("ORIGINAL","EDITED"),2,1)]:
+            self.assertEqual(cap.interpret(bad.encode(),a,r)["status"],"MALFORMED")
+        no_action=start.replace("REQUESTED","NO_ACTION")
+        self.assertEqual(cap.interpret(no_action.encode(),1,0)["status"],"OBSERVED")
+        self.assertEqual(cap.interpret((no_action+found).encode(),1,0)["status"],"MALFORMED")
+        self.assertEqual(cap.interpret((start+wire(ax="NO_TEXT",color="NOT_CHECKED")).encode(),1,0)["status"],"OBSERVED")
+        absent=start.replace("LEAF_OFFSCREEN_TRUE","LEAF_OFFSCREEN_ABSENT").replace("REQUESTED","TARGET_REFUSED")
+        self.assertEqual(cap.interpret(absent.encode(),1,0)["status"],"OBSERVED")
     def test_read_cap_timeout_nonzero(self):
         self.assertEqual(cap.collect(str(self.adb),3,3,limit=16)["status"],"OVERFLOW")
         os.environ["MARK_DELAY"]="1";self.assertEqual(cap.collect(str(self.adb),3,3,seconds=.1)["status"],"TIMEOUT")

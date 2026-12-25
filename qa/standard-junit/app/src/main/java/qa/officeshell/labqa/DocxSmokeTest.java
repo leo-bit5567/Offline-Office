@@ -225,18 +225,18 @@ public final class DocxSmokeTest {
     private MarkerPoint visibleMarker(QaColorMarkerLocator.Phase phase){
         boolean initial=phase==QaColorMarkerLocator.Phase.ORIGINAL;
         boolean reopen=phase==QaColorMarkerLocator.Phase.REOPENED;
-        long deadline=SystemClock.elapsedRealtime()+WAIT;boolean safeDiagnostic=true;
+        long deadline=SystemClock.elapsedRealtime()+WAIT;boolean safeDiagnostic=true,revealRequested=false;
         QaCharacterMarkerLocator.Marker token=initial?QaCharacterMarkerLocator.Marker.ORIGINAL:QaCharacterMarkerLocator.Marker.INSERTED;
         for(int attempt=0;attempt<2&&SystemClock.elapsedRealtime()<deadline;attempt++){
             QaCharacterMarkerLocator.Result ax=exactMarker(token);
             boolean exact=ax.code==QaCharacterMarkerLocator.ResultCode.FOUND;
             // Color may establish a baseline for a later fallback even when exact AX succeeds.
             boolean canColor=colorEligible&&(initial||colorOriginal!=null)&&(!reopen||colorEdited!=null);
-            if(!exact&&fallbackAllowed(ax)&&initial&&canColor&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
+            if(!exact&&!revealRequested&&fallbackAllowed(ax)&&initial&&canColor&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
             QaColorMarkerLocator.Result color=null;
             // The color baseline is optional when exact AX and per-character pixels
             // succeed. Reacquire exact geometry after any optional screenshot scan.
-            if(canColor&&(exact?!reopen:fallbackAllowed(ax))){
+            if(canColor&&(exact?!reopen:!revealRequested&&fallbackAllowed(ax))){
                 color=colorMarker(phase,colorOriginal,colorEdited);
                 if(color.code==QaColorMarkerLocator.Code.FOUND){if(initial)colorOriginal=color.region;else if(!reopen)colorEdited=color.region;}
             }
@@ -247,32 +247,44 @@ public final class DocxSmokeTest {
                 if(SystemClock.elapsedRealtime()<deadline){
                     ax=exactMarker(token);
                     exact=ax.code==QaCharacterMarkerLocator.ResultCode.FOUND;
-                    if(!exact&&canColor&&fallbackAllowed(ax)&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
-                    if(!exact&&canColor&&fallbackAllowed(ax)&&SystemClock.elapsedRealtime()<deadline)
+                    if(!exact&&!revealRequested&&canColor&&fallbackAllowed(ax)&&!initialProbe){initialProbe=true;QaTrace.require(diagnostic(QaAxProbe.Phase.INITIAL),NODE_TIMEOUT);}
+                    if(!exact&&!revealRequested&&canColor&&fallbackAllowed(ax)&&SystemClock.elapsedRealtime()<deadline)
                         color=colorMarker(phase,null,null);
                     if(color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)colorOriginal=color.region;
                 }else{ax=QaCharacterMarkerLocator.Result.fail(QaCharacterMarkerLocator.ResultCode.TIMEOUT);exact=false;}
             }
-            Log.i("OfflineOfficeMarker","QA_MARKER2 phase="+phase.name()+" ax="+ax.code.name()+
+            QaTargetRevealPolicy.Result navigation=QaTargetRevealPolicy.Result.none();
+            // Positive target offscreen is a contradiction, never a color fallback.
+            // Only the exact source-owned ORIGINAL can request one target-specific
+            // accessibility scroll. A fresh exact character/pixel proof is mandatory.
+            if(initial&&attempt==0&&colorEligible&&!exact&&color==null&&
+                ax.code==QaCharacterMarkerLocator.ResultCode.NO_TEXT&&ax.path==QaVirtualAncestorPolicy.Path.TARGET_OFFSCREEN&&
+                SystemClock.elapsedRealtime()<deadline){
+                android.util.DisplayMetrics metrics=ctx.getResources().getDisplayMetrics();
+                navigation=QaMarkerProfile.metrics(metrics.densityDpi,metrics.density)?
+                    QaCharacterMarkerLocator.revealOriginal(instr.getUiAutomation(),ax):
+                    QaTargetRevealPolicy.Result.fail(QaTargetRevealPolicy.Code.PROFILE_MISMATCH);
+            }
+            Log.i("OfflineOfficeMarker","QA_MARKER3 phase="+phase.name()+" ax="+ax.code.name()+
                 " color="+(color==null?"NOT_CHECKED":color.code.name())+
                 " ax_path="+ax.path.name()+" ax_pixels="+ax.pixel.name()+
                 " color_shape="+(color==null?"NOT_CHECKED":color.shape.name())+
                 " color_scale="+(color==null?"NOT_CHECKED":color.scale.name())+
-                " color_viewport="+(color==null?"NOT_CHECKED":color.viewport.name()));
+                " color_viewport="+(color==null?"NOT_CHECKED":color.viewport.name())+
+                " reveal_target="+navigation.target.name()+" reveal="+navigation.code.name());
             // Never resume an interaction after the accessibility state is unrestored or a
             // bounded worker may still be in flight, even if an earlier optional scan succeeded.
-            if(unsafeAx(ax.code)||unsafeColor(color)){safeDiagnostic=false;break;}
-            if(exact)return new MarkerPoint(ax.hit.x,ax.hit.y);
-            if(color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)return new MarkerPoint(color.region.tapX(),color.region.tapY());
-            if(!fallbackAllowed(ax))break;
-            if(attempt==0&&SystemClock.elapsedRealtime()<deadline){
-                UiObject2 surface=device.wait(Until.findObject(By.pkg(APP).clazz("android.webkit.WebView")),2500);
-                QaTrace.require(surface!=null,WEB_SURFACE_MISSING);
-                Rect b=surface.getVisibleBounds();QaTrace.require(b.width()>20&&b.height()>40,WEB_SURFACE_MISSING);
-                // One bounded, actual user scroll. No JS/DOM access or whole-box click.
-                device.swipe(b.centerX(),b.top+b.height()*3/4,b.centerX(),b.top+b.height()/4,18);
-                device.waitForIdle(500);
+            if(unsafeAx(ax.code)||unsafeColor(color)||navigation.unsafe()){safeDiagnostic=false;break;}
+            if(navigation.code==QaTargetRevealPolicy.Code.REQUESTED){
+                revealRequested=true;colorOriginal=null;device.waitForIdle(500);continue;
             }
+            if(exact&&(!revealRequested||QaTargetRevealPolicy.freshExactProof(exact,ax.pixel==QaCharacterMarkerLocator.Pixel.CORROBORATED,ax.hit!=null)))
+                return new MarkerPoint(ax.hit.x,ax.hit.y);
+            if(!revealRequested&&color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)return new MarkerPoint(color.region.tapX(),color.region.tapY());
+            if(revealRequested||!fallbackAllowed(ax))break;
+            // A second bounded same-viewport scan is allowed for missing range data;
+            // never guess a swipe direction or scroll a broad container.
+            if(attempt==0&&SystemClock.elapsedRealtime()<deadline)device.waitForIdle(500);
         }
         if(safeDiagnostic&&initial&&!initialProbe){initialProbe=true;diagnostic(QaAxProbe.Phase.INITIAL);}
         if(safeDiagnostic&&reopen)diagnostic(QaAxProbe.Phase.REOPEN);

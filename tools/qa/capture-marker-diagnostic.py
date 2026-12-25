@@ -15,11 +15,13 @@ AX_PIXELS=set("NOT_CHECKED CORROBORATED INVALID_RANGE OUTSIDE_SCREEN PIXEL_LIMIT
 COLOR_SHAPE=set("NOT_CHECKED FOUND NO_COLOR BAD_VIEWPORT PIXEL_LIMIT EDGE MULTIPLE_ROWS SHAPE NOT_EXPANDED REOPEN_MISMATCH STALE ERROR ORIGINAL_PROFILE".split())
 COLOR_SCALE=set("NOT_CHECKED LOW MEDIUM HIGH".split())
 COLOR_VIEWPORT=set("NOT_CHECKED SMALL MEDIUM LARGE".split())
-KEYS=("phase","ax","color","ax_path","ax_pixels","color_shape","color_scale","color_viewport")
+REVEAL_TARGET=set("NOT_CHECKED NO_EXACT_LEAF MULTIPLE LEAF_HIDDEN LEAF_OFFSCREEN_ABSENT LEAF_OFFSCREEN_FALSE LEAF_OFFSCREEN_INVALID LEAF_OFFSCREEN_TRUE".split())
+REVEAL=set("NOT_CHECKED TARGET_REFUSED NO_ACTION CHANGED WRONG_WINDOW PROFILE_MISMATCH WINDOW_OCCLUDED LIMIT TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED ACTION_REFUSED REQUESTED ERROR".split())
+KEYS=("phase","ax","color","ax_path","ax_pixels","color_shape","color_scale","color_viewport","reveal_target","reveal")
 STATUS=ax.STATUS
 LIMIT=16*1024
 PREFIX=r"\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+I\s+OfflineOfficeMarker:\s*"
-WIRE=re.compile(PREFIX+r"QA_MARKER2 "+" ".join(key+r"=([A-Z_]+)" for key in KEYS)+r"\s*")
+WIRE=re.compile(PREFIX+r"QA_MARKER3 "+" ".join(key+r"=([A-Z_]+)" for key in KEYS)+r"\s*")
 def scope(path):
     try:
         s=runtime.summary_read(path,runtime.DOCX)
@@ -35,9 +37,9 @@ def scope(path):
     except Exception:return 0,0
 
 def result(allowed,required,status,rows=None):
-    return {"schema":2,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or []}
+    return {"schema":3,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or []}
 def validate(s):
-    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations"} or type(s["schema"]) is not int or s["schema"]!=2 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
+    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations"} or type(s["schema"]) is not int or s["schema"]!=3 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
     a,r=s["allowed"],s["required"]
     if type(a) is not int or type(r) is not int or not 0<=r<=a<=3 or a-r>1 or s["status"] not in STATUS or (a==0)!=(s["status"]=="NOT_APPLICABLE"):raise ValueError()
     rows=s["observations"]
@@ -47,12 +49,33 @@ def validate(s):
         return s
     if not 1<=len(rows)<=6:raise ValueError()
     order=[]
-    for row in rows:
+    for index,row in enumerate(rows):
         if not isinstance(row,dict) or set(row)!=set(KEYS) or any(type(v) is not str for v in row.values()):raise ValueError()
         if row["phase"] not in PHASES[:a] or row["ax"] not in AX or row["color"] not in COLOR or row["ax_path"] not in AX_PATH or row["ax_pixels"] not in AX_PIXELS or row["color_shape"] not in COLOR_SHAPE or row["color_scale"] not in COLOR_SCALE or row["color_viewport"] not in COLOR_VIEWPORT:raise ValueError()
         if row["color"]=="NOT_CHECKED" and any(row[k]!="NOT_CHECKED" for k in ("color_shape","color_scale","color_viewport")):raise ValueError()
+        if row["reveal_target"] not in REVEAL_TARGET or row["reveal"] not in REVEAL:raise ValueError()
+        if row["reveal"]=="NOT_CHECKED":
+            if row["reveal_target"]!="NOT_CHECKED":raise ValueError()
+        else:
+            # At most the first ORIGINAL offscreen rejection can navigate. No
+            # other stage, color hit, or arbitrary path authorizes a request.
+            if index!=0 or row["phase"]!="ORIGINAL" or row["ax"]!="NO_TEXT" or row["ax_path"]!="TARGET_OFFSCREEN" or row["color"]!="NOT_CHECKED" or row["ax_pixels"]!="NOT_CHECKED":raise ValueError()
+            if row["reveal"] in {"REQUESTED","ACTION_REFUSED","NO_ACTION"} and row["reveal_target"]!="LEAF_OFFSCREEN_TRUE":raise ValueError()
         order.append(row["phase"])
     if any(order.count(p)>2 for p in PHASES):raise ValueError()
+    # Navigation is never pass evidence. Any subsequent ORIGINAL observation
+    # must be a fresh strict AX+pixel result to have proceeded beyond that stage.
+    reveal=rows[0]["reveal"]
+    if reveal not in {"NOT_CHECKED","REQUESTED"}:
+        if len(rows)!=1 or r!=0:raise ValueError()
+    if reveal=="REQUESTED":
+        if len(rows)==1:
+            if r>=1:raise ValueError()
+        else:
+            fresh=rows[1]
+            if fresh["phase"]!="ORIGINAL":raise ValueError()
+            exact=fresh["ax"]=="FOUND" and fresh["ax_pixels"]=="CORROBORATED"
+            if not exact and (fresh["color"]!="NOT_CHECKED" or fresh["ax"]=="FOUND" or r>=1 or len(rows)>2):raise ValueError()
     # Contiguous stage prefix beginning with ORIGINAL; one or two observations per phase.
     phases=list(dict.fromkeys(order))
     if phases!=list(PHASES[:len(phases)]) or order!=[p for p in phases for _ in range(order.count(p))] or len(phases)<r:raise ValueError()
@@ -77,7 +100,7 @@ def report(s):
     s=validate(s)
     lines=["- DOCX marker locator attempts (diagnostic only): "+s["status"]]
     for row in s["observations"]:
-        lines.append("- DOCX marker attempt: "+row["phase"]+" / AX "+row["ax"]+" / color "+row["color"]+" / AX path "+row["ax_path"]+" / AX pixels "+row["ax_pixels"]+" / color shape "+row["color_shape"]+" / color scale "+row["color_scale"]+" / color viewport "+row["color_viewport"])
+        lines.append("- DOCX marker attempt: "+row["phase"]+" / AX "+row["ax"]+" / color "+row["color"]+" / AX path "+row["ax_path"]+" / AX pixels "+row["ax_pixels"]+" / color shape "+row["color_shape"]+" / color scale "+row["color_scale"]+" / color viewport "+row["color_viewport"]+" / reveal target "+row["reveal_target"]+" / reveal request "+row["reveal"])
     return "\n".join(lines)
 def main(argv):
     if len(argv)==5 and argv[1]=="capture":
