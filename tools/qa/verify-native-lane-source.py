@@ -22,7 +22,34 @@ def validate(lock,m):
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(lock['tools']==m['baseline_tools'] and lock['outputs']==m['baseline_outputs'])
     old=m['baseline_source_sha256'];digestmap(old);expected=dict(old)
-    overlay=m['native_overlay'];need(type(overlay) is dict and len(overlay)==24)
+    overlay=m['native_overlay'];need(type(overlay) is dict and set(overlay)=={
+        'host-test/FormatIndependentEpubCheck.java',
+        'host-test/NativeLaunchProtocolHostTest.java',
+        'host-test/NotebookHomePolicyHostTest.java',
+        'host-test/NotebookIndependentCheck.java',
+        'qa/standard-junit/app/src/main/AndroidManifest.xml',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/ControlProvider.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/DocxSmokeTest.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubPdfUiTest.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/FormatIndependent.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/FormatQaProvider.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/HarnessActivity.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookIndependent.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookOutputProvider.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookUiTest.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaLaunchProtocol.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaNativeLaunch.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaNotebookHomePolicy.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaShellLaunch.java',
+        'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java',
+        'tools/qa/NATIVE-FORMAT-FIXTURE-SHA256.json',
+        'tools/qa/generate-epub-pdf-fixtures.py',
+        'tools/qa/test-native-followup-parser.py',
+        'tools/qa/test-native-format-fixtures.py',
+        'tools/qa/verify-epub-pdf-results.py',
+        'tools/qa/verify-instrumentation.py',
+        'tools/qa/verify-native-format-fixtures.py',
+    })
     for path,entry in overlay.items():
         need(path_ok(path) and type(entry) is dict and set(entry)=={'before','after'} and entry['before']==old.get(path) and isinstance(entry['after'],str) and H.fullmatch(entry['after']))
         need(path.startswith(('qa/standard-junit/','tools/qa/','host-test/')) and path!='tools/qa/run-public-qa.sh')

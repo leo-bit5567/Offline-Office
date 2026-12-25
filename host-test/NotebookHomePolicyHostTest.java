@@ -1,0 +1,50 @@
+package qa.officeshell.labqa;
+import static qa.officeshell.labqa.QaNotebookHomePolicy.State.*;
+import static qa.officeshell.labqa.QaNotebookHomePolicy.Route.*;
+import static qa.officeshell.labqa.QaNotebookHomePolicy.Block.*;
+/** Pure route/geometry controls; never device input. */
+public final class NotebookHomePolicyHostTest {
+    private static int checked;
+    private static void need(boolean b){checked++;if(!b)throw new AssertionError("Notebook home policy");}
+    private static QaNotebookHomePolicy.Observation obs(boolean fg,boolean stale,QaNotebookHomePolicy.State... s){
+        return new QaNotebookHomePolicy.Observation(fg,stale,s[0],s[1],s[2],s[3],s[4],s[5],s[6]);
+    }
+    private static QaNotebookHomePolicy.Route route(QaNotebookHomePolicy.State... s){
+        return QaNotebookHomePolicy.route(obs(true,false,s),false);
+    }
+    public static void main(String[] args){
+        QaNotebookHomePolicy.State A=ABSENT,R=READY,D=QaNotebookHomePolicy.State.DISABLED;
+        QaNotebookHomePolicy.State[] home={R,R,A,A,A,A,A},library={A,A,R,R,A,A,A},editor={A,A,A,A,R,R,R};
+        need(route(home)==ENTER_NOTEBOOKS);need(route(library)==READY_LIBRARY);need(route(editor)==LEAVE_NOTEBOOK);
+        for(QaNotebookHomePolicy.State[] valid:new QaNotebookHomePolicy.State[][]{home,library,editor}){
+            need(QaNotebookHomePolicy.route(obs(false,false,valid),false)==WAIT);
+            need(QaNotebookHomePolicy.route(obs(true,true,valid),false)==WAIT);
+            for(int i=0;i<valid.length;i++)for(QaNotebookHomePolicy.State state:QaNotebookHomePolicy.State.values()){
+                if(state==valid[i])continue;
+                QaNotebookHomePolicy.State[] bad=valid.clone();bad[i]=state;
+                need(route(bad)==WAIT);
+            }
+        }
+        need(QaNotebookHomePolicy.route(obs(true,false,home),true)==WAIT);
+        need(QaNotebookHomePolicy.route(obs(true,false,editor),true)==WAIT);
+        need(QaNotebookHomePolicy.route(obs(true,false,library),true)==READY_LIBRARY);
+        need(route(R,D,A,A,A,A,A)==WAIT);
+        need(route(A,A,A,A,R,R,D)==WAIT);
+        need(route(A,A,A,A,A,R,R)==WAIT);
+        need(QaNotebookHomePolicy.block(obs(false,false,home))==OTHER_PACKAGE);
+        need(QaNotebookHomePolicy.block(obs(true,true,home))==STALE);
+        need(QaNotebookHomePolicy.block(obs(true,false,R,QaNotebookHomePolicy.State.AMBIGUOUS,A,A,A,A,A))==QaNotebookHomePolicy.Block.AMBIGUOUS);
+        need(QaNotebookHomePolicy.block(obs(true,false,R,BAD_LABEL,A,A,A,A,A))==LABEL);
+        need(QaNotebookHomePolicy.block(obs(true,false,R,BAD_GEOMETRY,A,A,A,A,A))==GEOMETRY);
+        need(QaNotebookHomePolicy.block(obs(true,false,R,D,A,A,A,A,A))==QaNotebookHomePolicy.Block.DISABLED);
+        need(QaNotebookHomePolicy.block(obs(true,false,R,A,A,A,A,A,A))==MISSING);
+        need(QaNotebookHomePolicy.inside(1,2,10,20,0,0,100,100));
+        need(QaNotebookHomePolicy.inside(0,0,100,100,0,0,100,100));
+        for(int[] b:new int[][]{{0,0,0,2},{0,0,1,0},{-1,0,2,2},{0,-1,2,2},{0,0,101,2},{0,0,2,101},{5,5,4,8}})need(!QaNotebookHomePolicy.inside(b[0],b[1],b[2],b[3],0,0,100,100));
+        for(QaNotebookHomePolicy.Route a:QaNotebookHomePolicy.Route.values())
+            for(QaNotebookHomePolicy.Route b:QaNotebookHomePolicy.Route.values())
+                for(boolean same:new boolean[]{false,true})for(boolean used:new boolean[]{false,true})
+                    need(QaNotebookHomePolicy.sameAction(a,b,same,used)==(!used&&same&&a==b&&(a==ENTER_NOTEBOOKS||a==LEAVE_NOTEBOOK)));
+        System.out.println(checked+" exact notebook home policy assertions passed");
+    }
+}

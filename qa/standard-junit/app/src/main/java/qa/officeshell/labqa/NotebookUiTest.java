@@ -47,13 +47,118 @@ public final class NotebookUiTest {
         device.pressHome();
         trace.stage(NATIVE_CONTROL);nativeLaunch.controlOnly();
         trace.stage(NATIVE_HOME);nativeLaunch.home();
-        // Existing notebook editor from a prior method should have been closed.
-        // If a non-notebook editor is still open, fail rather than discard another document.
-        if(device.hasObject(By.pkg(APP).text("New notebook")))return;
-        if(device.hasObject(By.pkg(APP).text("Library"))&&device.hasObject(By.pkg(APP).text("Save copy")))
-            text("Library").click();
-        if(!device.hasObject(By.pkg(APP).text("New notebook")))text("Notebooks").click();
-        text("New notebook");
+        awaitNotebookHome();
+    }
+    private static final String HOME_TAG="office_home",NAV_NOTEBOOKS_TAG="nav_notebooks";
+    private static final class HomeNode {
+        final QaNotebookHomePolicy.State state;final UiObject2 object;final Rect bounds;
+        HomeNode(QaNotebookHomePolicy.State s,UiObject2 o,Rect b){state=s;object=o;bounds=b;}
+    }
+    private static final class HomeObservation {
+        final QaNotebookHomePolicy.Observation policy;final HomeNode nav,library;
+        HomeObservation(QaNotebookHomePolicy.Observation p,HomeNode n,HomeNode l){policy=p;nav=n;library=l;}
+        HomeNode action(QaNotebookHomePolicy.Route route){return route==QaNotebookHomePolicy.Route.ENTER_NOTEBOOKS?nav:library;}
+    }
+    private static HomeNode absentHomeNode(){return new HomeNode(QaNotebookHomePolicy.State.ABSENT,null,null);}
+    private static boolean inside(Rect b,Rect within){
+        return b!=null&&within!=null&&QaNotebookHomePolicy.inside(b.left,b.top,b.right,b.bottom,within.left,within.top,within.right,within.bottom);
+    }
+    private HomeNode homeNode(List<UiObject2> nodes,Rect boundary,boolean action,String exactText,String exactTag) {
+        if(nodes.isEmpty())return absentHomeNode();
+        if(nodes.size()!=1)return new HomeNode(QaNotebookHomePolicy.State.AMBIGUOUS,null,null);
+        UiObject2 o=nodes.get(0);Rect b=o.getVisibleBounds();
+        boolean label=exactText==null||exactText.equals(o.getText());
+        // NavigationBarItem can merge its Text semantics into the tagged
+        // clickable object. Accept the exact label on it or one actual child.
+        if(!label&&NAV_NOTEBOOKS_TAG.equals(exactTag)){
+            List<UiObject2> labels=o.findObjects(By.pkg(APP).text(exactText));
+            label=labels.size()==1&&inside(labels.get(0).getVisibleBounds(),b);
+        }
+        if(!APP.equals(o.getApplicationPackage())||!label||(exactTag!=null&&!exactTag.equals(o.getResourceName())))
+            return new HomeNode(QaNotebookHomePolicy.State.BAD_LABEL,null,null);
+        if(!inside(b,boundary))return new HomeNode(QaNotebookHomePolicy.State.BAD_GEOMETRY,null,null);
+        if(action&&(!o.isEnabled()||!o.isClickable()))return new HomeNode(QaNotebookHomePolicy.State.DISABLED,null,null);
+        return new HomeNode(QaNotebookHomePolicy.State.READY,o,new Rect(b));
+    }
+    private HomeNode homeText(String label,Rect screen,boolean action){
+        return homeNode(device.findObjects(By.pkg(APP).text(label)),screen,action,label,null);
+    }
+    private HomeObservation observeNotebookHome() {
+        HomeNode absent=absentHomeNode();
+        if(!APP.equals(device.getCurrentPackageName()))return new HomeObservation(
+                new QaNotebookHomePolicy.Observation(false,false,absent.state,absent.state,absent.state,
+                        absent.state,absent.state,absent.state,absent.state),absent,absent);
+        try{
+            Rect screen=new Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight());
+            HomeNode home=homeNode(device.findObjects(By.pkg(APP).res(HOME_TAG)),screen,false,null,HOME_TAG);
+            // Global uniqueness too; require containment within the one exact
+            // OfficeHome root, never the duplicate format-card text.
+            List<UiObject2> navNodes=device.findObjects(By.pkg(APP).res(NAV_NOTEBOOKS_TAG));
+            HomeNode nav=homeNode(navNodes,home.bounds,true,"Notebooks",NAV_NOTEBOOKS_TAG);
+            if(nav.state==QaNotebookHomePolicy.State.READY){
+                List<UiObject2> child=home.object.findObjects(By.pkg(APP).res(NAV_NOTEBOOKS_TAG));
+                if(child.size()!=1||!nav.bounds.equals(child.get(0).getVisibleBounds()))
+                    nav=new HomeNode(QaNotebookHomePolicy.State.AMBIGUOUS,null,null);
+            }
+            HomeNode create=homeText("New notebook",screen,true),importBook=homeText("Import",screen,true);
+            HomeNode library=homeText("Library",screen,true),save=homeText("Save copy",screen,true);
+            List<UiObject2> cleanNodes=new ArrayList<>(device.findObjects(By.pkg(APP).text(SAVED)));
+            cleanNodes.addAll(device.findObjects(By.pkg(APP).text("Export verified")));
+            HomeNode clean=homeNode(cleanNodes,screen,false,null,null);
+            // These controls are only offered for dirty notebook state. Do
+            // not close a notebook even if a stale clean label remains.
+            if(device.hasObject(By.pkg(APP).text("Retry save"))||device.hasObject(By.pkg(APP).text("Keep as new notebook")))
+                clean=new HomeNode(QaNotebookHomePolicy.State.DISABLED,null,null);
+            boolean foreground=APP.equals(device.getCurrentPackageName());
+            return new HomeObservation(new QaNotebookHomePolicy.Observation(foreground,false,home.state,nav.state,
+                    create.state,importBook.state,library.state,save.state,clean.state),nav,library);
+        }catch(StaleObjectException stale){
+            return new HomeObservation(new QaNotebookHomePolicy.Observation(true,true,absent.state,absent.state,
+                    absent.state,absent.state,absent.state,absent.state,absent.state),absent,absent);
+        }
+    }
+    private static QaTrace.Reason homeFailure(QaNotebookHomePolicy.Block block){
+        switch(block){
+            case OTHER_PACKAGE:return LAUNCH_FAILED;
+            case AMBIGUOUS:case LABEL:return CONTROL_LABEL;
+            case GEOMETRY:return NODE_GEOMETRY;
+            case DISABLED:return CONTROL_DISABLED;
+            case STALE:return NODE_TIMEOUT;
+            default:return CONTROL_MISSING;
+        }
+    }
+    private void awaitNotebookHome(){
+        final long end=SystemClock.uptimeMillis()+WAIT;
+        boolean attempted=false;
+        QaNotebookHomePolicy.Block last=QaNotebookHomePolicy.Block.MISSING;
+        while(SystemClock.uptimeMillis()<end){
+            HomeObservation first=observeNotebookHome();
+            QaNotebookHomePolicy.Route route=QaNotebookHomePolicy.route(first.policy,attempted);
+            if(route==QaNotebookHomePolicy.Route.READY_LIBRARY)return;
+            last=QaNotebookHomePolicy.block(first.policy);
+            if(route==QaNotebookHomePolicy.Route.ENTER_NOTEBOOKS||route==QaNotebookHomePolicy.Route.LEAVE_NOTEBOOK){
+                // Fresh observation and exact same visible geometry before the
+                // sole possible tap. After the tap only library observation
+                // is allowed, even if the UI remains on the original screen.
+                HomeObservation fresh=observeNotebookHome();
+                QaNotebookHomePolicy.Route now=QaNotebookHomePolicy.route(fresh.policy,attempted);
+                HomeNode before=first.action(route),after=fresh.action(route);
+                if(QaNotebookHomePolicy.sameAction(route,now,before.bounds!=null&&before.bounds.equals(after.bounds),attempted)
+                        &&APP.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end){
+                    attempted=true;
+                    try{
+                        QaTrace.require(after.object!=null&&after.object.isEnabled()&&after.object.isClickable()&&
+                                after.bounds.equals(after.object.getVisibleBounds())&&APP.equals(after.object.getApplicationPackage())&&
+                                (route==QaNotebookHomePolicy.Route.ENTER_NOTEBOOKS?
+                                    NAV_NOTEBOOKS_TAG.equals(after.object.getResourceName()):"Library".equals(after.object.getText()))&&
+                                APP.equals(device.getCurrentPackageName()),CONTROL_LABEL);
+                        after.object.click();
+                    }catch(StaleObjectException stale){QaTrace.require(false,NODE_TIMEOUT);}
+                }else last=QaNotebookHomePolicy.block(fresh.policy);
+            }
+            SystemClock.sleep(150);
+        }
+        QaTrace.require(false,attempted?NODE_TIMEOUT:homeFailure(last));
     }
     private UiObject2 visible(BySelector selector,long timeout){
         UiObject2 object=device.wait(Until.findObject(selector),timeout);
@@ -195,22 +300,94 @@ public final class NotebookUiTest {
         }while(SystemClock.uptimeMillis()<end);
         throw new AssertionError("Actual system DocumentsUI not foreground");
     }
+    // Export actions use a freshly observed unique visible node. During lookup
+    // only, stale observations can be discarded within the original time bound.
+    // Once an action is attempted, never catch/retry it: its effect is uncertain.
+    private UiObject2 freshExportControl(String pkg,BySelector selector,long timeout,QaTrace.Reason missing){
+        long end=SystemClock.uptimeMillis()+timeout;
+        do {
+            if(pkg.equals(device.getCurrentPackageName()))try{
+                List<UiObject2> candidates=device.findObjects(selector);
+                if(candidates.size()==1){
+                    UiObject2 unique=candidates.get(0);Rect bounds=unique.getVisibleBounds();
+                    if(bounds.width()>0&&bounds.height()>0&&unique.isEnabled()
+                            &&pkg.equals(device.getCurrentPackageName()))return unique;
+                }
+            }catch(StaleObjectException stale){/* observation only: discard this witness */}
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(false,missing);return null;
+    }
+    private static boolean shownEnabled(UiObject2 node){
+        Rect bounds=node.getVisibleBounds();return bounds.width()>0&&bounds.height()>0&&node.isEnabled();
+    }
+    private String exportPickerRoot(){
+        Set<String> allowed=Set.of("com.android.documentsui","com.google.android.documentsui");
+        long end=SystemClock.uptimeMillis()+WAIT;
+        String pkg=null;
+        do{
+            String actual=device.getCurrentPackageName();
+            if(actual!=null&&allowed.contains(actual)){pkg=actual;break;}
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(pkg!=null,PICKER_ROOT_MISSING);
+        // Picker may take time to settle after foreground transition. Only
+        // observations can be retried; one root or one drawer is chosen.
+        UiObject2 root=null,drawer=null;
+        long choiceEnd=SystemClock.uptimeMillis()+WAIT;
+        do{
+            if(pkg.equals(device.getCurrentPackageName()))try{
+                List<UiObject2> roots=device.findObjects(By.pkg(pkg).text(NotebookOutputProvider.TITLE));
+                if(roots.size()==1&&shownEnabled(roots.get(0)))root=roots.get(0);
+                else if(roots.isEmpty()){
+                    List<UiObject2> choices=new ArrayList<>(device.findObjects(By.pkg(pkg).desc("Open navigation drawer")));
+                    choices.addAll(device.findObjects(By.pkg(pkg).desc("Show roots")));
+                    if(choices.size()==1&&shownEnabled(choices.get(0)))drawer=choices.get(0);
+                }
+            }catch(StaleObjectException stale){root=null;drawer=null;}
+            if(root!=null||drawer!=null)break;
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<choiceEnd);
+        if(root==null){
+            QaTrace.require(drawer!=null&&pkg.equals(device.getCurrentPackageName()),PICKER_ROOT_MISSING);
+            drawer.click();
+            root=freshExportControl(pkg,By.pkg(pkg).text(NotebookOutputProvider.TITLE),WAIT,PICKER_ROOT_MISSING);
+        }
+        QaTrace.require(pkg.equals(device.getCurrentPackageName()),PICKER_ROOT_MISSING);
+        root.click();
+        return pkg;
+    }
     private Export export(Saved expected,String name)throws Exception{
-        Set<String> before=outputs();
-        enabled("Save copy").click();
-        String pkg=pickerRoot();
+        trace.stage(NB_EXPORT_CONTROL);Set<String> before=outputs();
+        trace.stage(NB_EXPORT_OPEN);freshExportControl(APP,By.pkg(APP).text("Save copy"),WAIT,CONTROL_MISSING).click();
+        trace.stage(NB_EXPORT_PICKER_ROOT);String pkg=exportPickerRoot();
         // Exact fresh file name; provider only creates new UUIDs for ONB copies.
-        List<UiObject2> fields=device.findObjects(By.pkg(pkg).clazz("android.widget.EditText"));
-        assertEquals("Expected one system save filename field",1,fields.size());fields.get(0).setText(name);
-        UiObject2 save=device.wait(Until.findObject(By.pkg(pkg).text("Save")),5000);
-        if(save==null)save=visible(By.pkg(pkg).text("SAVE"),WAIT);
-        assertTrue(save.isEnabled());save.click();
-        text("Export verified");
+        trace.stage(NB_EXPORT_FILENAME);
+        UiObject2 filename=freshExportControl(pkg,By.pkg(pkg).clazz("android.widget.EditText"),WAIT,CONTROL_MISSING);
+        QaTrace.require(filename!=null&&pkg.equals(device.getCurrentPackageName()),CONTROL_MISSING);
+        filename.setText(name);
+        // Reobserve the exact current filename before any Save action. Refuse a
+        // stale/ambiguous/mismatching field rather than guessing or retrying input.
+        UiObject2 verifiedName=freshExportControl(pkg,By.pkg(pkg).clazz("android.widget.EditText"),WAIT,CONTROL_MISSING);
+        QaTrace.require(name.equals(verifiedName.getText()),OUTPUT_NAME_INVALID);
+        trace.stage(NB_EXPORT_PICKER_SAVE);
+        UiObject2 currentName=freshExportControl(pkg,By.pkg(pkg).clazz("android.widget.EditText"),WAIT,CONTROL_MISSING);
+        QaTrace.require(pkg.equals(device.getCurrentPackageName())&&name.equals(currentName.getText()),OUTPUT_NAME_INVALID);
+        // Acquire the button after that field check; no cached button from
+        // before the filename change is trusted.
+        UiObject2 save=freshExportControl(pkg,By.pkg(pkg).text(java.util.regex.Pattern.compile("Save|SAVE")),WAIT,CONTROL_MISSING);
+        QaTrace.require(pkg.equals(device.getCurrentPackageName()),PICKER_ROOT_MISSING);
+        save.click();
+        trace.stage(NB_EXPORT_STATUS);text("Export verified");
+        trace.stage(NB_EXPORT_OUTPUT);
         Set<String> after=outputs();assertTrue(after.containsAll(before));after.removeAll(before);assertEquals("One new SAF output",1,after.size());
         String id=after.iterator().next(),actual=control("notebook-output-name",id).getString("name");
         assertEquals(name,actual);Uri direct=DocumentsContract.buildDocumentUri(NotebookOutputProvider.AUTH,id);
+        trace.stage(NB_EXPORT_GRANTS);
         assertTrue(nativeLaunch.grant(direct,Intent.FLAG_GRANT_READ_URI_PERMISSION)&&nativeLaunch.grant(direct,Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
-        byte[] bytes=output(id);assertArrayEquals(bytes,nativeLaunch.read(direct));assertArrayEquals("SAF exported editable bytes must match committed snapshot",expected.bytes,bytes);
+        trace.stage(NB_EXPORT_READ);
+        byte[] bytes=output(id);byte[] directBytes=nativeLaunch.read(direct);
+        trace.stage(NB_EXPORT_VERIFY);assertArrayEquals(bytes,directBytes);assertArrayEquals("SAF exported editable bytes must match committed snapshot",expected.bytes,bytes);
         NotebookIndependent.decode(bytes);return new Export(id,actual,bytes);
     }
 

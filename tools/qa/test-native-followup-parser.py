@@ -19,6 +19,62 @@ class Gate(unittest.TestCase):
  def test_false_pass(self):
   for k in (m.NOTEBOOK,m.FORMAT):
    n=next(iter(m.SEQUENCES[k]));r=full(k);self.reject(k,r.replace(trace(k,n,'PASS','COMPLETE'),'',1));self.reject(k,r.replace('office_group='+m.group(k),'office_group=DOCX',1));self.reject(k,r.replace(n,'invented',1));self.reject(k,r,1);self.reject(k,f'OK ({len(m.SEQUENCES[k])} tests)\nINSTRUMENTATION_CODE: -1\n');self.reject(k,r+r)
+ def test_export_substeps_and_stale_fail_closed(self):
+  k=m.NOTEBOOK
+  for n,seq in m.SEQUENCES[k].items():
+   substeps=[(i,x) for i,x in enumerate(seq) if x.startswith('NB_EXPORT_') and x!='NB_EXPORT_COPY']
+   self.assertEqual(len(substeps),20 if 'Imported' in n else 10)
+   for i,stage in substeps:
+    # Each exact trace prefix + typed stale failure is a real failed test,
+    # never pass or a malformed partial count, including the second copy.
+    raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])+trace(k,n,'FAIL',stage,'UI_NODE_STALE')+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    self.assertEqual(result['result'],'TEST_FAILURE');self.assertEqual(result['passed'],0)
+    self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':'UI_NODE_STALE'})
+    prefix=raw.removesuffix(bundle({'class':k,'test':n},-2))
+    partial=m.diagnose(prefix,len(m.SEQUENCES[k]),k)
+    self.assertEqual(partial['protocol'],'VALID_PREFIX');self.assertNotEqual(partial['result'],'PASS')
+    self.assertEqual(partial['cases'][n]['reason'],'UI_NODE_STALE');m.validate_summary(partial,k)
+    # Omitting this exact required occurrence, even when the same
+    # substep occurred before the copy, must prevent a false PASS.
+    bad=seq[:i]+seq[i+1:];other=''.join(trace(k,n,'STAGE',v) for v in bad[1:])
+    good=''.join(trace(k,n,'STAGE',v) for v in seq[1:])
+    self.reject(k,full(k).replace(good,other,1))
+ def test_typed_stale_is_not_a_docx_or_saf_reason(self):
+  for k in (m.DOCX,m.SAF):
+   n=next(iter(m.SEQUENCES[k]));seq=m.SEQUENCES[k][n]
+   raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+trace(k,n,'FAIL',seq[0],'UI_NODE_STALE')+bundle({'class':k,'test':n},-2)
+   self.assertEqual(m.diagnose(raw,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+ def test_epub_substeps_and_stale_fail_closed(self):
+  k=m.FORMAT
+  cases=['actualEpub3RtlReadEditSaveCopyReopen','actualEpub2AndDrmRefused']
+  for n in cases:
+   seq=m.SEQUENCES[k][n];steps=[(i,x) for i,x in enumerate(seq) if x.startswith('EPUB_')]
+   self.assertEqual(len(steps),6 if n==cases[0] else 5)
+   for i,stage in steps:
+    raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])+trace(k,n,'FAIL',stage,'UI_NODE_STALE')+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    self.assertEqual(result['result'],'TEST_FAILURE');self.assertEqual(result['passed'],0)
+    self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':'UI_NODE_STALE'})
+    partial=m.diagnose(raw.removesuffix(bundle({'class':k,'test':n},-2)),len(m.SEQUENCES[k]),k)
+    self.assertEqual(partial['protocol'],'VALID_PREFIX');self.assertNotEqual(partial['result'],'PASS')
+    self.assertEqual(partial['cases'][n]['reason'],'UI_NODE_STALE');m.validate_summary(partial,k)
+    self.reject(k,full(k).replace(trace(k,n,'STAGE',stage),'',1))
  def test_no_readonly_substitute(self):
   k=m.FORMAT;n='actualSupportedPdfPreviewEditVerifySaveCopyReopen';r=full(k).replace(trace(k,n,'STAGE','FORMAT_NATIVE_VERIFY'),trace(k,n,'FAIL','FORMAT_NATIVE_VERIFY','CONTENT_REJECTED'),1);self.reject(k,r)
+ def test_pdf_reopen_and_rotated_substeps_are_mandatory(self):
+  k=m.FORMAT
+  for n in ('actualSupportedPdfPreviewEditVerifySaveCopyReopen','actualUnsupportedRotatedPdfReadOnlyPreview'):
+   seq=m.SEQUENCES[k][n];stages=[x for x in seq if x.startswith('PDF_')]
+   self.assertEqual(len(stages),9 if 'SupportedPdf' in n else 2)
+   for stage in stages:
+    i=seq.index(stage)
+    raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])+trace(k,n,'FAIL',stage,'ASSERTION_REJECTED')+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    self.assertEqual(result['result'],'TEST_FAILURE');self.assertEqual(result['passed'],0)
+    self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':'ASSERTION_REJECTED'})
+    self.reject(k,full(k).replace(trace(k,n,'STAGE',stage),'',1))
+   first,second=stages[:2];raw=full(k)
+   left=trace(k,n,'STAGE',first);right=trace(k,n,'STAGE',second)
+   self.reject(k,raw.replace(left+right,right+left,1))
 if __name__=='__main__':unittest.main()
