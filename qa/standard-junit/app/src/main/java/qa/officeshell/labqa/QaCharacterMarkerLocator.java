@@ -5,6 +5,7 @@ import android.app.UiAutomation;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Bitmap;
+import android.util.Log;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.view.Display;
 import android.os.Bundle;
@@ -70,12 +71,14 @@ final class QaCharacterMarkerLocator {
     // Copies are memory-only and never logged or exported. API33+ recycle is a no-op.
     private static final class RevealWitness {
         final AccessibilityNodeInfo root,web,leaf;final Rect rootBounds,viewport,leafBounds;
+        final QaExactMarkerGeometry.Box observedScrollClip;final boolean observedScrollBlocked;
         final QaTargetRevealPolicy.Probe probe;
         RevealWitness(AccessibilityNodeInfo root,AccessibilityNodeInfo web,AccessibilityNodeInfo leaf,
-                      Rect rootBounds,Rect viewport,int webviews,int matches,boolean complete,boolean duplicate,boolean foreign){
+                      Rect rootBounds,Rect viewport,int webviews,int matches,boolean complete,boolean duplicate,boolean foreign,
+                      QaExactMarkerGeometry.Box observedScrollClip,boolean observedScrollBlocked){
             this.root=AccessibilityNodeInfo.obtain(root);this.web=web;this.leaf=leaf;
             this.rootBounds=new Rect(rootBounds);this.viewport=viewport==null?null:new Rect(viewport);
-            leafBounds=leaf==null?null:bounds(leaf);
+            leafBounds=leaf==null?null:bounds(leaf);this.observedScrollClip=observedScrollClip;this.observedScrollBlocked=observedScrollBlocked;
             probe=new QaTargetRevealPolicy.Probe(webviews,matches,complete,duplicate,foreign,exactRevealLeaf(leaf),
                 leaf!=null&&leaf.isVisibleToUser(),offscreenKind(leaf),showAction(leaf));
         }
@@ -90,12 +93,12 @@ final class QaCharacterMarkerLocator {
         final Rect rootBounds;final boolean navigationOnly;final List<QaExactMarkerGeometry.Hit> candidates=new ArrayList<>(),leafCandidates=new ArrayList<>();
         int nodes,queries,requests,webviews,matches,leafMatches;boolean limited,duplicate,invalid,rejectedLeaf,stale;
         final QaVirtualAncestorPolicy.Evidence evidence=new QaVirtualAncestorPolicy.Evidence();
-        int revealMatches,revealAggregates,revealAncestorsAtLeaf;boolean revealDuplicate,revealForeign;AccessibilityNodeInfo revealWeb,revealLeaf;Rect revealViewport;
+        int revealMatches,revealAggregates,revealAncestorsAtLeaf;boolean revealDuplicate,revealForeign;AccessibilityNodeInfo revealWeb,revealLeaf;Rect revealViewport;QaExactMarkerGeometry.Box observedScrollClip;boolean observedScrollBlocked;
         Walker(Marker marker,int window,Rect rootBounds){this(marker,window,rootBounds,false);}
         Walker(Marker marker,int window,Rect rootBounds,boolean navigationOnly){this.marker=marker;this.window=window;this.rootBounds=rootBounds;this.navigationOnly=navigationOnly;}
         RevealWitness witness(AccessibilityNodeInfo root){
             return marker==Marker.ORIGINAL?new RevealWitness(root,revealWeb,revealLeaf,rootBounds,revealViewport,
-                webviews,revealMatches,!limited,revealDuplicate||QaTargetRevealPolicy.competingAggregate(revealLeaf!=null,revealAggregates,revealAncestorsAtLeaf),revealForeign):null;
+                webviews,revealMatches,!limited,revealDuplicate||QaTargetRevealPolicy.competingAggregate(revealLeaf!=null,revealAggregates,revealAncestorsAtLeaf),revealForeign,observedScrollClip,observedScrollBlocked):null;
         }
         boolean step(int depth){if(++nodes>MAX_NODES||depth>MAX_DEPTH||SystemClock.elapsedRealtime()>deadline||Thread.currentThread().isInterrupted()){limited=true;return false;}return true;}
         boolean childStep(){if(++queries>MAX_CHILD_QUERIES||SystemClock.elapsedRealtime()>deadline||Thread.currentThread().isInterrupted()){limited=true;return false;}return true;}
@@ -131,7 +134,7 @@ final class QaCharacterMarkerLocator {
                 if(marker==Marker.ORIGINAL){
                     if(at==-2)revealDuplicate=true;
                     if(terminal){revealMatches++;if(exactRevealLeaf(n)&&revealLeaf==null){
-                        revealLeaf=AccessibilityNodeInfo.obtain(n);revealAncestorsAtLeaf=matchingAncestors;}}
+                        revealLeaf=AccessibilityNodeInfo.obtain(n);revealAncestorsAtLeaf=matchingAncestors;observedScrollClip=state.clip;observedScrollBlocked=state.blocked;}}
                     else{revealAggregates++;matchingAggregate=true;}
                 }
                 evidence.observe(QaVirtualAncestorPolicy.candidatePath(state,box(viewport),initial,visible,off),terminal);
@@ -320,6 +323,127 @@ final class QaCharacterMarkerLocator {
             catch(RuntimeException e){restored=false;}
         }
         return QaTargetRevealPolicy.restored(result,restored);
+    }
+    private static final String[] UNCLIPPED_KEYS={"AccessibilityNodeInfo.unclippedTop","AccessibilityNodeInfo.unclippedBottom",
+        "AccessibilityNodeInfo.unclippedLeft","AccessibilityNodeInfo.unclippedRight","AccessibilityNodeInfo.unclippedWidth","AccessibilityNodeInfo.unclippedHeight"};
+    private static QaViewportEvidence.Box observedBox(Rect rect){return rect==null?null:new QaViewportEvidence.Box(rect.left,rect.top,rect.right,rect.bottom);}
+    private static QaViewportEvidence.Box observedBox(QaExactMarkerGeometry.Box b){
+        if(b==null||!b.valid()||b.l!=(int)b.l||b.t!=(int)b.t||b.r!=(int)b.r||b.b!=(int)b.b)return null;
+        return new QaViewportEvidence.Box((int)b.l,(int)b.t,(int)b.r,(int)b.b);
+    }
+    private static QaViewportEvidence.Frame viewportFrame(RevealWitness w){
+        if(w==null)return QaViewportEvidence.Frame.unavailable(QaTargetRevealPolicy.Target.NOT_CHECKED);
+        QaTargetRevealPolicy.Target target=w.probe.target();
+        if(!w.probe.complete||w.probe.webviews!=1||w.probe.duplicate||w.probe.foreign||!w.probe.exactLeaf||w.leaf==null||w.viewport==null)
+            return QaViewportEvidence.Frame.unavailable(target);
+        QaViewportEvidence.Unclipped unclip;
+        try{Bundle extras=w.leaf.getExtras();boolean[] present=new boolean[UNCLIPPED_KEYS.length];Object[] values=new Object[present.length];
+            for(int i=0;i<present.length;i++)if(extras!=null&&extras.containsKey(UNCLIPPED_KEYS[i])){present[i]=true;values[i]=extras.get(UNCLIPPED_KEYS[i]);}
+            unclip=QaViewportEvidence.unclipped(present,values);}
+        catch(RuntimeException malformed){unclip=QaViewportEvidence.Unclipped.empty(QaViewportEvidence.Unclip.MALFORMED);}
+        QaViewportEvidence.Box view=observedBox(w.viewport),scroll=observedBox(w.observedScrollClip);
+        QaViewportEvidence.ScrollClip scrollKind=QaViewportEvidence.scrollClip(view,scroll,w.observedScrollBlocked);
+        if(scrollKind!=QaViewportEvidence.ScrollClip.WEBVIEW_ONLY&&scrollKind!=QaViewportEvidence.ScrollClip.NARROWER)scroll=null;
+        QaViewportEvidence.Frame f=new QaViewportEvidence.Frame(target,observedBox(w.rootBounds),view,observedBox(w.leafBounds),unclip,scroll,scrollKind,w.probe.offscreen);
+        return f.available()?f:QaViewportEvidence.Frame.unavailable(target);
+    }
+    private static QaViewportEvidence.Identity viewportIdentity(RevealWitness a,RevealWitness b){
+        if(a==null||b==null||a.web==null||b.web==null||a.leaf==null||b.leaf==null||!viewportFrame(a).available()||!viewportFrame(b).available())return QaViewportEvidence.Identity.NOT_CHECKED;
+        return a.root.equals(b.root)&&a.web.equals(b.web)&&a.leaf.equals(b.leaf)?QaViewportEvidence.Identity.SAME:QaViewportEvidence.Identity.CHANGED;
+    }
+    private static final class LateViewport {
+        final QaViewportEvidence.Status status;final RevealWitness witness;final QaViewportEvidence.Raster raster;final QaViewportEvidence.Frame frame;
+        LateViewport(QaViewportEvidence.Status status,RevealWitness witness,QaViewportEvidence.Raster raster){this(status,witness,viewportFrame(witness),raster);}
+        LateViewport(QaViewportEvidence.Status status,RevealWitness witness,QaViewportEvidence.Frame frame,QaViewportEvidence.Raster raster){this.status=status;this.witness=witness;this.frame=frame;this.raster=raster;}
+        static LateViewport unavailable(QaViewportEvidence.Status status){return new LateViewport(status,null,QaViewportEvidence.Raster.NOT_CHECKED);}
+        boolean safe(){return status!=QaViewportEvidence.Status.TIMEOUT&&status!=QaViewportEvidence.Status.MODE_UNAVAILABLE&&status!=QaViewportEvidence.Status.RESTORE_FAILED&&status!=QaViewportEvidence.Status.ERROR;}
+    }
+    /** Pixel classification after a terminal visibility failure, never a locator or pointer.
+     * Only the exact source-owned ORIGINAL can reach here. No Region/coordinates escape. */
+    private static QaViewportEvidence.Raster diagnosticRaster(UiAutomation automation,RevealWitness expected,QaViewportEvidence.Frame observed){
+        if(expected==null||!viewportFrame(expected).available())return QaViewportEvidence.Raster.NOT_CHECKED;
+        if(observed.unclip.kind==QaViewportEvidence.Unclip.MALFORMED||expected.probe.offscreen==QaTargetRevealPolicy.Target.LEAF_OFFSCREEN_INVALID)return QaViewportEvidence.Raster.STALE;
+        if(!windowClear(automation,expected.root.getWindowId(),box(expected.viewport),0f,true))return QaViewportEvidence.Raster.WINDOW_OCCLUDED;
+        Bitmap shot=null,copy=null;
+        try{
+            shot=automation.takeScreenshot();if(shot==null)return QaViewportEvidence.Raster.SCREENSHOT_UNAVAILABLE;
+            if(!QaMarkerProfile.screenshot(shot.getWidth(),shot.getHeight()))return QaViewportEvidence.Raster.PROFILE_MISMATCH;
+            // Corroborate that this raster was obtained against the same app window,
+            // source identities and immutable geometry. No action, no extra-data request.
+            if(!expected.root.refresh()||!expected.web.refresh()||!expected.leaf.refresh())return QaViewportEvidence.Raster.STALE;
+            Rect view=bounds(expected.web);boolean clipped=view.intersect(bounds(expected.root));
+            if(!expected.rootBounds.equals(bounds(expected.root))||!clipped||!expected.viewport.equals(view)||!expected.leafBounds.equals(bounds(expected.leaf))||
+                !web(expected.web)||!expected.web.isVisibleToUser()||offscreen(expected.web)||!ours(expected.leaf)||expected.leaf.getWindowId()!=expected.root.getWindowId()||!exactRevealLeaf(expected.leaf)||
+                expected.leaf.isVisibleToUser()!=expected.probe.visible||offscreenKind(expected.leaf)!=expected.probe.offscreen||
+                !observed.unclip.same(viewportFrame(expected).unclip))return QaViewportEvidence.Raster.STALE;
+            if(!windowClear(automation,expected.root.getWindowId(),box(expected.viewport),0f,true))return QaViewportEvidence.Raster.WINDOW_OCCLUDED;
+            AccessibilityNodeInfo active=automation.getRootInActiveWindow();boolean current=false;
+            try{current=active!=null&&ours(active)&&active.isVisibleToUser()&&expected.root.equals(active)&&expected.rootBounds.equals(bounds(active));}
+            finally{if(active!=null)active.recycle();}
+            if(!current)return QaViewportEvidence.Raster.STALE;
+            if(shot.getConfig()==Bitmap.Config.HARDWARE){copy=shot.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return QaViewportEvidence.Raster.SCREENSHOT_UNAVAILABLE;}
+            final Bitmap image=copy==null?shot:copy;
+            QaColorMarkerGeometry.Pixels source=new QaColorMarkerGeometry.Pixels(){
+                public int width(){return image.getWidth();}public int height(){return image.getHeight();}
+                public void row(int y,int x,int count,int[] row){image.getPixels(row,0,count,x,y,count,1);}
+            };
+            return QaViewportEvidence.raster(QaColorMarkerGeometry.scan(source,box(expected.viewport),QaMarkerProfile.DENSITY).code);
+        }catch(RuntimeException e){return QaViewportEvidence.Raster.ERROR;}
+        finally{if(copy!=null)copy.recycle();if(shot!=null)shot.recycle();}
+    }
+    private static LateViewport lateViewport(UiAutomation automation,RevealWitness post){
+        // Bounded delayed read ONLY after failed post-request strict locator. No
+        // retries can resume editing or upgrade the already failed test.
+        SystemClock.sleep(500);
+        AccessibilityNodeInfo root=automation.getRootInActiveWindow();if(root==null)return LateViewport.unavailable(QaViewportEvidence.Status.NO_ROOT);
+        try{
+            if(!ours(root)||!root.isVisibleToUser()||bounds(root).isEmpty())return LateViewport.unavailable(QaViewportEvidence.Status.WRONG_WINDOW);
+            Walker w=new Walker(Marker.ORIGINAL,root.getWindowId(),bounds(root),true);w.discover(root,0);
+            RevealWitness late=w.witness(root);
+            if(w.limited)return new LateViewport(QaViewportEvidence.Status.LIMIT,late,QaViewportEvidence.Raster.NOT_CHECKED);
+            if(w.webviews==0)return new LateViewport(QaViewportEvidence.Status.NO_WEBVIEW,late,QaViewportEvidence.Raster.NOT_CHECKED);
+            if(w.webviews!=1)return new LateViewport(QaViewportEvidence.Status.MULTIPLE_WEBVIEWS,late,QaViewportEvidence.Raster.NOT_CHECKED);
+            // Snapshot the late AX fields before screenshot/refresh; never mix the
+            // initial clipped bounds with later refreshed unclipped extras.
+            QaViewportEvidence.Frame frame=viewportFrame(late);
+            if(!frame.available())return new LateViewport(QaViewportEvidence.Status.TARGET_UNAVAILABLE,late,frame,QaViewportEvidence.Raster.NOT_CHECKED);
+            // Geometry observation is independent; do not scan pixels on a new node/window.
+            QaViewportEvidence.Raster raster=viewportIdentity(post,late)==QaViewportEvidence.Identity.SAME?
+                diagnosticRaster(automation,late,frame):QaViewportEvidence.Raster.STALE;
+            return new LateViewport(QaViewportEvidence.Status.COMPLETE,late,frame,raster);
+        }finally{root.recycle();}
+    }
+    static boolean reportViewportFailure(UiAutomation automation,Result before,Result post){
+        if(before==null||post==null||before.code!=ResultCode.NO_TEXT||post.code!=ResultCode.NO_TEXT||
+            before.path!=QaVirtualAncestorPolicy.Path.TARGET_OFFSCREEN||post.path!=QaVirtualAncestorPolicy.Path.TARGET_OFFSCREEN)return true;
+        LateViewport late=LateViewport.unavailable(QaViewportEvidence.Status.ERROR);boolean restored=false;
+        AccessibilityServiceInfo info=null;try{info=automation.getServiceInfo();}catch(RuntimeException ignored){}
+        if(info==null)late=LateViewport.unavailable(QaViewportEvidence.Status.MODE_UNAVAILABLE);
+        else{
+            int original=info.flags,flag=AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            try{
+                info.flags=original|flag;automation.setServiceInfo(info);AccessibilityServiceInfo check=automation.getServiceInfo();
+                if(check==null||(check.flags&flag)!=flag)late=LateViewport.unavailable(QaViewportEvidence.Status.MODE_UNAVAILABLE);
+                else{
+                    ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-failed-viewport");t.setDaemon(true);return t;});
+                    Future<LateViewport> future=worker.submit(()->lateViewport(automation,post.reveal));
+                    try{late=future.get(8000,TimeUnit.MILLISECONDS);}
+                    catch(TimeoutException e){late=LateViewport.unavailable(QaViewportEvidence.Status.TIMEOUT);}
+                    catch(InterruptedException e){Thread.currentThread().interrupt();late=LateViewport.unavailable(QaViewportEvidence.Status.ERROR);}
+                    catch(ExecutionException|RuntimeException e){late=LateViewport.unavailable(QaViewportEvidence.Status.ERROR);}
+                    finally{future.cancel(true);worker.shutdownNow();}
+                }
+            }catch(RuntimeException e){late=LateViewport.unavailable(QaViewportEvidence.Status.ERROR);}
+            finally{try{AccessibilityServiceInfo current=automation.getServiceInfo();if(current!=null){current.flags=original;automation.setServiceInfo(current);
+                AccessibilityServiceInfo check=automation.getServiceInfo();restored=check!=null&&check.flags==original;}}catch(RuntimeException ignored){restored=false;}}
+            if(!restored)late=LateViewport.unavailable(QaViewportEvidence.Status.RESTORE_FAILED);
+        }
+        QaViewportEvidence.Frame a=viewportFrame(before.reveal),b=viewportFrame(post.reveal),c=late.frame;
+        Log.i("OfflineOfficeMarker","QA_VIEWPORT1 status="+late.status.name()+a.fields("initial")+b.fields("post")+c.fields("late")+
+            QaViewportEvidence.changes("immediate",a,b,viewportIdentity(before.reveal,post.reveal))+
+            QaViewportEvidence.changes("delayed",b,c,viewportIdentity(post.reveal,late.witness))+
+            " raster="+late.raster.name()+" presence="+QaViewportEvidence.presence(late.raster).name());
+        return late.safe();
     }
     /** Return screen coordinates only after two stable bounded AX scans and two in-memory glyph-contrast corroborations. Caller must independently
      * establish visible editor/Save readiness and verify intended paragraph edit/export/reopen.

@@ -12,6 +12,19 @@ def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND",ax_path="VIRTUAL_
     if color_scale is None:color_scale="NOT_CHECKED" if color=="NOT_CHECKED" else "HIGH"
     if color_viewport is None:color_viewport="NOT_CHECKED" if color=="NOT_CHECKED" else "MEDIUM"
     return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER3 phase={phase} ax={ax} color={color} ax_path={ax_path} ax_pixels={ax_pixels} color_shape={color_shape} color_scale={color_scale} color_viewport={color_viewport} reveal_target={reveal_target} reveal={reveal}\n"
+def viewport_data():
+    v={"status":"COMPLETE","raster":"MULTIPLE_ROWS","presence":"AMBIGUOUS_COLOR"}
+    for p in cap.VIEW_FRAMES:
+        f={"target":"LEAF_OFFSCREEN_TRUE","offscreen":"LEAF_OFFSCREEN_TRUE","root_w":"FULL","root_h":"THREE_QUARTERS_TO_FULL","web_w":"THREE_QUARTERS_TO_FULL","web_h":"QUARTER_TO_THIRD","clip_relation":"INSIDE","clip_w":"EIGHTH_TO_QUARTER","clip_h":"ONE_PIXEL","unclip":"VERTICAL_BOTTOM","unclip_relation":"NOT_CHECKED","unclip_w":"NOT_CHECKED","unclip_h":"NOT_CHECKED","top_edge":"NOT_CHECKED","bottom_edge":"BELOW","scroll_clip":"NARROWER","scroll_w":"THREE_QUARTERS_TO_FULL","scroll_h":"EIGHTH_TO_QUARTER","scroll_relation":"BELOW"}
+        v.update({p+"_"+k:value for k,value in f.items()})
+    for p in cap.VIEW_CHANGES:v.update({p+"_identity":"SAME",p+"_root":"SAME",p+"_web":"SAME",p+"_clip":"SAME",p+"_unclip":"CHANGED",p+"_scroll_clip":"SAME"})
+    return v
+def viewport_wire(v=None):
+    v=viewport_data() if v is None else v
+    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_VIEWPORT1 "+" ".join(k+"="+v[k] for k in cap.VIEW_KEYS)+"\n"
+def reveal_failure_wire():
+    return wire(ax="NO_TEXT",color="NOT_CHECKED",ax_path="TARGET_OFFSCREEN",reveal_target="LEAF_OFFSCREEN_TRUE",reveal="REQUESTED")+wire(ax="NO_TEXT",color="NOT_CHECKED",ax_path="TARGET_OFFSCREEN")
+
 def full():
     return wire()+wire("EDITED","FOUND","NOT_CHECKED")+wire("REOPENED","FOUND","NOT_CHECKED")
 def failure(stage,reason="NODE_TIMEOUT"):
@@ -48,6 +61,8 @@ esac
         self.assertEqual(enum("QaColorMarkerLocator.java","Viewport"),cap.COLOR_VIEWPORT)
         self.assertEqual(enum("QaTargetRevealPolicy.java","Target"),cap.REVEAL_TARGET)
         self.assertEqual(enum("QaTargetRevealPolicy.java","Code"),cap.REVEAL)
+        for name,expected in (("Status",cap.VIEWPORT_STATUS),("Size",cap.SIZE),("Relation",cap.RELATION),("Edge",cap.EDGE),("Unclip",cap.UNCLIP),("ScrollClip",cap.SCROLL_CLIP),("Change",cap.CHANGE),("Identity",cap.IDENTITY),("Raster",cap.RASTER),("Presence",cap.PRESENCE)):
+            self.assertEqual(enum("QaViewportEvidence.java",name),expected)
         source=(root/"DocxSmokeTest.java").read_text()
         line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER3 ',1)[1].split(');',1)[0]
         self.assertEqual(tuple(re.findall(r'(?:^| )([a-z_]+)=',line)),cap.KEYS)
@@ -107,6 +122,40 @@ esac
         self.assertEqual(cap.interpret((start+wire(ax="NO_TEXT",color="NOT_CHECKED")).encode(),1,0)["status"],"OBSERVED")
         absent=start.replace("LEAF_OFFSCREEN_TRUE","LEAF_OFFSCREEN_ABSENT").replace("REQUESTED","TARGET_REFUSED")
         self.assertEqual(cap.interpret(absent.encode(),1,0)["status"],"OBSERVED")
+    def test_viewport_exact_failure_scope_and_finite_wire(self):
+        raw=reveal_failure_wire()+viewport_wire();s=cap.interpret(raw.encode(),1,0)
+        self.assertEqual(s["status"],"OBSERVED");self.assertEqual(s["viewport"],viewport_data())
+        text=cap.report(s);self.assertIn("raster MULTIPLE_ROWS / color presence AMBIGUOUS_COLOR",text);self.assertIn("web_h=QUARTER_TO_THIRD",text);self.assertIn("unclip=CHANGED",text);self.assertNotIn("PASS",text)
+        for bad,a,r in [(raw,1,1),(raw,2,1),(wire()+viewport_wire(),1,0),(reveal_failure_wire()+viewport_wire()+viewport_wire(),1,0),(raw+wire(),1,0),(viewport_wire()+reveal_failure_wire(),1,0)]:
+            self.assertEqual(cap.interpret(bad.encode(),a,r)["status"],"MALFORMED")
+    def test_viewport_malformed_privacy_and_consistency(self):
+        raw=reveal_failure_wire();v=viewport_data()
+        for key,val in [("initial_web_h","PRIVATE_HEIGHT"),("initial_unclip","VERTICAL_TOP"),("initial_top_edge","ABOVE"),("initial_unclip_w","ONE_PIXEL"),("initial_scroll_clip","WEBVIEW_ONLY"),("initial_scroll_clip","BLOCKED"),("immediate_identity","CHANGED"),("immediate_web","NOT_CHECKED"),("post_web_h","THIRD_TO_HALF"),("post_root_h","ONE_PIXEL"),("post_clip_relation","BELOW"),("post_offscreen","LEAF_OFFSCREEN_FALSE"),("post_target","LEAF_OFFSCREEN_FALSE"),("presence","NONE"),("raster","NO_COLOR"),("late_target","MULTIPLE"),("late_unclip","MALFORMED"),("status","TIMEOUT")]:
+            bad=dict(v);bad[key]=val;s=cap.interpret((raw+viewport_wire(bad)).encode(),1,0);self.assertEqual(s["status"],"MALFORMED");self.assertNotIn("PRIVATE",cap.report(s))
+        for bad in (viewport_wire().replace(" initial_web_h=QUARTER_TO_THIRD"," initial_web_h=525"),viewport_wire().replace(" initial_root_w=FULL",""),viewport_wire()+"raw private document\n"):
+            self.assertEqual(cap.interpret((raw+bad).encode(),1,0)["status"],"MALFORMED")
+        bad=dict(v);bad.update({"post_target":"LEAF_OFFSCREEN_FALSE","post_offscreen":"LEAF_OFFSCREEN_FALSE"});self.assertEqual(cap.interpret((raw+viewport_wire(bad)).encode(),1,0)["status"],"MALFORMED")
+        bad=dict(v);bad.update({"late_bottom_edge":"ABOVE","delayed_unclip":"SAME"});self.assertEqual(cap.interpret((raw+viewport_wire(bad)).encode(),1,0)["status"],"MALFORMED")
+        bad=dict(v);bad.update({"late_unclip":"VERTICAL_BOTH","late_unclip_relation":"PARTIAL_Y","late_unclip_h":"LT_EIGHTH","late_top_edge":"BELOW","late_bottom_edge":"ABOVE","delayed_unclip":"NOT_CHECKED"});self.assertEqual(cap.interpret((raw+viewport_wire(bad)).encode(),1,0)["status"],"MALFORMED")
+        good=cap.interpret((raw+viewport_wire()).encode(),1,0);good["viewport"]["presence"]="PRIVATE";
+        with self.assertRaises(ValueError):cap.report(good)
+    def test_viewport_missing_partial_full_and_delayed_failure(self):
+        v=viewport_data();v.update({"late_unclip":"FULL","late_unclip_relation":"INSIDE","late_unclip_w":"EIGHTH_TO_QUARTER","late_unclip_h":"LT_EIGHTH","late_top_edge":"INSIDE","late_bottom_edge":"INSIDE","late_target":"LEAF_OFFSCREEN_ABSENT","late_offscreen":"LEAF_OFFSCREEN_ABSENT","delayed_unclip":"NOT_CHECKED","raster":"STRICT_SHAPE_FOUND","presence":"COLOR_CANDIDATE"})
+        self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(v)).encode(),1,0)["status"],"OBSERVED")
+        for rel,top,bottom in (("LEFT","ABOVE","ABOVE"),("RIGHT","BELOW","BELOW"),("OUTSIDE_DIAGONAL","INSIDE","INSIDE"),("OUTSIDE_DIAGONAL","ABOVE","BELOW")):
+            bad=dict(v);bad.update({"late_unclip_relation":rel,"late_top_edge":top,"late_bottom_edge":bottom})
+            self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(bad)).encode(),1,0)["status"],"MALFORMED")
+        v=viewport_data();v["status"]="TIMEOUT";v["raster"]="NOT_CHECKED";v["presence"]="NOT_CHECKED"
+        for k in cap.FRAME:v["late_"+k]="NOT_CHECKED"
+        for k in cap.COMPARE:v["delayed_"+k]="NOT_CHECKED"
+        self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(v)).encode(),1,0)["status"],"OBSERVED")
+        v=viewport_data();v["late_unclip"]="ABSENT";v["late_bottom_edge"]="NOT_CHECKED";v["delayed_unclip"]="NOT_CHECKED";v["raster"]="NO_COLOR";v["presence"]="NONE"
+        self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(v)).encode(),1,0)["status"],"OBSERVED")
+        v["late_unclip"]="MALFORMED";v["raster"]="STALE";v["presence"]="NOT_CHECKED"
+        self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(v)).encode(),1,0)["status"],"OBSERVED")
+    def test_viewport_exact_node_timeout_summary_scope(self):
+        p=self.root/"summary";p.write_text(json.dumps(v.diagnose(failure("DOCUMENT_VISIBLE"),3,v.DOCX)));self.assertTrue(cap.viewport_scope(p))
+        p.write_text(json.dumps(v.diagnose(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),3,v.DOCX)));self.assertFalse(cap.viewport_scope(p))
     def test_read_cap_timeout_nonzero(self):
         self.assertEqual(cap.collect(str(self.adb),3,3,limit=16)["status"],"OVERFLOW")
         os.environ["MARK_DELAY"]="1";self.assertEqual(cap.collect(str(self.adb),3,3,seconds=.1)["status"],"TIMEOUT")
@@ -126,7 +175,7 @@ esac
         self.assertNotEqual(run.returncode,0);self.assertEqual(run.stdout,"")
     def test_actual_runner_function_diagnostic_never_changes_gate(self):
         script=(HERE/"run-public-qa.sh").read_text();fn="run_runtime(){"+script.split("run_runtime(){",1)[1].split("\n}\nPHASE=visible_docx",1)[0]+"\n}\n"
-        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
+        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),reveal_failure_wire()+viewport_wire(),1,2,True,"MALFORMED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
             if self.calls.exists():self.calls.unlink()
             self.raw.write_text(text);self.junit.write_text(raw)
             env=dict(self.env,ADB=str(self.adb),WORK=str(self.root),LOG=str(self.root/"private-log"),APP_SHA="a"*64,APP_SIGNER="b"*64)

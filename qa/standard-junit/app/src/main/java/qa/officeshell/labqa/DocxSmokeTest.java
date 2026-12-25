@@ -226,6 +226,7 @@ public final class DocxSmokeTest {
         boolean initial=phase==QaColorMarkerLocator.Phase.ORIGINAL;
         boolean reopen=phase==QaColorMarkerLocator.Phase.REOPENED;
         long deadline=SystemClock.elapsedRealtime()+WAIT;boolean safeDiagnostic=true,revealRequested=false;
+        QaCharacterMarkerLocator.Result beforeReveal=null;
         QaCharacterMarkerLocator.Marker token=initial?QaCharacterMarkerLocator.Marker.ORIGINAL:QaCharacterMarkerLocator.Marker.INSERTED;
         for(int attempt=0;attempt<2&&SystemClock.elapsedRealtime()<deadline;attempt++){
             QaCharacterMarkerLocator.Result ax=exactMarker(token);
@@ -276,12 +277,24 @@ public final class DocxSmokeTest {
             // bounded worker may still be in flight, even if an earlier optional scan succeeded.
             if(unsafeAx(ax.code)||unsafeColor(color)||navigation.unsafe()){safeDiagnostic=false;break;}
             if(navigation.code==QaTargetRevealPolicy.Code.REQUESTED){
-                revealRequested=true;colorOriginal=null;device.waitForIdle(500);continue;
+                revealRequested=true;beforeReveal=ax;colorOriginal=null;device.waitForIdle(500);continue;
             }
             if(exact&&(!revealRequested||QaTargetRevealPolicy.freshExactProof(exact,ax.pixel==QaCharacterMarkerLocator.Pixel.CORROBORATED,ax.hit!=null)))
                 return new MarkerPoint(ax.hit.x,ax.hit.y);
             if(!revealRequested&&color!=null&&color.code==QaColorMarkerLocator.Code.FOUND)return new MarkerPoint(color.region.tapX(),color.region.tapY());
-            if(revealRequested||!fallbackAllowed(ax))break;
+            if(revealRequested){
+                // Diagnostic only after the actual strict second attempt already
+                // failed. Its results cannot resume input, use color fallback, or pass.
+                if(initial&&colorEligible&&beforeReveal!=null&&ax.code==QaCharacterMarkerLocator.ResultCode.NO_TEXT&&
+                    ax.path==QaVirtualAncestorPolicy.Path.TARGET_OFFSCREEN){
+                    android.util.DisplayMetrics metrics=ctx.getResources().getDisplayMetrics();
+                    if(QaMarkerProfile.metrics(metrics.densityDpi,metrics.density))try{
+                        safeDiagnostic=QaCharacterMarkerLocator.reportViewportFailure(instr.getUiAutomation(),beforeReveal,ax);
+                    }catch(RuntimeException diagnosticUnavailable){safeDiagnostic=false;}
+                }
+                break;
+            }
+            if(!fallbackAllowed(ax))break;
             // A second bounded same-viewport scan is allowed for missing range data;
             // never guess a swipe direction or scroll a broad container.
             if(attempt==0&&SystemClock.elapsedRealtime()<deadline)device.waitForIdle(500);

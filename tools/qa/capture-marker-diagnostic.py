@@ -22,6 +22,114 @@ STATUS=ax.STATUS
 LIMIT=16*1024
 PREFIX=r"\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+I\s+OfflineOfficeMarker:\s*"
 WIRE=re.compile(PREFIX+r"QA_MARKER3 "+" ".join(key+r"=([A-Z_]+)" for key in KEYS)+r"\s*")
+VIEWPORT_STATUS=set("COMPLETE NO_ROOT WRONG_WINDOW NO_WEBVIEW MULTIPLE_WEBVIEWS LIMIT TARGET_UNAVAILABLE TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED ERROR".split())
+SIZE=set("NOT_CHECKED INVALID ONE_PIXEL LT_EIGHTH EIGHTH_TO_QUARTER QUARTER_TO_THIRD THIRD_TO_HALF HALF_TO_THREE_QUARTERS THREE_QUARTERS_TO_FULL FULL OVERSIZE".split())
+RELATION=set("NOT_CHECKED INVALID INSIDE ABOVE BELOW LEFT RIGHT OUTSIDE_DIAGONAL PARTIAL_X PARTIAL_Y PARTIAL_BOTH INSIDE_Y".split())
+EDGE=set("NOT_CHECKED ABOVE INSIDE BELOW".split())
+UNCLIP=set("NOT_CHECKED ABSENT VERTICAL_TOP VERTICAL_BOTTOM VERTICAL_BOTH FULL MALFORMED".split())
+SCROLL_CLIP={"NOT_CHECKED","WEBVIEW_ONLY","NARROWER","BLOCKED","INVALID"}
+CHANGE={"NOT_CHECKED","SAME","CHANGED"};IDENTITY={"NOT_CHECKED","SAME","CHANGED"}
+RASTER=set("NOT_CHECKED NO_COLOR STRICT_SHAPE_FOUND EDGE MULTIPLE_ROWS SHAPE PIXEL_LIMIT BAD_VIEWPORT PROFILE_MISMATCH WINDOW_OCCLUDED SCREENSHOT_UNAVAILABLE STALE ERROR".split())
+PRESENCE={"NOT_CHECKED","NONE","COLOR_CANDIDATE","AMBIGUOUS_COLOR","LIMIT"}
+OFFSCREEN={"NOT_CHECKED","LEAF_OFFSCREEN_ABSENT","LEAF_OFFSCREEN_FALSE","LEAF_OFFSCREEN_INVALID","LEAF_OFFSCREEN_TRUE"}
+SIZE_ORDER={value:i for i,value in enumerate("ONE_PIXEL LT_EIGHTH EIGHTH_TO_QUARTER QUARTER_TO_THIRD THIRD_TO_HALF HALF_TO_THREE_QUARTERS THREE_QUARTERS_TO_FULL FULL OVERSIZE".split())}
+def size_leq(a,b):return a in SIZE_ORDER and b in SIZE_ORDER and SIZE_ORDER[a]<=SIZE_ORDER[b]
+FRAME={"target":REVEAL_TARGET,"offscreen":OFFSCREEN,"root_w":SIZE,"root_h":SIZE,"web_w":SIZE,"web_h":SIZE,"clip_relation":RELATION,"clip_w":SIZE,"clip_h":SIZE,"unclip":UNCLIP,"unclip_relation":RELATION,"unclip_w":SIZE,"unclip_h":SIZE,"top_edge":EDGE,"bottom_edge":EDGE,"scroll_clip":SCROLL_CLIP,"scroll_w":SIZE,"scroll_h":SIZE,"scroll_relation":RELATION}
+COMPARE={"identity":IDENTITY,"root":CHANGE,"web":CHANGE,"clip":CHANGE,"unclip":CHANGE,"scroll_clip":CHANGE}
+VIEW_FRAMES=("initial","post","late");VIEW_CHANGES=("immediate","delayed")
+VIEW_KEYS=("status",)+tuple(p+"_"+k for p in VIEW_FRAMES for k in FRAME)+tuple(p+"_"+k for p in VIEW_CHANGES for k in COMPARE)+("raster","presence")
+VIEW_WIRE=re.compile(PREFIX+r"QA_VIEWPORT1 "+" ".join(key+r"=([A-Z_]+)" for key in VIEW_KEYS)+r"\s*")
+def validate_viewport(v,rows,a,r):
+    if v is None:return None
+    if not isinstance(v,dict) or set(v)!=set(VIEW_KEYS) or any(type(x) is not str for x in v.values()):raise ValueError()
+    if (a,r)!=(1,0) or len(rows)!=2 or rows[0]["reveal"]!="REQUESTED" or rows[1]["ax"]!="NO_TEXT" or rows[1]["ax_path"]!="TARGET_OFFSCREEN" or rows[1]["color"]!="NOT_CHECKED" or rows[1]["ax_pixels"]!="NOT_CHECKED" or rows[1]["reveal"]!="NOT_CHECKED":raise ValueError()
+    if v["status"] not in VIEWPORT_STATUS or v["raster"] not in RASTER or v["presence"] not in PRESENCE:raise ValueError()
+    available={};frames={}
+    for prefix in VIEW_FRAMES:
+        f={k:v[prefix+"_"+k] for k in FRAME};frames[prefix]=f
+        if any(f[k] not in choices for k,choices in FRAME.items()):raise ValueError()
+        core=("root_w","root_h","web_w","web_h","clip_relation","clip_w","clip_h")
+        available[prefix]=all(f[k]!="NOT_CHECKED" for k in core)
+        if not available[prefix]:
+            if any(f[k]!="NOT_CHECKED" for k in FRAME if k!="target"):raise ValueError()
+            continue
+        if f["target"] not in {"LEAF_HIDDEN","LEAF_OFFSCREEN_ABSENT","LEAF_OFFSCREEN_FALSE","LEAF_OFFSCREEN_INVALID","LEAF_OFFSCREEN_TRUE"} or any(f[k]=="INVALID" for k in core[:4]):raise ValueError()
+        if f["offscreen"]=="NOT_CHECKED" or (f["target"]!="LEAF_HIDDEN" and f["target"]!=f["offscreen"]):raise ValueError()
+        if not size_leq(f["web_w"],f["root_w"]) or not size_leq(f["web_h"],f["root_h"]):raise ValueError()
+        if f["clip_relation"]=="INSIDE_Y" or f["unclip"]=="NOT_CHECKED":raise ValueError()
+        if f["clip_relation"] in {"INSIDE","PARTIAL_Y"} and not size_leq(f["clip_w"],f["web_w"]):raise ValueError()
+        if f["clip_relation"] in {"INSIDE","PARTIAL_X"} and not size_leq(f["clip_h"],f["web_h"]):raise ValueError()
+        if (f["clip_w"]=="INVALID" or f["clip_h"]=="INVALID") and f["clip_relation"]!="INVALID":raise ValueError()
+        u=f["unclip"];extra=("unclip_relation","unclip_w","unclip_h","top_edge","bottom_edge")
+        if u in {"ABSENT","MALFORMED"}:
+            if any(f[k]!="NOT_CHECKED" for k in extra):raise ValueError()
+        elif u=="VERTICAL_TOP":
+            if f["top_edge"]=="NOT_CHECKED" or any(f[k]!="NOT_CHECKED" for k in extra if k!="top_edge"):raise ValueError()
+        elif u=="VERTICAL_BOTTOM":
+            if f["bottom_edge"]=="NOT_CHECKED" or any(f[k]!="NOT_CHECKED" for k in extra if k!="bottom_edge"):raise ValueError()
+        elif u=="VERTICAL_BOTH":
+            if f["unclip_relation"] not in {"ABOVE","BELOW","PARTIAL_Y","INSIDE_Y"} or f["unclip_w"]!="NOT_CHECKED" or f["unclip_h"] in {"NOT_CHECKED","INVALID"} or f["top_edge"]=="NOT_CHECKED" or f["bottom_edge"]=="NOT_CHECKED":raise ValueError()
+        elif u=="FULL":
+            if f["unclip_relation"] in {"NOT_CHECKED","INVALID","INSIDE_Y"} or any(f[k] in {"NOT_CHECKED","INVALID"} for k in extra[1:]):raise ValueError()
+        else:raise ValueError()
+        # Only necessary edge ordering/relations for known positive complete
+        # vertical bounds. Do not invent the missing counterpart of legacy edges.
+        if u in {"VERTICAL_BOTH","FULL"}:
+            top,bottom,rel=f["top_edge"],f["bottom_edge"],f["unclip_relation"]
+            if (top=="BELOW" and bottom!="BELOW") or (bottom=="ABOVE" and top!="ABOVE"):raise ValueError()
+            if rel in {"INSIDE","INSIDE_Y","PARTIAL_X"} and (top,bottom)!=("INSIDE","INSIDE"):raise ValueError()
+            if rel=="ABOVE" and (top!="ABOVE" or bottom=="BELOW"):raise ValueError()
+            if rel=="BELOW" and (bottom!="BELOW" or top=="ABOVE"):raise ValueError()
+            if rel in {"PARTIAL_Y","PARTIAL_BOTH"} and top!="ABOVE" and bottom!="BELOW":raise ValueError()
+            if rel in {"LEFT","RIGHT"} and (top,bottom) in {("ABOVE","ABOVE"),("BELOW","BELOW")}:raise ValueError()
+            if rel=="OUTSIDE_DIAGONAL" and (top,bottom) in {("INSIDE","INSIDE"),("ABOVE","BELOW")}:raise ValueError()
+            if rel in {"INSIDE","PARTIAL_Y"} and u=="FULL" and not size_leq(f["unclip_w"],f["web_w"]):raise ValueError()
+            if rel in {"INSIDE","INSIDE_Y","PARTIAL_X"} and not size_leq(f["unclip_h"],f["web_h"]):raise ValueError()
+        scroll=f["scroll_clip"]
+        if scroll in {"WEBVIEW_ONLY","NARROWER"}:
+            if any(f[k] in {"NOT_CHECKED","INVALID"} for k in ("scroll_w","scroll_h")) or f["scroll_relation"] in {"NOT_CHECKED","INSIDE_Y"}:raise ValueError()
+            if not size_leq(f["scroll_w"],f["web_w"]) or not size_leq(f["scroll_h"],f["web_h"]):raise ValueError()
+            if scroll=="WEBVIEW_ONLY" and (f["scroll_w"]!=f["web_w"] or f["scroll_h"]!=f["web_h"] or f["scroll_relation"]!=f["clip_relation"]):raise ValueError()
+            if f["scroll_relation"] in {"INSIDE","PARTIAL_Y"} and not size_leq(f["clip_w"],f["scroll_w"]):raise ValueError()
+            if f["scroll_relation"] in {"INSIDE","PARTIAL_X"} and not size_leq(f["clip_h"],f["scroll_h"]):raise ValueError()
+        elif scroll in {"BLOCKED","INVALID"}:
+            if any(f[k]!="NOT_CHECKED" for k in ("scroll_w","scroll_h","scroll_relation")):raise ValueError()
+        else:raise ValueError()
+    if v["initial_target"]!="LEAF_OFFSCREEN_TRUE" or v["initial_offscreen"]!="LEAF_OFFSCREEN_TRUE" or not available["initial"]:raise ValueError()
+    if available["post"] and (v["post_offscreen"]!="LEAF_OFFSCREEN_TRUE" or v["post_target"] not in {"LEAF_OFFSCREEN_TRUE","LEAF_HIDDEN"}):raise ValueError()
+    for prefix,first,second in (("immediate","initial","post"),("delayed","post","late")):
+        c={k:v[prefix+"_"+k] for k in COMPARE}
+        if any(c[k] not in choices for k,choices in COMPARE.items()):raise ValueError()
+        if not (available[first] and available[second]):
+            if any(x!="NOT_CHECKED" for x in c.values()):raise ValueError()
+        elif c["identity"]=="SAME":
+            if any(c[k]=="NOT_CHECKED" for k in ("root","web","clip")):raise ValueError()
+            same_unclip=frames[first]["unclip"]==frames[second]["unclip"] and frames[first]["unclip"] not in {"NOT_CHECKED","ABSENT","MALFORMED"}
+            if same_unclip!=(c["unclip"]!="NOT_CHECKED"):raise ValueError()
+            both_scroll=all(frames[p]["scroll_clip"] in {"WEBVIEW_ONLY","NARROWER"} for p in (first,second))
+            if both_scroll!=(c["scroll_clip"]!="NOT_CHECKED"):raise ValueError()
+            f,g=frames[first],frames[second]
+            # Exact SAME may not contradict coarsened dimensions/relations. CHANGED
+            # may legitimately stay in the same bucket, so do not infer motion/no motion.
+            for k,fields in (("root",("root_w","root_h")),("web",("web_w","web_h")),("clip",("clip_w","clip_h")),("unclip",("unclip","unclip_w","unclip_h")),("scroll_clip",("scroll_w","scroll_h"))):
+                if c[k]=="SAME" and any(f[x]!=g[x] for x in fields):raise ValueError()
+            if c["web"]=="SAME":
+                if c["clip"]=="SAME" and f["clip_relation"]!=g["clip_relation"]:raise ValueError()
+                if c["unclip"]=="SAME" and any(f[x]!=g[x] for x in ("unclip_relation","top_edge","bottom_edge")):raise ValueError()
+                if c["scroll_clip"]=="SAME" and f["scroll_clip"]!=g["scroll_clip"]:raise ValueError()
+            if c["scroll_clip"]=="SAME" and c["clip"]=="SAME" and f["scroll_relation"]!=g["scroll_relation"]:raise ValueError()
+        elif c["identity"]=="CHANGED":
+            if any(c[k]!="NOT_CHECKED" for k in COMPARE if k!="identity"):raise ValueError()
+        else:raise ValueError()
+    if (v["status"]=="COMPLETE")!=available["late"]:raise ValueError()
+    if v["status"]!="COMPLETE" and v["raster"]!="NOT_CHECKED":raise ValueError()
+    if v["status"]=="COMPLETE":
+        if v["raster"]=="NOT_CHECKED":raise ValueError()
+        if (v["delayed_identity"]!="SAME" or v["late_unclip"]=="MALFORMED" or v["late_offscreen"]=="LEAF_OFFSCREEN_INVALID") and v["raster"]!="STALE":raise ValueError()
+    expected={"NO_COLOR":"NONE","STRICT_SHAPE_FOUND":"COLOR_CANDIDATE","EDGE":"AMBIGUOUS_COLOR","MULTIPLE_ROWS":"AMBIGUOUS_COLOR","SHAPE":"AMBIGUOUS_COLOR","PIXEL_LIMIT":"LIMIT"}.get(v["raster"],"NOT_CHECKED")
+    if v["presence"]!=expected:raise ValueError()
+    return v
+
 def scope(path):
     try:
         s=runtime.summary_read(path,runtime.DOCX)
@@ -36,16 +144,22 @@ def scope(path):
         return allowed,required
     except Exception:return 0,0
 
-def result(allowed,required,status,rows=None):
-    return {"schema":3,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or []}
+def viewport_scope(path):
+    try:
+        s=runtime.summary_read(path,runtime.DOCX);c=s["cases"][ax.CASE]
+        return s["protocol"] in {"COMPLETE","VALID_PREFIX"} and c=={"state":"FAILED","stage":"DOCUMENT_VISIBLE","reason":"NODE_TIMEOUT"}
+    except Exception:return False
+
+def result(allowed,required,status,rows=None,viewport=None):
+    return {"schema":4,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport}
 def validate(s):
-    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations"} or type(s["schema"]) is not int or s["schema"]!=3 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
+    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport"} or type(s["schema"]) is not int or s["schema"]!=4 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
     a,r=s["allowed"],s["required"]
     if type(a) is not int or type(r) is not int or not 0<=r<=a<=3 or a-r>1 or s["status"] not in STATUS or (a==0)!=(s["status"]=="NOT_APPLICABLE"):raise ValueError()
     rows=s["observations"]
     if not isinstance(rows,list):raise ValueError()
     if s["status"]!="OBSERVED":
-        if rows:raise ValueError()
+        if rows or s["viewport"] is not None:raise ValueError()
         return s
     if not 1<=len(rows)<=6:raise ValueError()
     order=[]
@@ -79,19 +193,25 @@ def validate(s):
     # Contiguous stage prefix beginning with ORIGINAL; one or two observations per phase.
     phases=list(dict.fromkeys(order))
     if phases!=list(PHASES[:len(phases)]) or order!=[p for p in phases for _ in range(order.count(p))] or len(phases)<r:raise ValueError()
+    validate_viewport(s["viewport"],rows,a,r)
     return s
 
 def interpret(raw,allowed,required):
     if len(raw)>LIMIT:return result(allowed,required,"OVERFLOW")
     try:
-        rows=[]
+        rows=[];viewport=None
         for line in raw.decode("utf-8","strict").splitlines():
             if line in {"--------- beginning of main","--------- beginning of system","--------- beginning of crash",""}:continue
             m=WIRE.fullmatch(line)
-            if not m:raise ValueError()
-            rows.append(dict(zip(KEYS,m.groups())))
-            if len(rows)>6:raise ValueError()
-        return validate(result(allowed,required,"OBSERVED" if rows else "UNAVAILABLE",rows))
+            if m:
+                if viewport is not None:raise ValueError()
+                rows.append(dict(zip(KEYS,m.groups())))
+                if len(rows)>6:raise ValueError()
+            else:
+                v=VIEW_WIRE.fullmatch(line)
+                if not v or viewport is not None or len(rows)!=2:raise ValueError()
+                viewport=dict(zip(VIEW_KEYS,v.groups()))
+        return validate(result(allowed,required,"OBSERVED" if rows else "UNAVAILABLE",rows,viewport))
     except (UnicodeError,ValueError):return result(allowed,required,"MALFORMED")
 def collect(adb,allowed,required,limit=LIMIT,seconds=15):
     status,raw=ax.read_tag(adb,"OfflineOfficeMarker",limit,seconds)
@@ -101,16 +221,22 @@ def report(s):
     lines=["- DOCX marker locator attempts (diagnostic only): "+s["status"]]
     for row in s["observations"]:
         lines.append("- DOCX marker attempt: "+row["phase"]+" / AX "+row["ax"]+" / color "+row["color"]+" / AX path "+row["ax_path"]+" / AX pixels "+row["ax_pixels"]+" / color shape "+row["color_shape"]+" / color scale "+row["color_scale"]+" / color viewport "+row["color_viewport"]+" / reveal target "+row["reveal_target"]+" / reveal request "+row["reveal"])
+    v=s["viewport"]
+    if v is not None:
+        lines.append("- DOCX viewport observation (diagnostic only): "+v["status"]+" / raster "+v["raster"]+" / color presence "+v["presence"])
+        for p in VIEW_FRAMES:lines.append("- DOCX viewport "+p+": "+" / ".join(k+"="+v[p+"_"+k] for k in FRAME))
+        for p in VIEW_CHANGES:lines.append("- DOCX viewport "+p+" geometry: "+" / ".join(k+"="+v[p+"_"+k] for k in COMPARE))
     return "\n".join(lines)
 def main(argv):
     if len(argv)==5 and argv[1]=="capture":
         a,r=scope(argv[2]);s=collect(argv[3],a,r) if a else result(0,0,"NOT_APPLICABLE")
+        if s["viewport"] is not None and not viewport_scope(argv[2]):s=result(a,r,"MALFORMED")
         Path(argv[4]).write_text(json.dumps(validate(s),separators=(",",":"))+"\n",encoding="utf-8")
     elif len(argv)==4 and argv[1]=="report":
         raw=runtime.read_bounded(argv[2],8192)
         if raw is None:raise ValueError()
         s=validate(json.loads(raw))
-        if scope(argv[3])!=(s["allowed"],s["required"]):raise ValueError()
+        if scope(argv[3])!=(s["allowed"],s["required"]) or (s["viewport"] is not None and not viewport_scope(argv[3])):raise ValueError()
         print(report(s))
     else:raise ValueError()
     return 0
