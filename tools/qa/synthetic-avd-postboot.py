@@ -18,11 +18,14 @@ AIRPLANE_ATTEMPTS = 10
 OFFLINE_DETAIL_FIELDS = ("identity", "wifi_status", "wifi_setting", "mobile_setting", "sim_topology", "convergence", "observation", "seen_failures")
 OFFLINE_PROBE_FIELDS = OFFLINE_DETAIL_FIELDS[:5]
 RADIO_PROBE_FIELDS = OFFLINE_PROBE_FIELDS + ("airplane", "telephony", "network")
-RADIO_DETAIL_FIELDS = RADIO_PROBE_FIELDS + ("convergence", "observation")
+RADIO_DETAIL_FIELDS = RADIO_PROBE_FIELDS + ("legacy_state", "precise_inventory", "convergence", "observation")
 RADIO_DUMP_MAX = 1048576
 RADIO_DUMPS = {("shell", "dumpsys", "-t", "5", "telephony.registry"),
                ("shell", "dumpsys", "-t", "5", "connectivity")}
-RADIO_PROOF = " mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_disconnected network=framework_empty convergence=two_reads"
+RADIO_PROOF = " mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_disconnected legacy=disconnected precise_inventory=empty network=framework_empty convergence=two_reads"
+RADIO_UNKNOWN_PROOF = " mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_empty_precise_inventory legacy=initial_unknown_with_empty_precise_inventory precise_inventory=empty network=framework_empty convergence=two_reads"
+LEGACY_STATES = {"-1":"unknown", "0":"disconnected", "1":"connecting", "2":"connected",
+                 "3":"suspended", "4":"disconnecting", "5":"handover"}
 MAX = 131072
 FAILURES = {'ACTIVE_MISSING', 'ACTIVE_MALFORMED', 'ACTIVE_AMBIGUOUS',
             'VERSION_BELOW_MINIMUM', 'OUTPUT_LIMIT', 'DECODE_FAILED', 'INPUT_REFUSED'}
@@ -74,6 +77,7 @@ class Gate:
         self.adb, self.webview, self.status = adb, webview, status
         self.run, self.pause = run, pause
         self.radio_isolated = False
+        self.radio_legacy = None
         self.airplane_attempted = False
 
     def mark(self, stage, reason, details=None):
@@ -82,7 +86,7 @@ class Gate:
             fields = RADIO_DETAIL_FIELDS if stage == 'airplane_verify' else OFFLINE_DETAIL_FIELDS
             suffix = ' ' + ' '.join(k + '=' + details[k] for k in fields)
         elif self.radio_isolated:
-            suffix = RADIO_PROOF
+            suffix = {"disconnected": RADIO_PROOF, "unknown": RADIO_UNKNOWN_PROOF}[self.radio_legacy]
         elif self.airplane_attempted and stage in ('airplane_enable', 'airplane_verify'):
             suffix = ' mode=airplane_attempt mobile_setting=setting_nonzero'
         else:
@@ -265,9 +269,12 @@ class Gate:
 
     @staticmethod
     def telephony_detail(reply):
+        # Return only fixed status and observations, never raw IDs/APN records.
+        def refused(reason):
+            return reason, "not_checked", "not_checked"
         failure, lines = Gate.dump_lines(reply)
         if failure is not None:
-            return failure
+            return refused(failure)
         try:
             start = Gate.exact_section(lines, 'last known state:')
             local = Gate.exact_section(lines, 'local logs:')
@@ -276,9 +283,9 @@ class Gate:
             # Determine active-modem cardinality before reading per-modem fields.
             phones = [line for line in lines if line.lstrip().startswith('Phone Id=')]
             if len(phones) > 1:
-                return 'multi_modem'
+                return refused('multi_modem')
             if phones != ['  Phone Id=0'] or lines[start+1] != phones[0]:
-                return 'modem_unknown'
+                return refused('modem_unknown')
             cap = Gate.exact_section(lines, 'mPhoneCapability=', 2)
             power = Gate.exact_section(lines, 'mRadioPowerState=', 2)
             state = Gate.exact_section(lines, 'mServiceState=', 4)
@@ -286,7 +293,7 @@ class Gate:
             if (start != 0 or lines[start] != 'last known state:'
                     or lines[local] != 'local logs:' or lines[listen] != 'listen logs:'
                     or not start < state < data < cap < power < local < listen < registrations):
-                return 'dump_invalid'
+                return refused('dump_invalid')
             # Known end of per-phone block and complete global section. No values
             # from subscription IDs or record payload are surfaced or persisted.
             end = Gate.exact_section(lines, 'mCarrierServiceState=', 4)
@@ -294,24 +301,55 @@ class Gate:
                         '  mEmergencyNumberList=', '  mDefaultPhoneId=', '  mDefaultSubId=']
             if end + 1 != cap or local != cap + len(globals_) or any(
                     not lines[cap+i].startswith(prefix) for i,prefix in enumerate(globals_)):
-                return 'dump_invalid'
+                return refused('dump_invalid')
             if not all(line.startswith('    ') for line in lines[start+2:cap]):
-                return 'dump_invalid'
+                return refused('dump_invalid')
             match = re.fullmatch(r'registrations: count=(0|[1-9][0-9]{0,4})', lines[registrations])
             records = lines[registrations+1:]
             if (not match or len(records) != int(match.group(1))
                     or any(not re.fullmatch(r'  \{callingPackage=.*\}', record) for record in records)):
-                return 'dump_invalid'
+                return refused('dump_invalid')
             if lines[power] != '  mRadioPowerState=0':
-                return 'radio_not_off'
+                return refused('radio_not_off')
             if (lines[state].count('mVoiceRegState=') != 1 or lines[state].count('mDataRegState=') != 1
                     or not re.fullmatch(r'    mServiceState=\{mVoiceRegState=3\(POWER_OFF\), mDataRegState=3\(POWER_OFF\), mChannelNumber=.*\}', lines[state])):
-                return 'service_not_off'
-            if lines[data] != '    mDataConnectionState=0':
-                return 'data_not_disconnected'
-            return 'verified'
+                return refused('service_not_off')
+            # AOSP API35 legacy cache starts DATA_UNKNOWN (-1) and summarizes
+            # WWAN default Internet only. The precise cache retains every
+            # non-disconnected (transport,APN) record and removes disconnected.
+            # Exact empty ArrayMap is required even if legacy is disconnected.
+            value = lines[data].removeprefix('    mDataConnectionState=')
+            legacy = LEGACY_STATES.get(value, 'unrecognized')
+            matches = [i for i,line in enumerate(lines)
+                       if line.lstrip().startswith('mPreciseDataConnectionStates')]
+            if not matches:
+                precise = 'missing'
+            elif len(matches) != 1:
+                precise = 'ambiguous'
+            else:
+                at = matches[0]
+                try:
+                    before = Gate.exact_section(lines, 'mCallNetworkType=', 4)
+                    after = Gate.exact_section(lines, 'mOutgoingCallEmergencyNumber=', 4)
+                    if not (data < before == at-1 < at < after == at+1 < end < cap):
+                        precise = 'malformed'
+                    elif lines[at] == '    mPreciseDataConnectionStates={}':
+                        precise = 'empty'
+                    elif re.fullmatch(r'    mPreciseDataConnectionStates=\{.+\}', lines[at]):
+                        precise = 'nonempty'
+                    else:
+                        precise = 'malformed'
+                except ValueError:
+                    precise = 'malformed'
+            if legacy not in ('disconnected', 'unknown'):
+                return 'data_not_disconnected', legacy, precise
+            if precise != 'empty':
+                return 'precise_not_empty', legacy, precise
+            # UNKNOWN is not reported as DISCONNECTED. It is admissible only
+            # in airplane_verify's full two-read radio+empty-framework proof.
+            return 'verified', legacy, precise
         except (ValueError, IndexError):
-            return 'dump_invalid'
+            return refused('dump_invalid')
 
     @staticmethod
     def network_detail(reply):
@@ -348,13 +386,16 @@ class Gate:
 
     def airplane_verify(self):
         self.radio_isolated = False
+        self.radio_legacy = None
         self.mark('airplane_verify', 'pending')
         consecutive = 0
+        previous_legacy = None
+        unstable = False
         last_failed = None
         for attempt in range(AIRPLANE_ATTEMPTS):
             identity = self.identity_detail()
             if identity != 'verified':
-                checks = dict.fromkeys(RADIO_PROBE_FIELDS, 'not_checked')
+                checks = dict.fromkeys(RADIO_PROBE_FIELDS + ('legacy_state','precise_inventory'), 'not_checked')
                 checks.update(identity=identity, convergence='one_read' if consecutive else 'none', observation='identity_abort')
                 self.fail('airplane_verify', 'verification_failed', checks)
             wifi = self.adb_call('shell', 'cmd', 'wifi', 'status')
@@ -364,27 +405,35 @@ class Gate:
             airplane = self.adb_call('shell', 'cmd', 'connectivity', 'airplane-mode')
             telephony = self.adb_call('shell', 'dumpsys', '-t', '5', 'telephony.registry')
             network = self.adb_call('shell', 'dumpsys', '-t', '5', 'connectivity')
+            telephony_result, legacy, precise = self.telephony_detail(telephony)
             checks = dict(identity=identity, wifi_status=self.wifi_status_detail(wifi),
                           wifi_setting=self.setting_detail(wifi_on), mobile_setting=self.setting_detail(data),
                           sim_topology=self.sim_detail(sim), airplane=self.airplane_detail(airplane),
-                          telephony=self.telephony_detail(telephony), network=self.network_detail(network))
+                          telephony=telephony_result, network=self.network_detail(network),
+                          legacy_state=legacy, precise_inventory=precise)
             # This separate mode explicitly does NOT require or claim preference=0.
             # Retain exact observed nonzero; a change/unknown refuses this mode.
             good = all(value == ('setting_nonzero' if k == 'mobile_setting' else 'verified')
-                       for k,value in checks.items())
+                       for k,value in checks.items() if k in RADIO_PROBE_FIELDS)
+            good = good and legacy in ('disconnected','unknown') and precise == 'empty'
             if good:
-                consecutive += 1
+                unstable = bool(consecutive and previous_legacy != legacy)
+                consecutive = consecutive + 1 if consecutive and previous_legacy == legacy else 1
+                previous_legacy = legacy
                 if consecutive == 2:
+                    self.radio_legacy = legacy
                     self.radio_isolated = True
                     return
             else:
                 consecutive = 0
+                previous_legacy = None
+                unstable = False
                 last_failed = checks
             if attempt + 1 < AIRPLANE_ATTEMPTS:
                 self.pause(2)
-        details = dict(last_failed if consecutive else checks)
+        details = dict(last_failed if consecutive and not unstable else checks)
         details.update(convergence='one_read' if consecutive else 'none',
-                       observation='previous_failure' if consecutive else 'last_attempt')
+                       observation='legacy_unstable' if unstable else 'previous_failure' if consecutive else 'last_attempt')
         reason = ('verification_failed' if consecutive else 'timeout' if 'timeout' in details.values()
                   else 'command_failed' if 'command_failed' in details.values() else 'verification_failed')
         self.fail('airplane_verify', reason, details)

@@ -41,6 +41,9 @@ TELEPHONY = """last known state:
     mServiceState={mVoiceRegState=3(POWER_OFF), mDataRegState=3(POWER_OFF), mChannelNumber=-1, other=PRIVATE_SERVICE}
     mUserMobileDataState= true
     mDataConnectionState=0
+    mCallNetworkType=0
+    mPreciseDataConnectionStates={}
+    mOutgoingCallEmergencyNumber=null
     mIsDataEnabled=true
     mCarrierServiceState=<package=PRIVATE_PACKAGE, uid=123>
   mPhoneCapability=PRIVATE_CAPABILITY
@@ -56,6 +59,7 @@ listen logs:
 registrations: count=1
   {callingPackage=PRIVATE_REGISTRATION callerUid=123 binder=private}
 """
+TELEPHONY_UNKNOWN = TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=-1')
 NETWORK = """NetworkProviders for:
   1: PRIVATE_PROVIDER
 
@@ -290,7 +294,7 @@ class GateTests(unittest.TestCase):
 
     def test_actual_cli_airplane_mode_with_fake_adb(self):
         sdk=self.root/'sdk';adb=sdk/'platform-tools'/'adb';adb.parent.mkdir(parents=True)
-        mapping=dict(BASE);mapping[DATA_GET]='1\n'
+        mapping=dict(BASE);mapping[DATA_GET]='1\n';mapping[TELEPHONY_GET]=TELEPHONY_UNKNOWN
         trace=self.root/'trace';adb.write_text(('#!'+sys.executable+'\nimport sys\nfrom pathlib import Path\n'+
             'mapping='+repr(mapping)+'\nkey=tuple(sys.argv[3:])\n'+
             'assert sys.argv[1:3]==["-s","emulator-5554"] and key in mapping\n'+
@@ -299,9 +303,9 @@ class GateTests(unittest.TestCase):
         adb.chmod(0o700)
         run=subprocess.run([sys.executable,str(Path(m.__file__)),str(adb),str(self.gate.webview),str(self.gate.status)],env=dict(os.environ,ANDROID_HOME=str(sdk)),capture_output=True,text=True,timeout=45)
         self.assertEqual((run.returncode,run.stdout,run.stderr),(0,'',''))
-        self.status('complete verified'+m.RADIO_PROOF)
+        self.status('complete verified'+m.RADIO_UNKNOWN_PROOF)
         out=subprocess.run([sys.executable,str(Path(report.__file__)),str(self.gate.status)],capture_output=True,text=True)
-        self.assertEqual(out.returncode,0);self.assertIn('mode=airplane_radio_isolated',out.stdout);self.assertNotIn('PRIVATE',out.stdout+out.stderr)
+        self.assertEqual(out.returncode,0);self.assertIn('mode=airplane_radio_isolated',out.stdout);self.assertIn('legacy=initial_unknown_with_empty_precise_inventory',out.stdout);self.assertNotIn('PRIVATE',out.stdout+out.stderr)
         lines=trace.read_text().splitlines();self.assertEqual(lines.count(repr(AIRPLANE_SET)),1)
         for probe in (TELEPHONY_GET,NETWORK_GET,AIRPLANE_GET):self.assertEqual(lines.count(repr(probe)),2)
 
@@ -319,13 +323,54 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.calls.count(AIRPLANE_SET),1)
         self.assertNotIn(AIRPLANE_GET,self.calls)
 
-    def test_radio_fallback_unknown_effective_state_refuses(self):
-        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=-1'))]*10
+    def test_radio_fallback_active_legacy_refuses(self):
+        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=2'))]*10
         d=self.refusal('airplane_verify','verification_failed')
         self.assertEqual(d['telephony'],'data_not_disconnected')
+        self.assertEqual((d['legacy_state'],d['precise_inventory']),('connected','empty'))
         self.assertEqual(d['mobile_setting'],'setting_nonzero')
         self.assertEqual(self.calls.count(TELEPHONY_GET),10)
         self.assertNotIn(('shell','dumpsys','webviewupdate'),self.calls)
+
+    def test_unknown_legacy_accepts_only_with_full_two_read_proof(self):
+        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,TELEPHONY_UNKNOWN)]*2
+        self.gate.execute();self.status('complete verified'+m.RADIO_UNKNOWN_PROOF)
+        self.assertEqual(self.calls.count(TELEPHONY_GET),2)
+        proof=report.read_details(self.gate.status)[2]
+        self.assertEqual(proof['legacy'],'initial_unknown_with_empty_precise_inventory')
+        self.assertEqual(proof['precise_inventory'],'empty')
+        self.assertNotEqual(proof['telephony'],'powered_off_disconnected')
+        self.assertEqual(self.calls.count(AIRPLANE_SET),1)
+
+    def test_mixed_legacy_samples_reset_streak(self):
+        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,TELEPHONY_UNKNOWN),m.Reply(0,TELEPHONY),m.Reply(0,TELEPHONY)]
+        self.gate.execute();self.status('complete verified'+m.RADIO_PROOF)
+        self.assertEqual(self.calls.count(TELEPHONY_GET),3)
+
+    def test_alternating_legacy_never_reports_stable(self):
+        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,x) for x in (TELEPHONY_UNKNOWN,TELEPHONY)*5]
+        d=self.refusal('airplane_verify','verification_failed')
+        self.assertEqual((d['observation'],d['convergence']),('legacy_unstable','one_read'))
+        self.assertEqual((d['legacy_state'],d['precise_inventory']),('disconnected','empty'))
+        self.assertEqual(self.calls.count(TELEPHONY_GET),10)
+        self.assertNotIn(('shell','dumpsys','webviewupdate'),self.calls)
+
+    def test_precise_nonempty_refuses_for_both_legacy_modes(self):
+        for original,legacy in ((TELEPHONY,'disconnected'),(TELEPHONY_UNKNOWN,'unknown')):
+            with self.subTest(legacy=legacy):
+                raw=original.replace('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates={PRIVATE_APN=PRIVATE_STATE}')
+                self.assertEqual(m.Gate.telephony_detail(m.Reply(0,raw)),('precise_not_empty',legacy,'nonempty'))
+        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,TELEPHONY_UNKNOWN.replace('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates={PRIVATE_APN=PRIVATE_STATE}'))]*10
+        d=self.refusal('airplane_verify','verification_failed')
+        self.assertEqual((d['telephony'],d['legacy_state'],d['precise_inventory']),('precise_not_empty','unknown','nonempty'))
+        self.assertNotIn('PRIVATE',self.gate.status.read_text())
+
+    def test_unknown_legacy_never_passes_active_framework_or_radio(self):
+        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,TELEPHONY_UNKNOWN)]*10
+        self.responses[NETWORK_GET]=[m.Reply(0,NETWORK.replace('Current Networks:\n','Current Networks:\n  PRIVATE_ETHERNET\n'))]*10
+        d=self.refusal('airplane_verify','verification_failed')
+        self.assertEqual((d['telephony'],d['legacy_state'],d['precise_inventory'],d['network']),('verified','unknown','empty','agents_present'))
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(0,TELEPHONY_UNKNOWN.replace('mRadioPowerState=0','mRadioPowerState=2'))),('radio_not_off','not_checked','not_checked'))
 
     def test_radio_fallback_no_single_converged_read_pass(self):
         self.nonzero();self.responses[AIRPLANE_GET]=[m.Reply(0,'disabled\n')]*9
@@ -353,14 +398,14 @@ class GateTests(unittest.TestCase):
         self.assertNotIn('airplane_radio_isolated',self.gate.status.read_text())
 
     def test_telephony_exact_source_shape_negatives(self):
-        self.assertEqual(m.Gate.telephony_detail(m.Reply(0,TELEPHONY)),'verified')
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(0,TELEPHONY)),('verified','disconnected','empty'))
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(0,TELEPHONY_UNKNOWN)),('verified','unknown','empty'))
         cases=[(TELEPHONY.replace('Phone Id=0','Phone Id=1'),'modem_unknown'),
                (TELEPHONY.replace('Phone Id=0','Phone Id=0\n  Phone Id=1'),'multi_modem'),
                (TELEPHONY.replace('mRadioPowerState=0','mRadioPowerState=2'),'radio_not_off'),
                (TELEPHONY.replace('mVoiceRegState=3(POWER_OFF)','mVoiceRegState=1(OUT_OF_SERVICE)'),'service_not_off'),
                (TELEPHONY.replace('mDataRegState=3(POWER_OFF)','mDataRegState=0(IN_SERVICE)'),'service_not_off'),
                (TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=2'),'data_not_disconnected'),
-               (TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=-1'),'data_not_disconnected'),
                (TELEPHONY.replace('registrations: count=1','registrations: count=2'),'dump_invalid'),
                (TELEPHONY.split('registrations:')[0],'dump_invalid'),
                (TELEPHONY.replace('mRadioPowerState=0','mRadioPowerState=0\n  mRadioPowerState=0'),'dump_invalid'),
@@ -370,9 +415,29 @@ class GateTests(unittest.TestCase):
                (TELEPHONY[:-1],'dump_invalid'),
                ('x'*(m.RADIO_DUMP_MAX+1)+'\n','dump_invalid')]
         for raw,expected in cases:
-            with self.subTest(expected=expected):self.assertEqual(m.Gate.telephony_detail(m.Reply(0,raw)),expected)
-        self.assertEqual(m.Gate.telephony_detail(m.Reply(124,'')),'timeout')
-        self.assertEqual(m.Gate.telephony_detail(m.Reply(1,'PRIVATE','PRIVATE')),'command_failed')
+            with self.subTest(expected=expected):self.assertEqual(m.Gate.telephony_detail(m.Reply(0,raw))[0],expected)
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(124,'')),('timeout','not_checked','not_checked'))
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(1,'PRIVATE','PRIVATE')),('command_failed','not_checked','not_checked'))
+
+    def test_precise_exact_boundaries_and_all_legacy_enum_values(self):
+        for code,legacy in [('1','connecting'),('2','connected'),('3','suspended'),('4','disconnecting'),('5','handover'),('6','unrecognized'),('-2','unrecognized'),(' 0','unrecognized'),('00','unrecognized'),('SECRET','unrecognized')]:
+            raw=TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState='+code)
+            self.assertEqual(m.Gate.telephony_detail(m.Reply(0,raw)),('data_not_disconnected',legacy,'empty'))
+        mutations=[('    mPreciseDataConnectionStates={}\n','', 'missing'),
+                   ('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates={}\n    mPreciseDataConnectionStates={}', 'ambiguous'),
+                   ('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates=null','malformed'),
+                   ('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates={','malformed'),
+                   ('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates={ }','nonempty'),
+                   ('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates={} ','malformed'),
+                   ('    mPreciseDataConnectionStates={}','      mPreciseDataConnectionStates={}', 'malformed'),
+                   ('    mCallNetworkType=0\n','', 'malformed'),
+                   ('    mOutgoingCallEmergencyNumber=null\n','', 'malformed'),
+                   ('    mCallNetworkType=0\n','    mCallNetworkType=0\n    PRIVATE_OTHER\n', 'malformed'),
+                   ('mPreciseDataConnectionStates={}','mPreciseDataConnectionStates={}\n    PRIVATE_OTHER', 'malformed')]
+        for original,legacy in ((TELEPHONY,'disconnected'),(TELEPHONY_UNKNOWN,'unknown')):
+            for old,new,precise in mutations:
+                with self.subTest(legacy=legacy,precise=precise):
+                    self.assertEqual(m.Gate.telephony_detail(m.Reply(0,original.replace(old,new))),('precise_not_empty',legacy,precise))
 
     def test_network_complete_empty_source_shape_negatives(self):
         self.assertEqual(m.Gate.network_detail(m.Reply(0,NETWORK)),'verified')

@@ -17,12 +17,15 @@ PROBES={
 FIELDS=tuple(PROBES)+("convergence","observation","seen_failures")
 RADIO_PROBES={**PROBES,
  "airplane":COMMON|{"disabled","status_invalid"},
- "telephony":COMMON|{"dump_invalid","multi_modem","modem_unknown","radio_not_off","service_not_off","data_not_disconnected"},
+ "telephony":COMMON|{"dump_invalid","multi_modem","modem_unknown","radio_not_off","service_not_off","data_not_disconnected","precise_not_empty"},
  "network":COMMON|{"dump_invalid","default_present","agents_present"},
 }
-RADIO_FIELDS=tuple(RADIO_PROBES)+("convergence","observation")
+RADIO_FIELDS=tuple(RADIO_PROBES)+("legacy_state","precise_inventory","convergence","observation")
+LEGACY={"not_checked","unknown","disconnected","connecting","connected","suspended","disconnecting","handover","unrecognized"}
+PRECISE={"not_checked","empty","nonempty","missing","ambiguous","malformed"}
 RADIO_DETAIL=re.compile(" "+" ".join(k+r"=([a-z_]+)" for k in RADIO_FIELDS))
-RADIO_PROOF=" mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_disconnected network=framework_empty convergence=two_reads"
+RADIO_PROOF=" mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_disconnected legacy=disconnected precise_inventory=empty network=framework_empty convergence=two_reads"
+RADIO_UNKNOWN_PROOF=" mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_empty_precise_inventory legacy=initial_unknown_with_empty_precise_inventory precise_inventory=empty network=framework_empty convergence=two_reads"
 RADIO_ATTEMPT=" mode=airplane_attempt mobile_setting=setting_nonzero"
 DETAIL=re.compile(" "+" ".join(k+r"=([a-z_,]+)" for k in FIELDS))
 def parse_details(raw):
@@ -36,7 +39,7 @@ def parse_details(raw):
     if not suffix:
         if stage in {"airplane_enable","airplane_verify"}:raise ValueError()
         return stage,reason,None
-    if suffix==RADIO_PROOF:
+    if suffix in {RADIO_PROOF,RADIO_UNKNOWN_PROOF}:
         if stage not in {"complete","webview_dump","webview_verify"}:raise ValueError()
         return stage,reason,dict(item.split("=",1) for item in suffix.split())
     if suffix==RADIO_ATTEMPT:
@@ -48,12 +51,24 @@ def parse_details(raw):
         if not match:raise ValueError()
         d=dict(zip(RADIO_FIELDS,match.groups()))
         if any(d[k] not in choices for k,choices in RADIO_PROBES.items()):raise ValueError()
+        legacy,precise,telephony=d["legacy_state"],d["precise_inventory"],d["telephony"]
+        if legacy not in LEGACY or precise not in PRECISE:raise ValueError()
+        if telephony=="verified":
+            if legacy not in {"disconnected","unknown"} or precise!="empty":raise ValueError()
+        elif telephony=="precise_not_empty":
+            if legacy not in {"disconnected","unknown"} or precise not in {"nonempty","missing","ambiguous","malformed"}:raise ValueError()
+        elif telephony=="data_not_disconnected":
+            if legacy in {"not_checked","disconnected","unknown"} or precise=="not_checked":raise ValueError()
+        elif legacy!="not_checked" or precise!="not_checked":raise ValueError()
         if d["observation"]=="identity_abort":
             if d["identity"]=="verified" or any(d[k]!="not_checked" for k in RADIO_PROBES if k!="identity") or reason!="verification_failed" or d["convergence"] not in {"none","one_read"}:raise ValueError()
         else:
             if d["identity"]!="verified" or any(d[k]=="not_checked" for k in RADIO_PROBES):raise ValueError()
-            if all(d[k]==("setting_nonzero" if k=="mobile_setting" else "verified") for k in RADIO_PROBES):raise ValueError()
-            if d["observation"]=="previous_failure":
+            good=all(d[k]==("setting_nonzero" if k=="mobile_setting" else "verified") for k in RADIO_PROBES)
+            if d["observation"]=="legacy_unstable":
+                if not good or d["convergence"]!="one_read" or reason!="verification_failed":raise ValueError()
+            elif good:raise ValueError()
+            elif d["observation"]=="previous_failure":
                 if d["convergence"]!="one_read" or reason!="verification_failed":raise ValueError()
             elif d["observation"]=="last_attempt":
                 expected="timeout" if "timeout" in d.values() else "command_failed" if "command_failed" in d.values() else "verification_failed"

@@ -50,15 +50,28 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):report.parse_details(raw)
     def test_airplane_report_strict_fixed_proof_and_failure(self):
         proof=("complete verified"+report.RADIO_PROOF+"\n").encode()
-        fail=b"airplane_verify verification_failed identity=verified wifi_status=verified wifi_setting=verified mobile_setting=setting_nonzero sim_topology=verified airplane=verified telephony=radio_not_off network=verified convergence=none observation=last_attempt\n"
+        fail=b"airplane_verify verification_failed identity=verified wifi_status=verified wifi_setting=verified mobile_setting=setting_nonzero sim_topology=verified airplane=verified telephony=radio_not_off network=verified legacy_state=not_checked precise_inventory=not_checked convergence=none observation=last_attempt\n"
         attempt=("airplane_enable pending"+report.RADIO_ATTEMPT+"\n").encode()
-        for raw in (proof,fail,attempt):
+        unknown=("complete verified"+report.RADIO_UNKNOWN_PROOF+"\n").encode()
+        for raw in (proof,unknown,fail,attempt):
             stage,reason,d=report.parse_details(raw);self.assertIsNotNone(d)
             path=self.root/"status";path.write_bytes(raw)
             run=subprocess.run(["python3",str(HERE/"report-postboot-status.py"),str(path)],capture_output=True,text=True)
             self.assertEqual(run.returncode,0);self.assertIn("Synthetic airplane/radio",run.stdout);self.assertEqual(run.stderr,"")
         for raw in (proof.replace(b"setting_nonzero",b"verified"),proof.replace(b"two_reads",b"one_read"),proof.replace(b"framework_empty",b"PRIVATE_SSID"),proof.replace(b"complete verified",b"airplane_verify verification_failed"),fail.replace(b"radio_not_off",b"verified"),fail.replace(b"radio_not_off",b"PRIVATE"),fail.replace(b"verification_failed",b"timeout"),fail.replace(b"convergence=none",b"convergence=one_read"),attempt.replace(b"airplane_enable pending",b"complete verified"),b"airplane_verify pending\n",proof[:-1]+b" raw=PRIVATE\n"):
             with self.assertRaises(ValueError):report.parse_details(raw)
+    def test_precise_report_validation_and_distinct_unknown_proof(self):
+        unknown=("complete verified"+report.RADIO_UNKNOWN_PROOF+"\n").encode()
+        proof=report.parse_details(unknown)[2]
+        self.assertEqual(proof['legacy'],'initial_unknown_with_empty_precise_inventory')
+        self.assertEqual(proof['precise_inventory'],'empty')
+        base=b"airplane_verify verification_failed identity=verified wifi_status=verified wifi_setting=verified mobile_setting=setting_nonzero sim_topology=verified airplane=verified telephony=precise_not_empty network=verified legacy_state=unknown precise_inventory=nonempty convergence=none observation=last_attempt\n"
+        active=base.replace(b"precise_not_empty",b"data_not_disconnected").replace(b"legacy_state=unknown",b"legacy_state=connected")
+        unstable=base.replace(b"precise_not_empty",b"verified").replace(b"precise_inventory=nonempty",b"precise_inventory=empty").replace(b"convergence=none observation=last_attempt",b"convergence=one_read observation=legacy_unstable")
+        for raw in (base,active,unstable):self.assertIsNotNone(report.parse_details(raw)[2])
+        for raw in (unknown.replace(b"precise_inventory=empty",b"precise_inventory=nonempty"),unknown.replace(b"initial_unknown_with_empty_precise_inventory",b"disconnected"),base.replace(b"precise_inventory=nonempty",b"precise_inventory=empty"),base.replace(b"legacy_state=unknown",b"legacy_state=connected"),active.replace(b"legacy_state=connected",b"legacy_state=unknown"),base.replace(b"precise_inventory=nonempty",b"precise_inventory=PRIVATE_APN"),unstable.replace(b"legacy_state=unknown",b"legacy_state=unrecognized"),unstable.replace(b"network=verified",b"network=agents_present"),unstable.replace(b"one_read",b"none"),base.replace(b"legacy_state=unknown ",b"")):
+            with self.assertRaises(ValueError):report.parse_details(raw)
+
     def test_status_file_symlink_hardlink_and_missing(self):
         p=self.root/"status";p.write_bytes(b"wifi_disable command_failed\n")
         self.assertEqual(report.read(p),("wifi_disable","command_failed"))
@@ -129,7 +142,8 @@ esac
         script=(HERE/"run-public-qa.sh").read_text();fn="finish(){"+script.split("finish(){",1)[1].split("\n}\ntrap finish EXIT",1)[0]+"\n}\n"
         offline=b"offline_verify verification_failed identity=verified wifi_status=verified wifi_setting=setting_nonzero mobile_setting=setting_missing sim_topology=multi_sim convergence=none observation=last_attempt seen_failures=wifi_setting,mobile_setting,sim_topology\n"
         radio=("complete verified"+report.RADIO_PROOF+"\n").encode()
-        for raw,expected,rc,phase in [(radio,"complete / verified",0,"complete"),(offline,"offline_verify / verification_failed",1,"emulator_postboot"),(b"unlock command_failed\n","unlock / command_failed",20,"emulator_postboot"),(b"wifi_disable timeout\n","wifi_disable / timeout",124,"emulator_postboot"),(b"data_disable command_failed\n","data_disable / command_failed",20,"emulator_postboot"),(b"webview_dump command_failed\n","webview_dump / command_failed",20,"emulator_postboot"),(b"webview_verify VERSION_BELOW_MINIMUM\n","webview_verify / VERSION_BELOW_MINIMUM",1,"emulator_postboot"),(b"complete verified\n","complete / verified",0,"complete"),(None,"unavailable",1,"emulator_postboot"),(None,"not_run",1,"gradle_build"),(b"webview_verify private-account-path\n","unavailable",20,"emulator_postboot")]:
+        radio_unknown=("complete verified"+report.RADIO_UNKNOWN_PROOF+"\n").encode()
+        for raw,expected,rc,phase in [(radio_unknown,"complete / verified",0,"complete"),(radio,"complete / verified",0,"complete"),(offline,"offline_verify / verification_failed",1,"emulator_postboot"),(b"unlock command_failed\n","unlock / command_failed",20,"emulator_postboot"),(b"wifi_disable timeout\n","wifi_disable / timeout",124,"emulator_postboot"),(b"data_disable command_failed\n","data_disable / command_failed",20,"emulator_postboot"),(b"webview_dump command_failed\n","webview_dump / command_failed",20,"emulator_postboot"),(b"webview_verify VERSION_BELOW_MINIMUM\n","webview_verify / VERSION_BELOW_MINIMUM",1,"emulator_postboot"),(b"complete verified\n","complete / verified",0,"complete"),(None,"unavailable",1,"emulator_postboot"),(None,"not_run",1,"gradle_build"),(b"webview_verify private-account-path\n","unavailable",20,"emulator_postboot")]:
             work=self.root/"work";work.mkdir()
             if raw is not None:(work/"postboot-status.txt").write_bytes(raw)
             (work/"webview.txt").write_text("PRIVATE_PROVIDER_DATA");(work/"log.txt").write_text("PRIVATE_ADB_LOGS")
@@ -137,10 +151,11 @@ esac
             run=subprocess.run(["bash","-c","set -uo pipefail\nexec 3>&1\n"+fn+"trap finish EXIT\nexit "+str(rc)],env=env,capture_output=True,text=True)
             self.assertEqual(run.returncode,rc,run.stderr)
             self.assertIn("- Synthetic postboot: "+expected,run.stdout);self.assertIn(f"- Exit status: {rc}",run.stdout)
-            if raw==radio:
+            if raw in (radio,radio_unknown):
                 self.assertIn("mode=airplane_radio_isolated",run.stdout)
                 self.assertIn("mobile_setting=setting_nonzero",run.stdout)
                 self.assertIn("network=framework_empty",run.stdout)
+                self.assertIn("legacy=initial_unknown_with_empty_precise_inventory" if raw==radio_unknown else "legacy=disconnected",run.stdout)
             if raw==offline:
                 self.assertIn("Synthetic radio settings observation",run.stdout)
                 self.assertIn("seen_failures=wifi_setting,mobile_setting,sim_topology",run.stdout)
