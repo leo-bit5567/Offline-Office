@@ -41,6 +41,7 @@ finish(){
  local runtime_docx="- DOCX runner diagnostics: $DOCX_COMMAND / $DOCX_PARSER" runtime_saf="- SAF runner diagnostics: $SAF_COMMAND / $SAF_PARSER"
  local runtime_ax="- DOCX AX (diagnostic only): NOT_RUN"
  local runtime_marker="- DOCX marker locator attempts (diagnostic only): NOT_RUN"
+ local postboot="- Synthetic postboot: not_run"
  # Read only schema-checked, enum-only reports before private workspace cleanup.
  if [[ -n "$WORK" && -f "$WORK/docx-summary.json" && ! -L "$WORK/docx-summary.json" ]];then
   runtime_docx=$(python3 "$HERE/verify-instrumentation.py" report "$WORK/docx-summary.json" qa.officeshell.labqa.DocxSmokeTest 2>/dev/null || printf '%s' "- DOCX runner diagnostics: $DOCX_COMMAND / $DOCX_PARSER / unavailable")
@@ -53,6 +54,11 @@ finish(){
  fi
  if [[ -n "$WORK" && -f "$WORK/docx-marker-summary.json" && ! -L "$WORK/docx-marker-summary.json" ]];then
   runtime_marker=$(python3 "$HERE/capture-marker-diagnostic.py" report "$WORK/docx-marker-summary.json" "$WORK/docx-summary.json" 2>/dev/null || printf '%s' "- DOCX marker locator attempts (diagnostic only): UNAVAILABLE")
+ fi
+ if [[ -n "$WORK" && ( -e "$WORK/postboot-status.txt" || -L "$WORK/postboot-status.txt" ) ]];then
+  postboot=$(python3 "$HERE/report-postboot-status.py" "$WORK/postboot-status.txt" 2>/dev/null || printf '%s' "- Synthetic postboot: unavailable")
+ elif [[ "$PHASE" == emulator_postboot ]];then
+  postboot="- Synthetic postboot: unavailable"
  fi
  if [[ "$PHASE" == gradle_build ]];then
   case "$GRADLE_SUBSTAGE" in disk_before_gradle|app_gradle|verify_jvm|runner_gradle|verify_apk_paths|complete) gradle_stage="$GRADLE_SUBSTAGE";;esac
@@ -78,7 +84,7 @@ finish(){
  # Phase is assigned literals only; commit output allowed only when exact validated hex.
  local report display_profile=not_run
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
- report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$display_profile" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker")
+ report=$(printf '## Synthetic Android QA\n\n- Outcome: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n- Exit status: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n\nNo release or physical-device performance claim.\n' "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker")
  printf '%s\n' "$report" >&3
  if [[ -n "$SUMMARY_PATH" ]];then printf '%s\n' "$report" >> "$SUMMARY_PATH";fi
  exit "$rc"
@@ -312,13 +318,10 @@ PHASE=emulator_display_profile
 DISPLAY_PROFILE=verify_failed
 python3 tools/qa/synthetic-avd-display.py verify "$AVD_CONFIG" "$ADB" >>"$LOG" 2>&1
 DISPLAY_PROFILE=verified
-PHASE=emulator_boot
-"$ADB" -s emulator-5554 shell input keyevent 82 >>"$LOG" 2>&1
-"$ADB" -s emulator-5554 shell svc wifi disable >>"$LOG" 2>&1
-"$ADB" -s emulator-5554 shell svc data disable >>"$LOG" 2>&1
-# Real editor requires WebView 97+ for Deck strict WASM, record gate without printing provider logs.
-"$ADB" -s emulator-5554 shell dumpsys webviewupdate >"$WORK/webview.txt" 2>&1
-python3 tools/qa/verify-webview.py "$WORK/webview.txt" >>"$LOG" 2>&1
+PHASE=emulator_postboot
+# Bounded readiness, unlock, connectivity disable/readback and exact active WebView gate.
+# Helper writes only a finite private stage/reason marker; raw outputs stay private.
+python3 tools/qa/synthetic-avd-postboot.py "$ADB" "$WORK/webview.txt" "$WORK/postboot-status.txt" >>"$LOG" 2>&1
 PHASE=install
 "$ADB" -s emulator-5554 install "$APP" >>"$LOG" 2>&1
 "$ADB" -s emulator-5554 install "$TEST" >>"$LOG" 2>&1

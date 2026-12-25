@@ -46,7 +46,7 @@ REQUIRED_FILES=[
  "tools/qa/verify-ax-summary.py","tools/qa/capture-ax-diagnostic.py",
  "tools/qa/test-verify-ax-summary.py","tools/qa/test-ax-runner-capture.py",
  "tools/qa/capture-marker-diagnostic.py","tools/qa/test-marker-diagnostic.py",
- "tools/qa/synthetic-avd-display.py","tools/qa/test-synthetic-avd-display.py",
+ "tools/qa/synthetic-avd-display.py","tools/qa/synthetic-avd-postboot.py","tools/qa/report-postboot-status.py","tools/qa/test-synthetic-avd-postboot.py","tools/qa/test-postboot-diagnostics.py","tools/qa/verify-webview.py","tools/qa/test-synthetic-avd-display.py",
  "tools/qa/allow-saf-after-docx.py","tools/qa/test-saf-continuation.py",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/SyntheticDocxStage.java",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaCharacterMarkerLocator.java",
