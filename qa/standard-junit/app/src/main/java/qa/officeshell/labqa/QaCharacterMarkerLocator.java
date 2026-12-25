@@ -52,9 +52,13 @@ final class QaCharacterMarkerLocator {
     private static boolean offscreen(AccessibilityNodeInfo n){return n.getExtras().getBoolean(OFFSCREEN,false);}
     private static Rect bounds(AccessibilityNodeInfo n){Rect b=new Rect();n.getBoundsInScreen(b);return b;}
     private static String boundedText(AccessibilityNodeInfo n){CharSequence t=n.getText();return t==null?null:t.length()>QaExactMarkerGeometry.MAX_TEXT?null:t.toString();}
-    private static boolean exactRevealLeaf(AccessibilityNodeInfo n){
-        return n!=null&&n.getChildCount()==0&&!n.isEditable()&&!n.isScrollable()&&n.getClassName()!=null&&
-            "android.widget.TextView".contentEquals(n.getClassName())&&ORIGINAL_PARAGRAPH.equals(boundedText(n));
+    private static boolean exactRevealLeaf(AccessibilityNodeInfo n){return exactMarkerLeaf(n,Marker.ORIGINAL);}
+    private static boolean exactMarkerLeaf(AccessibilityNodeInfo n,Marker marker){
+        if(n==null||marker==null||n.getChildCount()!=0||n.isEditable()||n.isScrollable()||n.getClassName()==null||
+            !"android.widget.TextView".contentEquals(n.getClassName()))return false;
+        String t=boundedText(n);if(marker==Marker.ORIGINAL)return ORIGINAL_PARAGRAPH.equals(t);
+        int i=QaExactMarkerGeometry.uniqueIndex(t,marker.token);
+        return i>=0&&ORIGINAL_PARAGRAPH.equals(t.substring(0,i)+t.substring(i+marker.token.length()));
     }
     private static boolean showAction(AccessibilityNodeInfo n){
         return n!=null&&n.getActionList()!=null&&n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN);
@@ -73,13 +77,13 @@ final class QaCharacterMarkerLocator {
         final AccessibilityNodeInfo root,web,leaf;final Rect rootBounds,viewport,leafBounds;
         final QaExactMarkerGeometry.Box observedScrollClip;final boolean observedScrollBlocked;
         final QaTargetRevealPolicy.Probe probe;
-        RevealWitness(AccessibilityNodeInfo root,AccessibilityNodeInfo web,AccessibilityNodeInfo leaf,
+        RevealWitness(Marker marker,AccessibilityNodeInfo root,AccessibilityNodeInfo web,AccessibilityNodeInfo leaf,
                       Rect rootBounds,Rect viewport,int webviews,int matches,boolean complete,boolean duplicate,boolean foreign,
                       QaExactMarkerGeometry.Box observedScrollClip,boolean observedScrollBlocked){
             this.root=AccessibilityNodeInfo.obtain(root);this.web=web;this.leaf=leaf;
             this.rootBounds=new Rect(rootBounds);this.viewport=viewport==null?null:new Rect(viewport);
             leafBounds=leaf==null?null:bounds(leaf);this.observedScrollClip=observedScrollClip;this.observedScrollBlocked=observedScrollBlocked;
-            probe=new QaTargetRevealPolicy.Probe(webviews,matches,complete,duplicate,foreign,exactRevealLeaf(leaf),
+            probe=new QaTargetRevealPolicy.Probe(webviews,matches,complete,duplicate,foreign,exactMarkerLeaf(leaf,marker),
                 leaf!=null&&leaf.isVisibleToUser(),offscreenKind(leaf),showAction(leaf));
         }
         boolean same(RevealWitness other){
@@ -97,8 +101,8 @@ final class QaCharacterMarkerLocator {
         Walker(Marker marker,int window,Rect rootBounds){this(marker,window,rootBounds,false);}
         Walker(Marker marker,int window,Rect rootBounds,boolean navigationOnly){this.marker=marker;this.window=window;this.rootBounds=rootBounds;this.navigationOnly=navigationOnly;}
         RevealWitness witness(AccessibilityNodeInfo root){
-            return marker==Marker.ORIGINAL?new RevealWitness(root,revealWeb,revealLeaf,rootBounds,revealViewport,
-                webviews,revealMatches,!limited,revealDuplicate||QaTargetRevealPolicy.competingAggregate(revealLeaf!=null,revealAggregates,revealAncestorsAtLeaf),revealForeign,observedScrollClip,observedScrollBlocked):null;
+            return new RevealWitness(marker,root,revealWeb,revealLeaf,rootBounds,revealViewport,
+                webviews,revealMatches,!limited,revealDuplicate||QaTargetRevealPolicy.competingAggregate(revealLeaf!=null,revealAggregates,revealAncestorsAtLeaf),revealForeign,observedScrollClip,observedScrollBlocked);
         }
         boolean step(int depth){if(++nodes>MAX_NODES||depth>MAX_DEPTH||SystemClock.elapsedRealtime()>deadline||Thread.currentThread().isInterrupted()){limited=true;return false;}return true;}
         boolean childStep(){if(++queries>MAX_CHILD_QUERIES||SystemClock.elapsedRealtime()>deadline||Thread.currentThread().isInterrupted()){limited=true;return false;}return true;}
@@ -107,7 +111,7 @@ final class QaCharacterMarkerLocator {
             if(web(n)&&n.getWindowId()==window&&n.isVisibleToUser()&&!offscreen(n)){
                 Rect v=bounds(n);if(!v.intersect(rootBounds)||v.width()<20||v.height()<40)return;
                 webviews++;if(webviews>1)return;
-                if(marker==Marker.ORIGINAL){revealWeb=AccessibilityNodeInfo.obtain(n);revealViewport=new Rect(v);}
+                revealWeb=AccessibilityNodeInfo.obtain(n);revealViewport=new Rect(v);
                 inspect(n,v,QaVirtualAncestorPolicy.root(box(v)),depth,0);return;
             }
             for(int i=0,end=n.getChildCount();i<end&&!limited&&childStep();i++){
@@ -120,7 +124,7 @@ final class QaCharacterMarkerLocator {
             // necessarily descendant clips; visit semantic descendants even when an
             // intermediate own rectangle is empty/disjoint/offscreen. Actual candidate
             // and scrollable ancestors retain independent visibility checks.
-            if(!ours(n)||n.getWindowId()!=window){if(marker==Marker.ORIGINAL)revealForeign=true;return;}
+            if(!ours(n)||n.getWindowId()!=window){revealForeign=true;return;}
             QaExactMarkerGeometry.Box initial=box(bounds(n));
             boolean visible=n.isVisibleToUser(),off=offscreen(n);
             CharSequence raw=n.getText();
@@ -131,9 +135,9 @@ final class QaCharacterMarkerLocator {
                 boolean terminal=n.getChildCount()==0&&!n.isEditable()&&!n.isScrollable();
                 // Count all terminal token matches, including hidden/rejected ones;
                 // same-path duplicates are NOT collapsed for navigation.
-                if(marker==Marker.ORIGINAL){
+                {
                     if(at==-2)revealDuplicate=true;
-                    if(terminal){revealMatches++;if(exactRevealLeaf(n)&&revealLeaf==null){
+                    if(terminal){revealMatches++;if(exactMarkerLeaf(n,marker)&&revealLeaf==null){
                         revealLeaf=AccessibilityNodeInfo.obtain(n);revealAncestorsAtLeaf=matchingAncestors;observedScrollClip=state.clip;observedScrollBlocked=state.blocked;}}
                     else{revealAggregates++;matchingAggregate=true;}
                 }
@@ -226,18 +230,26 @@ final class QaCharacterMarkerLocator {
         }finally{for(AccessibilityWindowInfo w:windows)if(w!=null)w.recycle();}
     }
     /** Never persist pixels, never return a bitmap or OCR contents from the worker. */
-    private static PixelResult pixels(UiAutomation automation,Marker marker,Result result){
+    private static PixelResult pixels(UiAutomation automation,Marker marker,Result result){return pixels(automation,marker,result,false);}
+    private static boolean activeWitness(UiAutomation automation,RevealWitness witness){
+        AccessibilityNodeInfo root=automation.getRootInActiveWindow();try{
+            return root!=null&&witness!=null&&ours(root)&&root.isVisibleToUser()&&root.equals(witness.root)&&bounds(root).equals(witness.rootBounds);
+        }finally{if(root!=null)root.recycle();}
+    }
+    private static PixelResult pixels(UiAutomation automation,Marker marker,Result result,boolean strictDom){
         ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-marker-pixels");t.setDaemon(true);return t;});
         Future<PixelResult> future=worker.submit(()->{
             Bitmap raw=null,copy=null;
             try{
-                if(!windowClear(automation,result))return PixelResult.fail(ResultCode.WINDOW_OCCLUDED);
+                if(strictDom?(!activeWitness(automation,result.reveal)||!windowClear(automation,result.window,result.hit.range,1f,true)):
+                    !windowClear(automation,result))return PixelResult.fail(ResultCode.WINDOW_OCCLUDED);
                 raw=automation.takeScreenshot();if(raw==null)return PixelResult.fail(ResultCode.SCREENSHOT_UNAVAILABLE);
                 int w=raw.getWidth(),h=raw.getHeight();if(!QaMarkerProfile.screenshot(w,h))return PixelResult.fail(ResultCode.PROFILE_MISMATCH);
                 if(raw.getConfig()==Bitmap.Config.HARDWARE){copy=raw.copy(Bitmap.Config.ARGB_8888,false);if(copy==null)return PixelResult.fail(ResultCode.SCREENSHOT_UNAVAILABLE);}
                 final Bitmap image=copy==null?raw:copy;
                 QaMarkerPixelEvidence.Pixels source=new QaMarkerPixelEvidence.Pixels(){public int width(){return image.getWidth();}public int height(){return image.getHeight();}public int argb(int x,int y){return image.getPixel(x,y);}};
                 QaMarkerPixelEvidence.Code evidence=QaMarkerPixelEvidence.check(source,result.hit,marker.token);
+                if(strictDom&&(!activeWitness(automation,result.reveal)||!windowClear(automation,result.window,result.hit.range,1f,true)))return PixelResult.fail(ResultCode.WINDOW_OCCLUDED);
                 return new PixelResult(evidence==QaMarkerPixelEvidence.Code.CORROBORATED?ResultCode.FOUND:ResultCode.PIXEL_NOT_CORROBORATED,Pixel.valueOf(evidence.name()));
             }catch(RuntimeException e){return PixelResult.fail(ResultCode.SCREENSHOT_UNAVAILABLE);}
             finally{if(copy!=null)copy.recycle();if(raw!=null)raw.recycle();}
@@ -247,6 +259,97 @@ final class QaCharacterMarkerLocator {
         catch(InterruptedException e){Thread.currentThread().interrupt();return PixelResult.fail(ResultCode.ERROR);}
         catch(ExecutionException|RuntimeException e){return PixelResult.fail(ResultCode.ERROR);}
         finally{future.cancel(true);worker.shutdownNow();}
+    }
+    // Independent exact DOM character-range proof, restricted to fully visible,
+    // unique AX terminal identity that has NO_CHARACTER_DATA (not invalid data).
+    // No action or fallback is attempted after a refused/unsafe proof.
+    static boolean domEligible(Result ax){
+        if(ax==null||ax.code!=ResultCode.NO_CHARACTER_DATA||ax.path!=QaVirtualAncestorPolicy.Path.ALL_VISIBLE||
+            ax.pixel!=Pixel.NOT_CHECKED||ax.contradictoryTarget()||ax.reveal==null)return false;
+        RevealWitness w=ax.reveal;QaTargetRevealPolicy.Probe p=w.probe;
+        return p.complete&&!p.foreign&&!p.duplicate&&p.webviews==1&&p.leafMatches==1&&p.exactLeaf&&p.visible&&
+            (p.offscreen==QaTargetRevealPolicy.Target.LEAF_OFFSCREEN_FALSE||p.offscreen==QaTargetRevealPolicy.Target.LEAF_OFFSCREEN_ABSENT)&&
+            w.viewport!=null&&w.leafBounds!=null&&!w.observedScrollBlocked&&w.observedScrollClip!=null&&w.observedScrollClip.valid();
+    }
+    static boolean domRow(Result ax,QaColorMarkerLocator.Result color,QaTargetRevealPolicy.Result navigation,boolean original){
+        if(!domEligible(ax)||navigation==null||navigation.code!=QaTargetRevealPolicy.Code.NOT_CHECKED||navigation.target!=QaTargetRevealPolicy.Target.NOT_CHECKED)return false;
+        if(color==null)return !original;
+        return color.code==QaColorMarkerLocator.Code.SHAPE_REJECTED&&
+          (color.shape==QaColorMarkerLocator.Shape.MULTIPLE_ROWS||color.shape==QaColorMarkerLocator.Shape.SHAPE)&&
+          color.scale!=null&&color.scale!=QaColorMarkerLocator.Scale.NOT_CHECKED&&color.viewport!=null&&color.viewport!=QaColorMarkerLocator.Viewport.NOT_CHECKED;
+    }
+    private static boolean sameDomWitness(Result a,Result b){
+        return domEligible(a)&&domEligible(b)&&a.reveal.same(b.reveal)&&a.reveal.observedScrollClip.exact(b.reveal.observedScrollClip)&&a.reveal.probe.offscreen==b.reveal.probe.offscreen;
+    }
+    private static Result freshDom(UiAutomation automation,Marker marker,Result prior){
+        Result next=boundedScan(automation,marker);return sameDomWitness(prior,next)?next:null;
+    }
+    private static QaDomExactRange.Sample domSample(Result ax,Marker marker,long deadline){
+        RevealWitness w=ax.reveal;return QaDomExactRange.sample(marker,w.viewport,w.leafBounds,w.observedScrollClip,deadline);
+    }
+    private static boolean domPixels(UiAutomation automation,Marker marker,Result ax,QaDomExactRange.Sample sample){
+        if(sample==null)return false;int window=ax.reveal.root.getWindowId();
+        Result r=new Result(ResultCode.FOUND,sample.hit,window,ax.path,Pixel.NOT_CHECKED,false,false,ax.reveal);
+        PixelResult evidence=pixels(automation,marker,r,true);
+        return evidence.code==ResultCode.FOUND&&evidence.detail==Pixel.CORROBORATED;
+    }
+    private static final class DomProof {
+        final Result ax;final QaDomExactRange.Sample end;
+        DomProof(Result a,QaDomExactRange.Sample s){ax=a;end=s;}
+    }
+    private static DomProof domStable(UiAutomation automation,Marker marker,Result prior,long deadline){
+        if(SystemClock.elapsedRealtime()>=deadline)return null;
+        Result a=freshDom(automation,marker,prior);if(a==null||SystemClock.elapsedRealtime()>=deadline)return null;
+        QaDomExactRange.Sample first=domSample(a,marker,deadline);if(first==null||SystemClock.elapsedRealtime()>=deadline||!domPixels(automation,marker,a,first)||SystemClock.elapsedRealtime()>=deadline)return null;
+        Result b=freshDom(automation,marker,a);if(b==null||SystemClock.elapsedRealtime()>=deadline)return null;
+        QaDomExactRange.Sample second=domSample(b,marker,deadline);
+        if(!first.sameTarget(second)||SystemClock.elapsedRealtime()>=deadline||!QaDomExactRange.exactGeometry(first.hit,second.hit)||!domPixels(automation,marker,b,second)||SystemClock.elapsedRealtime()>=deadline)return null;
+        // Final fresh complete AX identity plus DOM/native geometry after the
+        // second raster sample. No late/stale coordinates can authorize input.
+        Result c=freshDom(automation,marker,b);if(c==null||SystemClock.elapsedRealtime()>=deadline)return null;
+        QaDomExactRange.Sample end=domSample(c,marker,deadline);
+        if(!second.sameTarget(end)||SystemClock.elapsedRealtime()>=deadline||!QaDomExactRange.exactGeometry(second.hit,end.hit)||
+            !QaDomExactRange.exactGeometry(first.hit,end.hit))return null;
+        Result finalAx=freshDom(automation,marker,c);
+        if(finalAx==null||SystemClock.elapsedRealtime()>=deadline||!boundedActiveWindow(automation,finalAx.reveal,end.hit.range,deadline))return null;
+        return SystemClock.elapsedRealtime()<deadline?new DomProof(finalAx,end):null;
+    }
+    private static boolean boundedActiveWindow(UiAutomation automation,RevealWitness witness,QaExactMarkerGeometry.Box range,long deadline){
+        long allowed=Math.min(SCAN_MS,deadline-SystemClock.elapsedRealtime());if(allowed<=0)return false;
+        ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-dom-final-window");t.setDaemon(true);return t;});
+        Future<Boolean> f=worker.submit(()->activeWitness(automation,witness)&&windowClear(automation,witness.root.getWindowId(),range,1f,true));
+        try{return f.get(allowed,TimeUnit.MILLISECONDS)&&SystemClock.elapsedRealtime()<deadline;}
+        catch(InterruptedException e){Thread.currentThread().interrupt();return false;}
+        catch(TimeoutException|ExecutionException|RuntimeException e){return false;}
+        finally{f.cancel(true);worker.shutdownNow();}
+    }
+    static QaExactMarkerGeometry.Hit proveDomStable(UiAutomation automation,Marker marker,String syntheticSourceSha,Result first,Result second,long deadline){
+        if(marker==null||SystemClock.elapsedRealtime()>=deadline||!QaColorMarkerLocator.ORIGINAL_SHA256.equals(syntheticSourceSha)||!sameDomWitness(first,second))return null;
+        AccessibilityServiceInfo info;
+        try{info=automation.getServiceInfo();}catch(RuntimeException e){return null;}
+        if(info==null)return null;
+        int original=info.flags,flag=AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        DomProof result=null;boolean restored=false;
+        try{
+            info.flags=original|flag;automation.setServiceInfo(info);
+            AccessibilityServiceInfo check=automation.getServiceInfo();
+            if(check!=null&&(check.flags&flag)==flag)result=domStable(automation,marker,second,deadline);
+        }catch(RuntimeException e){result=null;}
+        finally{
+            try{AccessibilityServiceInfo restore=automation.getServiceInfo();
+                if(restore!=null){restore.flags=original;automation.setServiceInfo(restore);
+                    AccessibilityServiceInfo check=automation.getServiceInfo();restored=check!=null&&check.flags==original;}
+            }catch(RuntimeException e){restored=false;}
+        }
+        if(!restored||result==null||SystemClock.elapsedRealtime()>=deadline)return null;
+        // Restore accessibility mode before returning a coordinate. Prove the
+        // exact same native frame and DOM geometry again, with active same-root
+        // window checks after restoration, without triggering a new action.
+        if(!boundedActiveWindow(automation,result.ax.reveal,result.end.hit.range,deadline))return null;
+        QaDomExactRange.Sample afterRestore=domSample(result.ax,marker,deadline);
+        if(!result.end.sameTarget(afterRestore)||!QaDomExactRange.exactGeometry(result.end.hit,afterRestore.hit)||
+            !boundedActiveWindow(automation,result.ax.reveal,afterRestore.hit.range,deadline))return null;
+        return SystemClock.elapsedRealtime()<deadline?afterRestore.hit:null;
     }
     /** One exact target-scoped navigation request, never a click, a coordinate,
      * or evidence of visibility. The prior failure's identity/geometry witness must

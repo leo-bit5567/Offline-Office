@@ -7,11 +7,11 @@ def load(name):
     mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);return mod
 cap=load("capture-marker-diagnostic");fixture=load("test-runtime-diagnostics")
 v=fixture.v
-def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND",ax_path="VIRTUAL_GEOMETRY",ax_pixels="NOT_CHECKED",color_shape=None,color_scale=None,color_viewport=None,reveal_target="NOT_CHECKED",reveal="NOT_CHECKED"):
+def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND",ax_path="VIRTUAL_GEOMETRY",ax_pixels="NOT_CHECKED",color_shape=None,color_scale=None,color_viewport=None,reveal_target="NOT_CHECKED",reveal="NOT_CHECKED",dom_proof="NOT_CHECKED"):
     if color_shape is None:color_shape="NOT_CHECKED" if color=="NOT_CHECKED" else "FOUND"
     if color_scale is None:color_scale="NOT_CHECKED" if color=="NOT_CHECKED" else "HIGH"
     if color_viewport is None:color_viewport="NOT_CHECKED" if color=="NOT_CHECKED" else "MEDIUM"
-    return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER3 phase={phase} ax={ax} color={color} ax_path={ax_path} ax_pixels={ax_pixels} color_shape={color_shape} color_scale={color_scale} color_viewport={color_viewport} reveal_target={reveal_target} reveal={reveal}\n"
+    return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER4 phase={phase} ax={ax} color={color} ax_path={ax_path} ax_pixels={ax_pixels} color_shape={color_shape} color_scale={color_scale} color_viewport={color_viewport} reveal_target={reveal_target} reveal={reveal} dom_proof={dom_proof}\n"
 def viewport_data():
     v={"status":"COMPLETE","raster":"MULTIPLE_ROWS","presence":"AMBIGUOUS_COLOR"}
     for p in cap.VIEW_FRAMES:
@@ -83,7 +83,7 @@ esac
             # DOM size tokens include digits; exact inventory checked separately.
             text=(root/"QaDomFailureDiagnostic.java").read_text();actual=set(re.findall(r"\b[A-Z][A-Z_0-9]+\b",text.split("enum "+name+" {",1)[1].split("}",1)[0]));self.assertEqual(actual,expected)
         source=(root/"DocxSmokeTest.java").read_text()
-        line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER3 ',1)[1].split(');',1)[0]
+        line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER4 ',1)[1].split(');',1)[0]
         self.assertEqual(tuple(re.findall(r'(?:^| )([a-z_]+)=',line)),cap.KEYS)
 
     def test_profile_mismatch_is_fixed_diagnostic_only(self):
@@ -112,7 +112,7 @@ esac
         text=wire(ax="NO_TEXT",color="SHAPE_REJECTED",ax_path="VIRTUAL_BOTH",ax_pixels="NO_GLYPH_LIKE_INK",color_shape="NO_COLOR")
         s=cap.interpret(text.encode(),1,0);self.assertEqual(s["status"],"OBSERVED")
         report=cap.report(s);self.assertIn("VIRTUAL_BOTH",report);self.assertIn("NO_GLYPH_LIKE_INK",report);self.assertIn("NO_COLOR",report);self.assertIn("color scale HIGH",report);self.assertIn("color viewport MEDIUM",report)
-        for bad in [text.replace("VIRTUAL_BOTH","PRIVATE_TEXT"),text.replace("NO_GLYPH_LIKE_INK","x_1089"),text.replace("color_shape=NO_COLOR","color_shape=PRIVATE_IMAGE"),text.replace(" ax_path=VIRTUAL_BOTH",""),text.replace("QA_MARKER3","QA_MARKER2"),text.replace(" ax_pixels="," ax_path=NONE ax_pixels="),text.replace(" color_shape=NO_COLOR"," color_shape=NO_COLOR viewport=101x202"),text.replace("color_scale=HIGH","color_scale=2.625"),text.replace("color_viewport=MEDIUM","color_viewport=720"),wire(color="NOT_CHECKED",color_scale="HIGH")]:
+        for bad in [text.replace("VIRTUAL_BOTH","PRIVATE_TEXT"),text.replace("NO_GLYPH_LIKE_INK","x_1089"),text.replace("color_shape=NO_COLOR","color_shape=PRIVATE_IMAGE"),text.replace(" ax_path=VIRTUAL_BOTH",""),text.replace("QA_MARKER4","QA_MARKER3"),text.replace(" ax_pixels="," ax_path=NONE ax_pixels="),text.replace(" color_shape=NO_COLOR"," color_shape=NO_COLOR viewport=101x202"),text.replace("color_scale=HIGH","color_scale=2.625"),text.replace("color_viewport=MEDIUM","color_viewport=720"),wire(color="NOT_CHECKED",color_scale="HIGH")]:
             result=cap.interpret(bad.encode(),1,0);self.assertEqual(result["status"],"MALFORMED")
             self.assertEqual(result["observations"],[]);self.assertNotIn("PRIVATE",cap.report(result))
         for path in ("TARGET_OFFSCREEN","TARGET_HIDDEN","TARGET_GEOMETRY","TARGET_SCROLL_CLIPPED","MIXED"):
@@ -191,7 +191,7 @@ esac
         d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL",header_box_h="LE_220",header_client_h="LE_220",header_scroll_h="LE_360",header_oy="AUTO",header_y="ZERO",native_text_zoom="LE_150_PERCENT",native_font_scale="ONE")
         valid=cap.interpret((prefix+dom_wire(d)).encode(),1,0)
         self.assertEqual(valid["status"],"OBSERVED")
-        self.assertEqual(valid["schema"],9)
+        self.assertEqual(valid["schema"],10)
         self.assertIn("CSS px, box/client/scroll heights",cap.report(valid))
         for key,value in (("native_text_zoom","130"),("native_font_scale","NOT_CHECKED"),("header_scroll_h","LE_90"),("header_box_h","NOT_CHECKED"),("chrome_status","UNAVAILABLE"),("rich_main_box_h","raw"),("header_oy","PRIVATE")):
             bad=dict(d);bad[key]=value
@@ -240,13 +240,24 @@ esac
         source=(root/"DocxSmokeTest.java").read_text().split("private MarkerPoint visibleMarker(",1)[1].split("private void hideImeIfVisible(",1)[0]
         self.assertEqual(source.count("QaDomFailureDiagnostic.observe("),2)
         self.assertEqual(source.count("revealOriginal("),1)
-        self.assertEqual(source.count("return new MarkerPoint("),2)
+        self.assertEqual(source.count("return new MarkerPoint("),3)
         self.assertLess(source.index("if(unsafeAx(ax.code)||unsafeColor(color)||navigation.unsafe())"),source.index("firstNoReveal=QaDomFailureDiagnostic.noRevealRow("))
         terminal=source.split("// Exact two safe ORIGINAL failures only.",1)[1]
         self.assertIn("safeDiagnostic&&initial&&colorEligible&&!revealRequested&&terminalNoReveal",terminal)
         self.assertIn("QaTrace.require(false,NODE_TIMEOUT);return null;",terminal)
         self.assertNotRegex(terminal,r"return new MarkerPoint|revealOriginal\(|colorMarker\(|exactMarker\(|\.click\(|\.swipe\(|\.press")
         self.assertIn("safeDiagnostic=diagnostic(QaAxProbe.Phase.INITIAL);",source.split("// Exact two safe ORIGINAL failures only.",1)[0])
+    def test_exact_dom_proof_only_after_two_strict_missing_rows(self):
+        def row(phase="ORIGINAL",proof="NOT_CHECKED",**kwargs):
+            fields=dict(phase=phase,ax="NO_CHARACTER_DATA",ax_path="ALL_VISIBLE",color="SHAPE_REJECTED" if phase=="ORIGINAL" else "NOT_CHECKED",color_shape="MULTIPLE_ROWS" if phase=="ORIGINAL" else "NOT_CHECKED",dom_proof=proof)
+            fields.update(kwargs);return wire(**fields)
+        raw="".join(row(p)+row(p,"CORROBORATED") for p in cap.PHASES)
+        s=cap.interpret(raw.encode(),3,3);self.assertEqual(s["status"],"OBSERVED")
+        self.assertIn("exact DOM proof CORROBORATED",cap.report(s))
+        refusal=row()+row(proof="REFUSED")
+        self.assertEqual(cap.interpret(refusal.encode(),1,0)["status"],"OBSERVED")
+        for bad,a,r in [(row(proof="CORROBORATED"),1,0),(row(ax="NO_TEXT")+row(proof="CORROBORATED"),1,0),(row()+row(proof="CORROBORATED",ax_path="VIRTUAL_GEOMETRY"),1,0),(row()+row(proof="CORROBORATED",color_shape="NO_COLOR"),1,0),(row()+row(proof="CORROBORATED",color="NOT_CHECKED",color_shape="NOT_CHECKED"),1,0),(row()+row(proof="PRIVATE"),1,0),(refusal,2,1),(refusal+wire("EDITED"),2,1),(row()+row(proof="CORROBORATED")+row(),1,0)]:
+            self.assertEqual(cap.interpret(bad.encode(),a,r)["status"],"MALFORMED")
     def test_terminal_dom_exact_two_safe_rows(self):
         raw=no_reveal_failure_wire()+no_reveal_dom_wire()
         s=cap.interpret(raw.encode(),1,0);self.assertEqual(s["status"],"OBSERVED")
@@ -297,7 +308,9 @@ esac
         self.assertNotEqual(run.returncode,0);self.assertEqual(run.stdout,"")
     def test_actual_runner_function_diagnostic_never_changes_gate(self):
         script=(HERE/"run-public-qa.sh").read_text();fn="run_runtime(){"+script.split("run_runtime(){",1)[1].split("\n}\nPHASE=visible_docx",1)[0]+"\n}\n"
-        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire()+dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),reveal_failure_wire()+viewport_wire(),1,2,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),no_reveal_failure_wire()+no_reveal_dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),no_reveal_failure_wire()+no_reveal_dom_wire(),1,2,True,"MALFORMED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
+        strict_first=wire(ax="NO_CHARACTER_DATA",ax_path="ALL_VISIBLE",color="SHAPE_REJECTED",color_shape="MULTIPLE_ROWS")
+        strict_rows=lambda proof:strict_first+wire(ax="NO_CHARACTER_DATA",ax_path="ALL_VISIBLE",color="SHAPE_REJECTED",color_shape="MULTIPLE_ROWS",dom_proof=proof)
+        for raw,text,code,passed,called,status in [(failure("DOCUMENT_VISIBLE"),strict_rows("REFUSED"),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),strict_rows("CORROBORATED"),1,2,True,"OBSERVED"),(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire()+dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),reveal_failure_wire()+viewport_wire(),1,2,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),no_reveal_failure_wire()+no_reveal_dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),no_reveal_failure_wire()+no_reveal_dom_wire(),1,2,True,"MALFORMED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
             if self.calls.exists():self.calls.unlink()
             self.raw.write_text(text);self.junit.write_text(raw)
             env=dict(self.env,ADB=str(self.adb),WORK=str(self.root),LOG=str(self.root/"private-log"),APP_SHA="a"*64,APP_SIGNER="b"*64)
