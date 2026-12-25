@@ -12,6 +12,6 @@ object OfficeLayoutPolicy {
             expanded&&widthDp>=1000f&&!large->3
             else->2
         }
-        return Layout(expanded,columns,widthDp<340f || large&&widthDp<720f,widthDp>=680f&&!large)
+        return Layout(expanded,columns,widthDp<340f || large&&widthDp<900f,widthDp>=680f&&!large)
     }
 }
