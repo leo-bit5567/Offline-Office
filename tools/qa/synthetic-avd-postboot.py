@@ -14,8 +14,15 @@ SERVICES = {'input', 'wifi', 'phone', 'webviewupdate', 'settings'}
 ATTEMPTS = 3
 READINESS_ATTEMPTS = 6
 OFFLINE_ATTEMPTS = 10
+AIRPLANE_ATTEMPTS = 10
 OFFLINE_DETAIL_FIELDS = ("identity", "wifi_status", "wifi_setting", "mobile_setting", "sim_topology", "convergence", "observation", "seen_failures")
 OFFLINE_PROBE_FIELDS = OFFLINE_DETAIL_FIELDS[:5]
+RADIO_PROBE_FIELDS = OFFLINE_PROBE_FIELDS + ("airplane", "telephony", "network")
+RADIO_DETAIL_FIELDS = RADIO_PROBE_FIELDS + ("convergence", "observation")
+RADIO_DUMP_MAX = 1048576
+RADIO_DUMPS = {("shell", "dumpsys", "-t", "5", "telephony.registry"),
+               ("shell", "dumpsys", "-t", "5", "connectivity")}
+RADIO_PROOF = " mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_disconnected network=framework_empty convergence=two_reads"
 MAX = 131072
 FAILURES = {'ACTIVE_MISSING', 'ACTIVE_MALFORMED', 'ACTIVE_AMBIGUOUS',
             'VERSION_BELOW_MINIMUM', 'OUTPUT_LIMIT', 'DECODE_FAILED', 'INPUT_REFUSED'}
@@ -37,7 +44,8 @@ def invoke(argv):
         # Temporary file capture avoids an unbounded allocation by subprocess.PIPE.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             p = subprocess.run(argv, stdout=out, stderr=err, timeout=10, check=False)
-            if out.tell() > MAX or err.tell() > MAX:
+            cap = RADIO_DUMP_MAX if tuple(argv[3:]) in RADIO_DUMPS else MAX
+            if out.tell() > cap or err.tell() > MAX:
                 return Reply(1, '', 'limit')
             out.seek(0)
             err.seek(0)
@@ -65,10 +73,20 @@ class Gate:
     def __init__(self, adb, webview, status, run=invoke, pause=time.sleep):
         self.adb, self.webview, self.status = adb, webview, status
         self.run, self.pause = run, pause
+        self.radio_isolated = False
+        self.airplane_attempted = False
 
     def mark(self, stage, reason, details=None):
         # Only internally classified finite fields, never command output.
-        suffix = '' if details is None else ' ' + ' '.join(k + '=' + details[k] for k in OFFLINE_DETAIL_FIELDS)
+        if details is not None:
+            fields = RADIO_DETAIL_FIELDS if stage == 'airplane_verify' else OFFLINE_DETAIL_FIELDS
+            suffix = ' ' + ' '.join(k + '=' + details[k] for k in fields)
+        elif self.radio_isolated:
+            suffix = RADIO_PROOF
+        elif self.airplane_attempted and stage in ('airplane_enable', 'airplane_verify'):
+            suffix = ' mode=airplane_attempt mobile_setting=setting_nonzero'
+        else:
+            suffix = ''
         atomic(self.status, stage + ' ' + reason + suffix + '\n')
 
     def adb_call(self, *args):
@@ -152,8 +170,10 @@ class Gate:
                           'dumpsys: Unable to get default service manager!'} or
                 error in {'cmd: Can\'t find service: ' + service for service in SERVICES})
             # A timeout may leave side effects unknown; never reinject a key.
-            if stage != 'unlock' and reply.code == 124:
+            if stage not in ('unlock', 'airplane_enable') and reply.code == 124:
                 transient = True
+            if stage == 'airplane_enable':
+                transient = False
             if not transient or attempt + 1 == ATTEMPTS:
                 self.fail(stage, 'timeout' if reply.code == 124 else 'command_failed')
             self.pause(2)
@@ -204,12 +224,178 @@ class Gate:
             return 'multi_sim'
         return 'topology_unrecognized'
 
-    def offline(self):
+    @staticmethod
+    def dump_lines(reply):
+        failure = Gate.reply_failure(reply)
+        if failure is not None:
+            return failure, None
+        raw = reply.out
+        # Single-service dumpsys may exit 0 even when it printed DUMP TIMEOUT.
+        # Do not keep raw output beyond these local bounded replies or report it.
+        if (not raw.endswith('\n') or len(raw.encode('utf-8')) > RADIO_DUMP_MAX
+                or any(c in raw for c in ('DUMP TIMEOUT', 'SERVICE TIMEOUT', 'Permission Denial',
+                                          "Can't find service", 'Unable to get default service manager'))
+                or any(ord(c) < 32 and c not in '\r\n\t' for c in raw)
+                or '\r' in raw.replace('\r\n', '')):
+            return 'dump_invalid', None
+        lines = raw.replace('\r\n', '\n').split('\n')[:-1]
+        if not lines or any(len(line) > 65536 for line in lines):
+            return 'dump_invalid', None
+        return None, lines
+
+    @staticmethod
+    def exact_section(lines, prefix, indent=0):
+        # Match all occurrences regardless of indentation to reject duplicate or
+        # detached headers rather than silently accepting a single valid one.
+        found = [i for i,line in enumerate(lines) if line.lstrip().startswith(prefix)]
+        if len(found) != 1 or not lines[found[0]].startswith(' '*indent + prefix):
+            raise ValueError()
+        return found[0]
+
+    @staticmethod
+    def airplane_detail(reply):
+        failure = Gate.reply_failure(reply)
+        if failure is not None:
+            return failure
+        if reply.out.splitlines() == ['enabled']:
+            return 'verified'
+        if reply.out.splitlines() == ['disabled']:
+            return 'disabled'
+        return 'status_invalid'
+
+    @staticmethod
+    def telephony_detail(reply):
+        failure, lines = Gate.dump_lines(reply)
+        if failure is not None:
+            return failure
+        try:
+            start = Gate.exact_section(lines, 'last known state:')
+            local = Gate.exact_section(lines, 'local logs:')
+            listen = Gate.exact_section(lines, 'listen logs:')
+            registrations = Gate.exact_section(lines, 'registrations: count=')
+            # Determine active-modem cardinality before reading per-modem fields.
+            phones = [line for line in lines if line.lstrip().startswith('Phone Id=')]
+            if len(phones) > 1:
+                return 'multi_modem'
+            if phones != ['  Phone Id=0'] or lines[start+1] != phones[0]:
+                return 'modem_unknown'
+            cap = Gate.exact_section(lines, 'mPhoneCapability=', 2)
+            power = Gate.exact_section(lines, 'mRadioPowerState=', 2)
+            state = Gate.exact_section(lines, 'mServiceState=', 4)
+            data = Gate.exact_section(lines, 'mDataConnectionState=', 4)
+            if (start != 0 or lines[start] != 'last known state:'
+                    or lines[local] != 'local logs:' or lines[listen] != 'listen logs:'
+                    or not start < state < data < cap < power < local < listen < registrations):
+                return 'dump_invalid'
+            # Known end of per-phone block and complete global section. No values
+            # from subscription IDs or record payload are surfaced or persisted.
+            end = Gate.exact_section(lines, 'mCarrierServiceState=', 4)
+            globals_ = ['  mPhoneCapability=', '  mActiveDataSubId=', '  mRadioPowerState=',
+                        '  mEmergencyNumberList=', '  mDefaultPhoneId=', '  mDefaultSubId=']
+            if end + 1 != cap or local != cap + len(globals_) or any(
+                    not lines[cap+i].startswith(prefix) for i,prefix in enumerate(globals_)):
+                return 'dump_invalid'
+            if not all(line.startswith('    ') for line in lines[start+2:cap]):
+                return 'dump_invalid'
+            match = re.fullmatch(r'registrations: count=(0|[1-9][0-9]{0,4})', lines[registrations])
+            records = lines[registrations+1:]
+            if (not match or len(records) != int(match.group(1))
+                    or any(not re.fullmatch(r'  \{callingPackage=.*\}', record) for record in records)):
+                return 'dump_invalid'
+            if lines[power] != '  mRadioPowerState=0':
+                return 'radio_not_off'
+            if (lines[state].count('mVoiceRegState=') != 1 or lines[state].count('mDataRegState=') != 1
+                    or not re.fullmatch(r'    mServiceState=\{mVoiceRegState=3\(POWER_OFF\), mDataRegState=3\(POWER_OFF\), mChannelNumber=.*\}', lines[state])):
+                return 'service_not_off'
+            if lines[data] != '    mDataConnectionState=0':
+                return 'data_not_disconnected'
+            return 'verified'
+        except (ValueError, IndexError):
+            return 'dump_invalid'
+
+    @staticmethod
+    def network_detail(reply):
+        failure, lines = Gate.dump_lines(reply)
+        if failure is not None:
+            return failure
+        try:
+            headers = ('NetworkProviders for:', 'Active default network:',
+                       'Current network preferences:', 'Current Networks:',
+                       'Status for known UIDs:', 'Network Requests:', 'Network Offers:',
+                       'Permission Monitor:', 'Legacy network activity:',
+                       'Multicast routing supported:', 'Background firewall chain enabled:')
+            indices = [Gate.exact_section(lines, prefix) for prefix in headers]
+            if indices[0] != 0 or indices != sorted(set(indices)) or indices[-1] != len(lines)-1:
+                return 'dump_invalid'
+            for i in (0, 3, 4, 5, 6, 7, 8):
+                if lines[indices[i]] != headers[i]:
+                    return 'dump_invalid'
+            if lines[indices[2]] not in ('Current network preferences:', 'Current network preferences: '):
+                return 'dump_invalid'
+            for i in (9,10):
+                if lines[indices[i]] not in (headers[i]+' true', headers[i]+' false'):
+                    return 'dump_invalid'
+            if lines[indices[1]] != 'Active default network: none':
+                return 'default_present' if re.fullmatch(r'Active default network: [0-9]{1,10}', lines[indices[1]]) else 'dump_invalid'
+            # API35 dumpNetworks() emits all sorted registered NetworkAgentInfo, not
+            # just default. Its positively delimited empty body must be blank only.
+            body = lines[indices[3]+1:indices[4]]
+            if not body or any(line.strip() for line in body):
+                return 'agents_present' if any(line.strip() for line in body) else 'dump_invalid'
+            return 'verified'
+        except (ValueError, IndexError):
+            return 'dump_invalid'
+
+    def airplane_verify(self):
+        self.radio_isolated = False
+        self.mark('airplane_verify', 'pending')
+        consecutive = 0
+        last_failed = None
+        for attempt in range(AIRPLANE_ATTEMPTS):
+            identity = self.identity_detail()
+            if identity != 'verified':
+                checks = dict.fromkeys(RADIO_PROBE_FIELDS, 'not_checked')
+                checks.update(identity=identity, convergence='one_read' if consecutive else 'none', observation='identity_abort')
+                self.fail('airplane_verify', 'verification_failed', checks)
+            wifi = self.adb_call('shell', 'cmd', 'wifi', 'status')
+            wifi_on = self.adb_call('shell', 'settings', 'get', 'global', 'wifi_on')
+            data = self.adb_call('shell', 'settings', 'get', 'global', 'mobile_data')
+            sim = self.adb_call('shell', 'getprop', 'persist.radio.multisim.config')
+            airplane = self.adb_call('shell', 'cmd', 'connectivity', 'airplane-mode')
+            telephony = self.adb_call('shell', 'dumpsys', '-t', '5', 'telephony.registry')
+            network = self.adb_call('shell', 'dumpsys', '-t', '5', 'connectivity')
+            checks = dict(identity=identity, wifi_status=self.wifi_status_detail(wifi),
+                          wifi_setting=self.setting_detail(wifi_on), mobile_setting=self.setting_detail(data),
+                          sim_topology=self.sim_detail(sim), airplane=self.airplane_detail(airplane),
+                          telephony=self.telephony_detail(telephony), network=self.network_detail(network))
+            # This separate mode explicitly does NOT require or claim preference=0.
+            # Retain exact observed nonzero; a change/unknown refuses this mode.
+            good = all(value == ('setting_nonzero' if k == 'mobile_setting' else 'verified')
+                       for k,value in checks.items())
+            if good:
+                consecutive += 1
+                if consecutive == 2:
+                    self.radio_isolated = True
+                    return
+            else:
+                consecutive = 0
+                last_failed = checks
+            if attempt + 1 < AIRPLANE_ATTEMPTS:
+                self.pause(2)
+        details = dict(last_failed if consecutive else checks)
+        details.update(convergence='one_read' if consecutive else 'none',
+                       observation='previous_failure' if consecutive else 'last_attempt')
+        reason = ('verification_failed' if consecutive else 'timeout' if 'timeout' in details.values()
+                  else 'command_failed' if 'command_failed' in details.values() else 'verification_failed')
+        self.fail('airplane_verify', reason, details)
+
+    def offline(self, allow_airplane=False):
         self.mark('offline_verify', 'pending')
         reason = 'verification_failed'
         consecutive = 0
         last_failed = None
         seen_failures = set()
+        sole_nonzero = 0
         for attempt in range(OFFLINE_ATTEMPTS):
             identity = self.identity_detail()
             if identity != 'verified':
@@ -229,6 +415,8 @@ class Gate:
                           wifi_setting=self.setting_detail(wifi_on),
                           mobile_setting=self.setting_detail(data),
                           sim_topology=self.sim_detail(sim))
+            if all(value == ('setting_nonzero' if k == 'mobile_setting' else 'verified') for k,value in checks.items()):
+                sole_nonzero += 1
             # Exactly the existing readback predicates, now named individually.
             # Two consecutive valid observations are still mandatory; never
             # retry with settings writes or change SIM/profile settings.
@@ -249,6 +437,13 @@ class Gate:
                 reason = 'verification_failed'
             if attempt + 1 < OFFLINE_ATTEMPTS:
                 self.pause(2)
+        # No fallback for any other failed/unreadable/ambiguous sample. Do not
+        # weaken the original path or claim the nonzero preference changed.
+        if allow_airplane and sole_nonzero == OFFLINE_ATTEMPTS:
+            self.airplane_attempted = True
+            self.command('airplane_enable', 'shell', 'cmd', 'connectivity', 'airplane-mode', 'enable')
+            self.airplane_verify()
+            return
         # When the final read passed but did not converge twice, show the most
         # recent failed vector explicitly as previous_failure, not final values.
         details = dict(last_failed if consecutive else checks)
@@ -262,7 +457,7 @@ class Gate:
         self.command('unlock', 'shell', 'input', 'keyevent', '82')
         self.command('wifi_disable', 'shell', 'svc', 'wifi', 'disable')
         self.command('data_disable', 'shell', 'svc', 'data', 'disable')
-        self.offline()
+        self.offline(allow_airplane=True)
         # AOSP API35 WebViewUpdateServiceImpl can explicitly report no current
         # package during bring-up. Retry only absence, never an old/ambiguous or
         # malformed active provider. Keep all reads private and offline reverified.
@@ -279,7 +474,10 @@ class Gate:
                 break
             if result.code == 1 and not result.err and code == 'ACTIVE_MISSING' and attempt + 1 < ATTEMPTS:
                 self.pause(2)
-                self.offline()
+                if self.airplane_attempted:
+                    self.airplane_verify()
+                else:
+                    self.offline()
                 continue
             self.fail('webview_verify', 'timeout' if result.code == 124 else
                       code if result.code == 1 and not result.err and code in FAILURES

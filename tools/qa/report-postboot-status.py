@@ -2,7 +2,7 @@
 """Strict finite report for the private synthetic postboot helper status file."""
 import os,re,stat,sys
 MAX_BYTES=512
-STAGES={"readiness","unlock","wifi_disable","data_disable","offline_verify","webview_dump","webview_verify","complete"}
+STAGES={"readiness","unlock","wifi_disable","data_disable","offline_verify","airplane_enable","airplane_verify","webview_dump","webview_verify","complete"}
 GENERAL={"pending","command_failed","timeout","verification_failed"}
 WEBVIEW={"ACTIVE_MISSING","ACTIVE_MALFORMED","ACTIVE_AMBIGUOUS","VERSION_BELOW_MINIMUM","OUTPUT_LIMIT","DECODE_FAILED","INPUT_REFUSED"}
 COMMON={"verified","not_checked","timeout","command_failed"}
@@ -15,6 +15,15 @@ PROBES={
  "sim_topology":COMMON|{"multi_sim","topology_unrecognized"},
 }
 FIELDS=tuple(PROBES)+("convergence","observation","seen_failures")
+RADIO_PROBES={**PROBES,
+ "airplane":COMMON|{"disabled","status_invalid"},
+ "telephony":COMMON|{"dump_invalid","multi_modem","modem_unknown","radio_not_off","service_not_off","data_not_disconnected"},
+ "network":COMMON|{"dump_invalid","default_present","agents_present"},
+}
+RADIO_FIELDS=tuple(RADIO_PROBES)+("convergence","observation")
+RADIO_DETAIL=re.compile(" "+" ".join(k+r"=([a-z_]+)" for k in RADIO_FIELDS))
+RADIO_PROOF=" mode=airplane_radio_isolated mobile_setting=setting_nonzero topology=singleton_modem wifi=disabled_setting_zero airplane=enabled telephony=powered_off_disconnected network=framework_empty convergence=two_reads"
+RADIO_ATTEMPT=" mode=airplane_attempt mobile_setting=setting_nonzero"
 DETAIL=re.compile(" "+" ".join(k+r"=([a-z_,]+)" for k in FIELDS))
 def parse_details(raw):
     if not isinstance(raw,bytes) or len(raw)>MAX_BYTES:raise ValueError()
@@ -24,7 +33,33 @@ def parse_details(raw):
     if stage not in STAGES:raise ValueError()
     valid={"verified"} if stage=="complete" else GENERAL|(WEBVIEW if stage=="webview_verify" else set())
     if reason not in valid:raise ValueError()
-    if not suffix:return stage,reason,None
+    if not suffix:
+        if stage in {"airplane_enable","airplane_verify"}:raise ValueError()
+        return stage,reason,None
+    if suffix==RADIO_PROOF:
+        if stage not in {"complete","webview_dump","webview_verify"}:raise ValueError()
+        return stage,reason,dict(item.split("=",1) for item in suffix.split())
+    if suffix==RADIO_ATTEMPT:
+        if stage not in {"airplane_enable","airplane_verify"} or (stage=="airplane_verify" and reason!="pending"):raise ValueError()
+        return stage,reason,dict(item.split("=",1) for item in suffix.split())
+    if stage=="airplane_verify":
+        if reason=="pending":raise ValueError()
+        match=RADIO_DETAIL.fullmatch(suffix)
+        if not match:raise ValueError()
+        d=dict(zip(RADIO_FIELDS,match.groups()))
+        if any(d[k] not in choices for k,choices in RADIO_PROBES.items()):raise ValueError()
+        if d["observation"]=="identity_abort":
+            if d["identity"]=="verified" or any(d[k]!="not_checked" for k in RADIO_PROBES if k!="identity") or reason!="verification_failed" or d["convergence"] not in {"none","one_read"}:raise ValueError()
+        else:
+            if d["identity"]!="verified" or any(d[k]=="not_checked" for k in RADIO_PROBES):raise ValueError()
+            if all(d[k]==("setting_nonzero" if k=="mobile_setting" else "verified") for k in RADIO_PROBES):raise ValueError()
+            if d["observation"]=="previous_failure":
+                if d["convergence"]!="one_read" or reason!="verification_failed":raise ValueError()
+            elif d["observation"]=="last_attempt":
+                expected="timeout" if "timeout" in d.values() else "command_failed" if "command_failed" in d.values() else "verification_failed"
+                if d["convergence"]!="none" or reason!=expected:raise ValueError()
+            else:raise ValueError()
+        return stage,reason,d
     if stage!="offline_verify" or reason=="pending":raise ValueError()
     match=DETAIL.fullmatch(suffix)
     if not match:raise ValueError()
@@ -70,7 +105,12 @@ def main(argv):
     try:
         stage,reason,d=read_details(argv[1]);print("- Synthetic postboot: "+stage+" / "+reason)
         if d is not None:
-            print("- Synthetic radio settings observation: "+" / ".join(k+"="+d[k] for k in FIELDS))
+            if "mode" in d:
+                print("- Synthetic airplane/radio isolation: "+" / ".join(k+"="+v for k,v in d.items()))
+            elif stage=="airplane_verify":
+                print("- Synthetic airplane/radio observation: "+" / ".join(k+"="+d[k] for k in RADIO_FIELDS))
+            else:
+                print("- Synthetic radio settings observation: "+" / ".join(k+"="+d[k] for k in FIELDS))
         return 0
     except (OSError,ValueError,UnicodeError):return 1
 if __name__=="__main__":sys.exit(main(sys.argv))

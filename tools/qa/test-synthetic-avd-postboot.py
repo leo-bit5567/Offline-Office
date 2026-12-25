@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Mocked host-only tests; no adb, emulator or network."""
 import importlib.util
+import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -33,6 +35,55 @@ BASE = {
     ('shell','getprop','persist.radio.multisim.config'): '\n',
     ('shell','dumpsys','webviewupdate'): 'Current WebView package (name, version): (com.google.android.webview, 125.0.1.1)\n',
 }
+TELEPHONY = """last known state:
+  Phone Id=0
+    mCallState=0
+    mServiceState={mVoiceRegState=3(POWER_OFF), mDataRegState=3(POWER_OFF), mChannelNumber=-1, other=PRIVATE_SERVICE}
+    mUserMobileDataState= true
+    mDataConnectionState=0
+    mIsDataEnabled=true
+    mCarrierServiceState=<package=PRIVATE_PACKAGE, uid=123>
+  mPhoneCapability=PRIVATE_CAPABILITY
+  mActiveDataSubId=-1
+  mRadioPowerState=0
+  mEmergencyNumberList=PRIVATE_NUMBERS
+  mDefaultPhoneId=-1
+  mDefaultSubId=-1
+local logs:
+  PRIVATE_LOG
+listen logs:
+  PRIVATE_LISTEN
+registrations: count=1
+  {callingPackage=PRIVATE_REGISTRATION callerUid=123 binder=private}
+"""
+NETWORK = """NetworkProviders for:
+  1: PRIVATE_PROVIDER
+
+Active default network: none
+
+Current network preferences:\x20
+
+Current Networks:
+
+Status for known UIDs:
+  UID=123 blockedReasons=0
+Network Requests:
+  PRIVATE_REQUEST
+Network Offers:
+  PRIVATE_OFFER
+Permission Monitor:
+  PRIVATE_MONITOR
+Legacy network activity:
+  PRIVATE_ACTIVITY
+Multicast routing supported: false
+Background firewall chain enabled: true
+"""
+AIRPLANE_SET = ('shell','cmd','connectivity','airplane-mode','enable')
+AIRPLANE_GET = ('shell','cmd','connectivity','airplane-mode')
+TELEPHONY_GET = ('shell','dumpsys','-t','5','telephony.registry')
+NETWORK_GET = ('shell','dumpsys','-t','5','connectivity')
+DATA_GET = ('shell','settings','get','global','mobile_data')
+BASE.update({AIRPLANE_SET:'',AIRPLANE_GET:'enabled\n',TELEPHONY_GET:TELEPHONY,NETWORK_GET:NETWORK})
 MUTATIONS = [('shell','input','keyevent','82'), ('shell','svc','wifi','disable'), ('shell','svc','data','disable')]
 
 
@@ -66,11 +117,14 @@ class GateTests(unittest.TestCase):
             self.gate.execute()
         got_stage, got_reason, details = report.read_details(self.gate.status)
         self.assertEqual((got_stage,got_reason),(stage,reason))
-        if stage == 'offline_verify':
+        if stage in ('offline_verify','airplane_verify'):
             self.assertIsNotNone(details)
             return details
-        self.assertIsNone(details)
-        self.status(stage+' '+reason)
+        if stage == 'airplane_enable':
+            self.assertEqual(details,{'mode':'airplane_attempt','mobile_setting':'setting_nonzero'})
+        else:
+            self.assertIsNone(details)
+            self.status(stage+' '+reason)
 
     def test_success(self):
         self.gate.execute()
@@ -129,9 +183,10 @@ class GateTests(unittest.TestCase):
         self.assertNotIn(('shell','dumpsys','webviewupdate'),self.calls)
 
     def test_mobile_data_readback_failure(self):
-        self.responses[('shell','settings','get','global','mobile_data')] = [m.Reply(0,'1\n')]*m.OFFLINE_ATTEMPTS
+        self.responses[DATA_GET] = [m.Reply(0,'1\n')]*(m.OFFLINE_ATTEMPTS-1)+[m.Reply(0,'null\n')]
         d=self.refusal('offline_verify','verification_failed')
-        self.assertEqual(d['mobile_setting'],'setting_nonzero')
+        self.assertEqual(d['mobile_setting'],'setting_missing')
+        self.assertNotIn(AIRPLANE_SET,self.calls)
 
     def test_wifi_persisted_setting_failure(self):
         self.responses[('shell','settings','get','global','wifi_on')] = [m.Reply(0,'1\n')]*m.OFFLINE_ATTEMPTS
@@ -219,6 +274,130 @@ class GateTests(unittest.TestCase):
         self.assertEqual(d['observation'],'identity_abort')
         self.assertEqual(d['wifi_status'],'not_checked')
         self.assertNotIn(('shell','cmd','wifi','status'),self.calls)
+
+    def nonzero(self, polls=30):
+        self.responses[DATA_GET]=[m.Reply(0,'1\n')]*polls
+
+    def test_radio_fallback_two_complete_samples_and_no_preference_write(self):
+        self.nonzero();self.gate.execute()
+        self.status('complete verified'+m.RADIO_PROOF)
+        self.assertEqual(self.calls.count(DATA_GET),12)
+        self.assertEqual(self.calls.count(AIRPLANE_SET),1)
+        for key in (AIRPLANE_GET,TELEPHONY_GET,NETWORK_GET):self.assertEqual(self.calls.count(key),2)
+        self.assertEqual([x for x in self.calls if x in MUTATIONS+[AIRPLANE_SET]],MUTATIONS+[AIRPLANE_SET])
+        self.assertNotIn('PRIVATE',self.gate.status.read_text())
+        self.assertEqual(report.read_details(self.gate.status)[2]['mobile_setting'],'setting_nonzero')
+
+    def test_actual_cli_airplane_mode_with_fake_adb(self):
+        sdk=self.root/'sdk';adb=sdk/'platform-tools'/'adb';adb.parent.mkdir(parents=True)
+        mapping=dict(BASE);mapping[DATA_GET]='1\n'
+        trace=self.root/'trace';adb.write_text(('#!'+sys.executable+'\nimport sys\nfrom pathlib import Path\n'+
+            'mapping='+repr(mapping)+'\nkey=tuple(sys.argv[3:])\n'+
+            'assert sys.argv[1:3]==["-s","emulator-5554"] and key in mapping\n'+
+            'with Path('+repr(str(trace))+').open("a") as f:f.write(repr(key)+"\\n")\n'+
+            'sys.stdout.write(mapping[key])\n'))
+        adb.chmod(0o700)
+        run=subprocess.run([sys.executable,str(Path(m.__file__)),str(adb),str(self.gate.webview),str(self.gate.status)],env=dict(os.environ,ANDROID_HOME=str(sdk)),capture_output=True,text=True,timeout=45)
+        self.assertEqual((run.returncode,run.stdout,run.stderr),(0,'',''))
+        self.status('complete verified'+m.RADIO_PROOF)
+        out=subprocess.run([sys.executable,str(Path(report.__file__)),str(self.gate.status)],capture_output=True,text=True)
+        self.assertEqual(out.returncode,0);self.assertIn('mode=airplane_radio_isolated',out.stdout);self.assertNotIn('PRIVATE',out.stdout+out.stderr)
+        lines=trace.read_text().splitlines();self.assertEqual(lines.count(repr(AIRPLANE_SET)),1)
+        for probe in (TELEPHONY_GET,NETWORK_GET,AIRPLANE_GET):self.assertEqual(lines.count(repr(probe)),2)
+
+    def test_only_all_ten_single_failure_samples_can_trigger(self):
+        self.nonzero()
+        wifi=('shell','cmd','wifi','status')
+        self.responses[wifi]=[m.Reply(0,'Wifi is enabled\n')]
+        d=self.refusal('offline_verify','verification_failed')
+        self.assertEqual(d['seen_failures'],'wifi_status,mobile_setting')
+        self.assertNotIn(AIRPLANE_SET,self.calls)
+
+    def test_radio_fallback_setter_failure_never_repeated(self):
+        self.nonzero();self.responses[AIRPLANE_SET]=[m.Reply(124,'')]
+        self.refusal('airplane_enable','timeout')
+        self.assertEqual(self.calls.count(AIRPLANE_SET),1)
+        self.assertNotIn(AIRPLANE_GET,self.calls)
+
+    def test_radio_fallback_unknown_effective_state_refuses(self):
+        self.nonzero();self.responses[TELEPHONY_GET]=[m.Reply(0,TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=-1'))]*10
+        d=self.refusal('airplane_verify','verification_failed')
+        self.assertEqual(d['telephony'],'data_not_disconnected')
+        self.assertEqual(d['mobile_setting'],'setting_nonzero')
+        self.assertEqual(self.calls.count(TELEPHONY_GET),10)
+        self.assertNotIn(('shell','dumpsys','webviewupdate'),self.calls)
+
+    def test_radio_fallback_no_single_converged_read_pass(self):
+        self.nonzero();self.responses[AIRPLANE_GET]=[m.Reply(0,'disabled\n')]*9
+        d=self.refusal('airplane_verify','verification_failed')
+        self.assertEqual((d['airplane'],d['convergence'],d['observation']),('disabled','one_read','previous_failure'))
+
+    def test_radio_fallback_reverify_after_missing_webview_without_setter(self):
+        self.nonzero();self.responses[('parser',)]=[m.Reply(1,'ACTIVE_MISSING\n')]
+        self.gate.execute();self.status('complete verified'+m.RADIO_PROOF)
+        self.assertEqual(self.calls.count(AIRPLANE_SET),1)
+        self.assertEqual(self.calls.count(TELEPHONY_GET),4)
+
+    def test_radio_fallback_reverify_failure_not_previous_success(self):
+        self.nonzero();self.responses[('parser',)]=[m.Reply(1,'ACTIVE_MISSING\n')]
+        self.responses[NETWORK_GET]=[m.Reply(0,NETWORK)]*2+[m.Reply(0,NETWORK.replace('Current Networks:\n','Current Networks:\n  PRIVATE_AGENT\n'))]*10
+        d=self.refusal('airplane_verify','verification_failed')
+        self.assertEqual(d['network'],'agents_present')
+        self.assertNotIn('airplane_radio_isolated',self.gate.status.read_text())
+        self.assertEqual(self.calls.count(AIRPLANE_SET),1)
+
+    def test_radio_fallback_preference_changes_refusal(self):
+        self.nonzero(m.OFFLINE_ATTEMPTS)
+        d=self.refusal('airplane_verify','verification_failed')
+        self.assertEqual(d['mobile_setting'],'verified')
+        self.assertNotIn('airplane_radio_isolated',self.gate.status.read_text())
+
+    def test_telephony_exact_source_shape_negatives(self):
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(0,TELEPHONY)),'verified')
+        cases=[(TELEPHONY.replace('Phone Id=0','Phone Id=1'),'modem_unknown'),
+               (TELEPHONY.replace('Phone Id=0','Phone Id=0\n  Phone Id=1'),'multi_modem'),
+               (TELEPHONY.replace('mRadioPowerState=0','mRadioPowerState=2'),'radio_not_off'),
+               (TELEPHONY.replace('mVoiceRegState=3(POWER_OFF)','mVoiceRegState=1(OUT_OF_SERVICE)'),'service_not_off'),
+               (TELEPHONY.replace('mDataRegState=3(POWER_OFF)','mDataRegState=0(IN_SERVICE)'),'service_not_off'),
+               (TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=2'),'data_not_disconnected'),
+               (TELEPHONY.replace('mDataConnectionState=0','mDataConnectionState=-1'),'data_not_disconnected'),
+               (TELEPHONY.replace('registrations: count=1','registrations: count=2'),'dump_invalid'),
+               (TELEPHONY.split('registrations:')[0],'dump_invalid'),
+               (TELEPHONY.replace('mRadioPowerState=0','mRadioPowerState=0\n  mRadioPowerState=0'),'dump_invalid'),
+               (TELEPHONY.replace('other=PRIVATE_SERVICE','mVoiceRegState=0(IN_SERVICE)'),'service_not_off'),
+               (TELEPHONY+'*** SERVICE telephony.registry DUMP TIMEOUT ***\n','dump_invalid'),
+               (TELEPHONY.replace('mRadioPowerState=0','mRadioPowerState=0\n'),'dump_invalid'),
+               (TELEPHONY[:-1],'dump_invalid'),
+               ('x'*(m.RADIO_DUMP_MAX+1)+'\n','dump_invalid')]
+        for raw,expected in cases:
+            with self.subTest(expected=expected):self.assertEqual(m.Gate.telephony_detail(m.Reply(0,raw)),expected)
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(124,'')),'timeout')
+        self.assertEqual(m.Gate.telephony_detail(m.Reply(1,'PRIVATE','PRIVATE')),'command_failed')
+
+    def test_network_complete_empty_source_shape_negatives(self):
+        self.assertEqual(m.Gate.network_detail(m.Reply(0,NETWORK)),'verified')
+        cases=[(NETWORK.replace('Active default network: none','Active default network: 123'),'default_present'),
+               (NETWORK.replace('Current Networks:\n','Current Networks:\n  PRIVATE_ETHERNET\n'),'agents_present'),
+               (NETWORK.replace('Current Networks:\n','Current Networks:\n  PRIVATE_VPN\n'),'agents_present'),
+               (NETWORK.replace('Current Networks:\n','Current Networks:\nCurrent Networks:\n'),'dump_invalid'),
+               (NETWORK.replace('Active default network: none','Active default network:none\nActive default network: none'),'dump_invalid'),
+               (NETWORK.replace('Current Networks:\n',''),'dump_invalid'),
+               (NETWORK.replace('Status for known UIDs:\n',''),'dump_invalid'),
+               (NETWORK.replace('Active default network: none','Active default network: UNKNOWN'),'dump_invalid'),
+               (NETWORK.split('Background firewall')[0],'dump_invalid'),
+               (NETWORK+'*** SERVICE connectivity DUMP TIMEOUT ***\n','dump_invalid'),
+               (NETWORK.replace('Current Networks:\n\n','Current Networks:\n'),'dump_invalid'),
+               (NETWORK.replace('Network Requests:','  Network Requests:'),'dump_invalid'),
+               (NETWORK[:-1],'dump_invalid'),
+               ('Permission Denial: SECRET\n','dump_invalid')]
+        for raw,expected in cases:
+            with self.subTest(expected=expected):self.assertEqual(m.Gate.network_detail(m.Reply(0,raw)),expected)
+        self.assertEqual(m.Gate.network_detail(m.Reply(124,'')),'timeout')
+        self.assertEqual(m.Gate.network_detail(m.Reply(1,'PRIVATE','PRIVATE')),'command_failed')
+
+    def test_airplane_status_exact(self):
+        for value,expected in [('enabled\n','verified'),('disabled\n','disabled'),('enabled\ndisabled\n','status_invalid'),(' enabled\n','status_invalid'),('','status_invalid')]:
+            self.assertEqual(m.Gate.airplane_detail(m.Reply(0,value)),expected)
 
     def test_webview_dump_timeout(self):
         self.responses[('shell','dumpsys','webviewupdate')] = [m.Reply(0,'*** SERVICE webviewupdate DUMP TIMEOUT ***\n')]
