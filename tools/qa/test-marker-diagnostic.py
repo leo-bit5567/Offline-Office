@@ -26,14 +26,21 @@ def reveal_failure_wire():
     return wire(ax="NO_TEXT",color="NOT_CHECKED",ax_path="TARGET_OFFSCREEN",reveal_target="LEAF_OFFSCREEN_TRUE",reveal="REQUESTED")+wire(ax="NO_TEXT",color="NOT_CHECKED",ax_path="TARGET_OFFSCREEN")
 
 def dom_data():
-    d={"status":"COMPLETE"}
+    d={"trigger":"POST_REVEAL","request_delay":"LE_1000","status":"COMPLETE"}
     for k in cap.DOM_FIELDS:
         d[k]="LE_360" if cap.dom_choices(k)==cap.DOM_SIZE else "ONE" if cap.dom_choices(k)==cap.DOM_SCALE else "HIDDEN" if cap.dom_choices(k)==cap.DOM_OVERFLOW else "ZERO" if cap.dom_choices(k)==cap.DOM_OFFSET else "INSIDE" if cap.dom_choices(k)==cap.DOM_RELATION else "ALIGNED" if k=="page_footprint" else "TARGET" if k=="hit" else "KNOWN_ONLY"
     return d
 def dom_wire(d=None):
     d=dom_data() if d is None else d
-    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_DOM1 "+" ".join(k+"="+d[k] for k in cap.DOM_KEYS)+"\n"
+    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_DOM2 "+" ".join(k+"="+d[k] for k in cap.DOM_KEYS)+"\n"
 
+def no_reveal_first(**kwargs):
+    fields=dict(ax="NO_TEXT",ax_path="NONE",color="SHAPE_REJECTED",color_shape="NO_COLOR",color_scale="HIGH",color_viewport="LARGE")
+    fields.update(kwargs);return wire(**fields)
+def no_reveal_failure_wire():
+    return no_reveal_first()+wire(ax="NO_TEXT",ax_path="TARGET_OFFSCREEN",color="NOT_CHECKED")
+def no_reveal_dom_wire(**kwargs):
+    d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL");d.update(kwargs);return dom_wire(d)
 def full():
     return wire()+wire("EDITED","FOUND","NOT_CHECKED")+wire("REOPENED","FOUND","NOT_CHECKED")
 def failure(stage,reason="NODE_TIMEOUT"):
@@ -72,7 +79,7 @@ esac
         self.assertEqual(enum("QaTargetRevealPolicy.java","Code"),cap.REVEAL)
         for name,expected in (("Status",cap.VIEWPORT_STATUS),("Size",cap.SIZE),("Relation",cap.RELATION),("Edge",cap.EDGE),("Unclip",cap.UNCLIP),("ScrollClip",cap.SCROLL_CLIP),("Change",cap.CHANGE),("Identity",cap.IDENTITY),("Raster",cap.RASTER),("Presence",cap.PRESENCE)):
             self.assertEqual(enum("QaViewportEvidence.java",name),expected)
-        for name,expected in (("Status",cap.DOM_STATUS),("Size",cap.DOM_SIZE),("Relation",cap.DOM_RELATION),("Scale",cap.DOM_SCALE),("Overflow",cap.DOM_OVERFLOW),("Offset",cap.DOM_OFFSET),("Hit",cap.DOM_HIT),("Ancestor",cap.DOM_ANCESTOR),("Footprint",cap.DOM_FOOTPRINT)):
+        for name,expected in (("Status",cap.DOM_STATUS),("Size",cap.DOM_SIZE),("Relation",cap.DOM_RELATION),("Scale",cap.DOM_SCALE),("Overflow",cap.DOM_OVERFLOW),("Offset",cap.DOM_OFFSET),("Hit",cap.DOM_HIT),("Ancestor",cap.DOM_ANCESTOR),("Footprint",cap.DOM_FOOTPRINT),("Trigger",cap.DOM_TRIGGER),("RequestDelay",cap.DOM_DELAY)):
             # DOM size tokens include digits; exact inventory checked separately.
             text=(root/"QaDomFailureDiagnostic.java").read_text();actual=set(re.findall(r"\b[A-Z][A-Z_0-9]+\b",text.split("enum "+name+" {",1)[1].split("}",1)[0]));self.assertEqual(actual,expected)
         source=(root/"DocxSmokeTest.java").read_text()
@@ -174,11 +181,54 @@ esac
             self.assertEqual(cap.interpret(bad.encode(),1,0)["status"],"MALFORMED")
         for key,value in (("visual_scale","GT_ONE"),("page_scale","OTHER"),("native_w","ZERO"),("clip_ancestors","LIMIT"),("desk_x","123"),("target_viewport","BELOW"),("hit","OUTSIDE"),("desk_scroll_h","LE_90"),("visual_w","ZERO"),("pagebox_h","ZERO"),("visible_h","GT_540")):
             d=dom_data();d[key]=value;self.assertEqual(cap.interpret((prefix+dom_wire(d)).encode(),1,0)["status"],"MALFORMED")
-        d={k:"NOT_CHECKED" for k in cap.DOM_FIELDS};d["status"]="TIMEOUT";self.assertEqual(cap.interpret((prefix+dom_wire(d)).encode(),1,0)["status"],"OBSERVED")
+        d={k:"NOT_CHECKED" for k in cap.DOM_FIELDS};d.update(trigger="POST_REVEAL",request_delay="LE_250",status="TIMEOUT");self.assertEqual(cap.interpret((prefix+dom_wire(d)).encode(),1,0)["status"],"OBSERVED")
         v=viewport_data();v["status"]="TIMEOUT";v["raster"]="NOT_CHECKED";v["presence"]="NOT_CHECKED"
         for k in cap.FRAME:v["late_"+k]="NOT_CHECKED"
         for k in cap.COMPARE:v["delayed_"+k]="NOT_CHECKED"
         self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(v)+dom_wire()).encode(),1,0)["status"],"MALFORMED")
+    def test_terminal_dom_is_not_an_interaction_or_acceptance_route(self):
+        root=HERE.parent.parent/"qa/standard-junit/app/src/main/java/qa/officeshell/labqa"
+        source=(root/"DocxSmokeTest.java").read_text().split("private MarkerPoint visibleMarker(",1)[1].split("private void hideImeIfVisible(",1)[0]
+        self.assertEqual(source.count("QaDomFailureDiagnostic.observe("),2)
+        self.assertEqual(source.count("revealOriginal("),1)
+        self.assertEqual(source.count("return new MarkerPoint("),2)
+        self.assertLess(source.index("if(unsafeAx(ax.code)||unsafeColor(color)||navigation.unsafe())"),source.index("firstNoReveal=QaDomFailureDiagnostic.noRevealRow("))
+        terminal=source.split("// Exact two safe ORIGINAL failures only.",1)[1]
+        self.assertIn("safeDiagnostic&&initial&&colorEligible&&!revealRequested&&terminalNoReveal",terminal)
+        self.assertIn("QaTrace.require(false,NODE_TIMEOUT);return null;",terminal)
+        self.assertNotRegex(terminal,r"return new MarkerPoint|revealOriginal\(|colorMarker\(|exactMarker\(|\.click\(|\.swipe\(|\.press")
+        self.assertIn("safeDiagnostic=diagnostic(QaAxProbe.Phase.INITIAL);",source.split("// Exact two safe ORIGINAL failures only.",1)[0])
+    def test_terminal_dom_exact_two_safe_rows(self):
+        raw=no_reveal_failure_wire()+no_reveal_dom_wire()
+        s=cap.interpret(raw.encode(),1,0);self.assertEqual(s["status"],"OBSERVED")
+        self.assertIn("trigger NO_REVEAL_TERMINAL / sequential request delay LE_1000",cap.report(s))
+        self.assertNotIn("PASS",cap.report(s))
+        for first in (no_reveal_first(color_scale="LOW",color_viewport="SMALL"),no_reveal_first(color_scale="MEDIUM",color_viewport="MEDIUM")):
+            for second in (wire(ax="NO_TEXT",ax_path="TARGET_OFFSCREEN",color="NOT_CHECKED"),no_reveal_first()):
+                self.assertEqual(cap.interpret((first+second+no_reveal_dom_wire()).encode(),1,0)["status"],"OBSERVED")
+        second=wire(ax="NO_TEXT",ax_path="TARGET_OFFSCREEN",color="NOT_CHECKED")
+        for first in (no_reveal_first(ax="STALE"),no_reveal_first(ax="NO_ROOT"),no_reveal_first(ax="WRONG_WINDOW"),no_reveal_first(ax="FOUND"),no_reveal_first(ax_path="TARGET_HIDDEN"),no_reveal_first(ax_pixels="CORROBORATED"),no_reveal_first(color="TIMEOUT"),no_reveal_first(color="FOUND"),no_reveal_first(color_shape="MULTIPLE_ROWS"),no_reveal_first(color_scale="NOT_CHECKED"),no_reveal_first(color_viewport="NOT_CHECKED"),no_reveal_first(reveal_target="LEAF_OFFSCREEN_TRUE"),no_reveal_first(reveal="REQUESTED"),no_reveal_first(phase="EDITED")):
+            self.assertEqual(cap.interpret((first+second+no_reveal_dom_wire()).encode(),1,0)["status"],"MALFORMED")
+        for bad in (no_reveal_dom_wire()+no_reveal_failure_wire(),raw+wire(),raw+no_reveal_dom_wire(),no_reveal_failure_wire()+viewport_wire()+no_reveal_dom_wire(),no_reveal_failure_wire()+dom_wire(),reveal_failure_wire()+viewport_wire()+no_reveal_dom_wire(),no_reveal_first()+no_reveal_dom_wire(),no_reveal_first()+wire(ax="STALE",color="NOT_CHECKED")+no_reveal_dom_wire(),no_reveal_first()+wire(ax="NO_TEXT",ax_path="TARGET_OFFSCREEN",color="SHAPE_REJECTED",color_shape="NO_COLOR")+no_reveal_dom_wire(),no_reveal_failure_wire()+no_reveal_dom_wire(request_delay="PRIVATE"),no_reveal_failure_wire()+no_reveal_dom_wire(trigger="PRIVATE"),raw.replace(" request_delay=LE_1000",""),raw.replace(" trigger=NO_REVEAL_TERMINAL",""),raw.replace(" request_delay=LE_1000"," request_delay=LE_1000 request_delay=LE_250")):
+            self.assertEqual(cap.interpret(bad.encode(),1,0)["status"],"MALFORMED")
+        for a,r in ((1,1),(2,1),(3,3)):
+            self.assertEqual(cap.interpret(raw.encode(),a,r)["status"],"MALFORMED")
+        for k,value in (("trigger","POST_REVEAL"),("request_delay","PRIVATE")):
+            s=cap.interpret(raw.encode(),1,0);s["dom"][k]=value
+            with self.assertRaises(ValueError):cap.report(s)
+
+    def test_terminal_dom_report_requires_exact_failure_and_unique_json(self):
+        raw=no_reveal_failure_wire()+no_reveal_dom_wire()
+        p=self.root/"summary";j=self.root/"junit-summary"
+        s=cap.interpret(raw.encode(),1,0)
+        for trace,ok in ((failure("DOCUMENT_VISIBLE"),True),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),False),(failure("EDIT_INPUT"),False),(fixture.good(v.DOCX),False)):
+            p.write_text(json.dumps(s));j.write_text(json.dumps(v.diagnose(trace,3,v.DOCX)))
+            r=subprocess.run(["python3",str(HERE/"capture-marker-diagnostic.py"),"report",str(p),str(j)],capture_output=True,text=True)
+            self.assertEqual(r.returncode==0,ok)
+            if not ok:self.assertEqual(r.stdout,"")
+        p.write_text(json.dumps(s).replace('"trigger": "NO_REVEAL_TERMINAL"','"trigger": "POST_REVEAL", "trigger": "NO_REVEAL_TERMINAL"'));j.write_text(json.dumps(v.diagnose(failure("DOCUMENT_VISIBLE"),3,v.DOCX)))
+        r=subprocess.run(["python3",str(HERE/"capture-marker-diagnostic.py"),"report",str(p),str(j)],capture_output=True,text=True)
+        self.assertNotEqual(r.returncode,0);self.assertEqual(r.stdout,"")
     def test_read_cap_timeout_nonzero(self):
         self.assertEqual(cap.collect(str(self.adb),3,3,limit=16)["status"],"OVERFLOW")
         os.environ["MARK_DELAY"]="1";self.assertEqual(cap.collect(str(self.adb),3,3,seconds=.1)["status"],"TIMEOUT")
@@ -198,7 +248,7 @@ esac
         self.assertNotEqual(run.returncode,0);self.assertEqual(run.stdout,"")
     def test_actual_runner_function_diagnostic_never_changes_gate(self):
         script=(HERE/"run-public-qa.sh").read_text();fn="run_runtime(){"+script.split("run_runtime(){",1)[1].split("\n}\nPHASE=visible_docx",1)[0]+"\n}\n"
-        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire()+dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),reveal_failure_wire()+viewport_wire(),1,2,True,"MALFORMED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
+        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire()+dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),reveal_failure_wire()+viewport_wire(),1,2,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),no_reveal_failure_wire()+no_reveal_dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),no_reveal_failure_wire()+no_reveal_dom_wire(),1,2,True,"MALFORMED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
             if self.calls.exists():self.calls.unlink()
             self.raw.write_text(text);self.junit.write_text(raw)
             env=dict(self.env,ADB=str(self.adb),WORK=str(self.root),LOG=str(self.root/"private-log"),APP_SHA="a"*64,APP_SIGNER="b"*64)

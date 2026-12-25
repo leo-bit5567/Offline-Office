@@ -228,6 +228,7 @@ public final class DocxSmokeTest {
         boolean reopen=phase==QaColorMarkerLocator.Phase.REOPENED;
         long deadline=SystemClock.elapsedRealtime()+WAIT;boolean safeDiagnostic=true,revealRequested=false;
         QaCharacterMarkerLocator.Result beforeReveal=null;
+        boolean firstNoReveal=false,terminalNoReveal=false;long finalObservation=0;
         QaCharacterMarkerLocator.Marker token=initial?QaCharacterMarkerLocator.Marker.ORIGINAL:QaCharacterMarkerLocator.Marker.INSERTED;
         for(int attempt=0;attempt<2&&SystemClock.elapsedRealtime()<deadline;attempt++){
             QaCharacterMarkerLocator.Result ax=exactMarker(token);
@@ -277,6 +278,11 @@ public final class DocxSmokeTest {
             // Never resume an interaction after the accessibility state is unrestored or a
             // bounded worker may still be in flight, even if an earlier optional scan succeeded.
             if(unsafeAx(ax.code)||unsafeColor(color)||navigation.unsafe()){safeDiagnostic=false;break;}
+            finalObservation=SystemClock.elapsedRealtime();
+            if(initial&&colorEligible&&!revealRequested){
+                if(attempt==0)firstNoReveal=QaDomFailureDiagnostic.noRevealRow(ax,color,navigation,false);
+                else terminalNoReveal=firstNoReveal&&QaDomFailureDiagnostic.noRevealRow(ax,color,navigation,true);
+            }
             if(navigation.code==QaTargetRevealPolicy.Code.REQUESTED){
                 revealRequested=true;beforeReveal=ax;colorOriginal=null;device.waitForIdle(500);continue;
             }
@@ -291,7 +297,7 @@ public final class DocxSmokeTest {
                     android.util.DisplayMetrics metrics=ctx.getResources().getDisplayMetrics();
                     if(QaMarkerProfile.metrics(metrics.densityDpi,metrics.density))try{
                         safeDiagnostic=QaCharacterMarkerLocator.reportViewportFailure(instr.getUiAutomation(),beforeReveal,ax);
-                        if(safeDiagnostic)safeDiagnostic=QaDomFailureDiagnostic.observe(originalFixtureSha);
+                        if(safeDiagnostic)safeDiagnostic=QaDomFailureDiagnostic.observe(originalFixtureSha,QaDomFailureDiagnostic.Trigger.POST_REVEAL,finalObservation);
                     }catch(RuntimeException diagnosticUnavailable){safeDiagnostic=false;}
                 }
                 break;
@@ -301,7 +307,12 @@ public final class DocxSmokeTest {
             // never guess a swipe direction or scroll a broad container.
             if(attempt==0&&SystemClock.elapsedRealtime()<deadline)device.waitForIdle(500);
         }
-        if(safeDiagnostic&&initial&&!initialProbe){initialProbe=true;diagnostic(QaAxProbe.Phase.INITIAL);}
+        if(safeDiagnostic&&initial&&!initialProbe){initialProbe=true;safeDiagnostic=diagnostic(QaAxProbe.Phase.INITIAL);}
+        // Exact two safe ORIGINAL failures only. Terminal observation cannot
+        // change navigation, fallback, return a marker point, or avoid NODE_TIMEOUT.
+        if(safeDiagnostic&&initial&&colorEligible&&!revealRequested&&terminalNoReveal)
+            try{safeDiagnostic=QaDomFailureDiagnostic.observe(originalFixtureSha,QaDomFailureDiagnostic.Trigger.NO_REVEAL_TERMINAL,finalObservation);}
+            catch(RuntimeException diagnosticUnavailable){safeDiagnostic=false;}
         if(safeDiagnostic&&reopen)diagnostic(QaAxProbe.Phase.REOPEN);
         QaTrace.require(false,NODE_TIMEOUT);return null;
     }

@@ -160,8 +160,10 @@ DOM_HIT=set("NOT_CHECKED TARGET OTHER OUTSIDE UNAVAILABLE".split())
 DOM_ANCESTOR=set("NOT_CHECKED NONE KNOWN_ONLY OTHER_PRESENT LIMIT".split())
 DOM_FOOTPRINT=set("NOT_CHECKED ALIGNED SHORT TALL UNAVAILABLE".split())
 DOM_FIELDS=("native_w","native_h","visible_w","visible_h","layout_w","layout_h","visual_w","visual_h","visual_scale","desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y","pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint","target_desk","target_pagebox","target_viewport","hit","clip_ancestors")
-DOM_KEYS=("status",)+DOM_FIELDS
-DOM_WIRE=re.compile(PREFIX+r"QA_DOM1 "+" ".join(key+r"=([A-Z_0-9]+)" for key in DOM_KEYS)+r"\s*")
+DOM_TRIGGER={"POST_REVEAL","NO_REVEAL_TERMINAL"}
+DOM_DELAY={"LE_250","LE_1000","LE_3000","GT_3000"}
+DOM_KEYS=("trigger","request_delay","status")+DOM_FIELDS
+DOM_WIRE=re.compile(PREFIX+r"QA_DOM2 "+" ".join(key+r"=([A-Z_0-9]+)" for key in DOM_KEYS)+r"\s*")
 def dom_choices(k):
     if k.endswith("_scale"):return DOM_SCALE
     if k.endswith(("_ox","_oy")):return DOM_OVERFLOW
@@ -171,10 +173,19 @@ def dom_choices(k):
     if k=="hit":return DOM_HIT
     if k=="clip_ancestors":return DOM_ANCESTOR
     return DOM_SIZE
-def validate_dom(d,viewport,a,r):
+def no_reveal_row(row,terminal):
+    if (row["phase"],row["ax"],row["ax_pixels"],row["reveal_target"],row["reveal"])!=("ORIGINAL","NO_TEXT","NOT_CHECKED","NOT_CHECKED","NOT_CHECKED"):return False
+    if terminal and row["ax_path"]=="TARGET_OFFSCREEN":
+        return row["color"]==row["color_shape"]==row["color_scale"]==row["color_viewport"]=="NOT_CHECKED"
+    return row["ax_path"]=="NONE" and row["color"]=="SHAPE_REJECTED" and row["color_shape"]=="NO_COLOR" and row["color_scale"] in {"LOW","MEDIUM","HIGH"} and row["color_viewport"] in {"SMALL","MEDIUM","LARGE"}
+def validate_dom(d,viewport,rows,a,r):
     if d is None:return None
-    if (a,r)!=(1,0) or viewport is None or viewport["status"] in {"TIMEOUT","MODE_UNAVAILABLE","RESTORE_FAILED","ERROR"}:raise ValueError()
+    if (a,r)!=(1,0) or len(rows)!=2:raise ValueError()
     if not isinstance(d,dict) or set(d)!=set(DOM_KEYS) or any(type(v) is not str for v in d.values()) or d["status"] not in DOM_STATUS:raise ValueError()
+    if d["trigger"] not in DOM_TRIGGER or d["request_delay"] not in DOM_DELAY:raise ValueError()
+    if d["trigger"]=="POST_REVEAL":
+        if viewport is None or viewport["status"] in {"TIMEOUT","MODE_UNAVAILABLE","RESTORE_FAILED","ERROR"}:raise ValueError()
+    elif viewport is not None or not no_reveal_row(rows[0],False) or not no_reveal_row(rows[1],True):raise ValueError()
     if any(d[k] not in dom_choices(k) for k in DOM_FIELDS):raise ValueError()
     if d["status"]!="COMPLETE":
         if any(d[k]!="NOT_CHECKED" for k in DOM_FIELDS):raise ValueError()
@@ -195,9 +206,9 @@ def validate_dom(d,viewport,a,r):
     return d
 
 def result(allowed,required,status,rows=None,viewport=None,dom=None):
-    return {"schema":5,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport,"dom":dom}
+    return {"schema":6,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport,"dom":dom}
 def validate(s):
-    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport","dom"} or type(s["schema"]) is not int or s["schema"]!=5 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
+    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport","dom"} or type(s["schema"]) is not int or s["schema"]!=6 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
     a,r=s["allowed"],s["required"]
     if type(a) is not int or type(r) is not int or not 0<=r<=a<=3 or a-r>1 or s["status"] not in STATUS or (a==0)!=(s["status"]=="NOT_APPLICABLE"):raise ValueError()
     rows=s["observations"]
@@ -238,7 +249,7 @@ def validate(s):
     phases=list(dict.fromkeys(order))
     if phases!=list(PHASES[:len(phases)]) or order!=[p for p in phases for _ in range(order.count(p))] or len(phases)<r:raise ValueError()
     validate_viewport(s["viewport"],rows,a,r)
-    validate_dom(s["dom"],s["viewport"],a,r)
+    validate_dom(s["dom"],s["viewport"],rows,a,r)
     return s
 
 def interpret(raw,allowed,required):
@@ -259,7 +270,7 @@ def interpret(raw,allowed,required):
                     viewport=dict(zip(VIEW_KEYS,v.groups()))
                 else:
                     d=DOM_WIRE.fullmatch(line)
-                    if not d or viewport is None or dom is not None or len(rows)!=2:raise ValueError()
+                    if not d or dom is not None or len(rows)!=2:raise ValueError()
                     dom=dict(zip(DOM_KEYS,d.groups()))
         return validate(result(allowed,required,"OBSERVED" if rows else "UNAVAILABLE",rows,viewport,dom))
     except (UnicodeError,ValueError):return result(allowed,required,"MALFORMED")
@@ -278,20 +289,26 @@ def report(s):
         for p in VIEW_CHANGES:lines.append("- DOCX viewport "+p+" geometry: "+" / ".join(k+"="+v[p+"_"+k] for k in COMPARE))
     d=s["dom"]
     if d is not None:
-        lines.append("- DOCX read-only DOM observation (diagnostic only): "+d["status"])
+        lines.append("- DOCX read-only DOM observation (diagnostic only): "+d["status"]+" / trigger "+d["trigger"]+" / sequential request delay "+d["request_delay"])
         for group in (("native_w","native_h","visible_w","visible_h","layout_w","layout_h","visual_w","visual_h","visual_scale"),("desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y"),("pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint"),("target_desk","target_pagebox","target_viewport","hit","clip_ancestors")):
             lines.append("- DOCX DOM: "+" / ".join(k+"="+d[k] for k in group))
     return "\n".join(lines)
+def unique_object(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:raise ValueError()
+        result[key]=value
+    return result
 def main(argv):
     if len(argv)==5 and argv[1]=="capture":
         a,r=scope(argv[2]);s=collect(argv[3],a,r) if a else result(0,0,"NOT_APPLICABLE")
-        if s["viewport"] is not None and not viewport_scope(argv[2]):s=result(a,r,"MALFORMED")
+        if (s["viewport"] is not None or s["dom"] is not None) and not viewport_scope(argv[2]):s=result(a,r,"MALFORMED")
         Path(argv[4]).write_text(json.dumps(validate(s),separators=(",",":"))+"\n",encoding="utf-8")
     elif len(argv)==4 and argv[1]=="report":
         raw=runtime.read_bounded(argv[2],8192)
         if raw is None:raise ValueError()
-        s=validate(json.loads(raw))
-        if scope(argv[3])!=(s["allowed"],s["required"]) or (s["viewport"] is not None and not viewport_scope(argv[3])):raise ValueError()
+        s=validate(json.loads(raw,object_pairs_hook=unique_object))
+        if scope(argv[3])!=(s["allowed"],s["required"]) or ((s["viewport"] is not None or s["dom"] is not None) and not viewport_scope(argv[3])):raise ValueError()
         print(report(s))
     else:raise ValueError()
     return 0

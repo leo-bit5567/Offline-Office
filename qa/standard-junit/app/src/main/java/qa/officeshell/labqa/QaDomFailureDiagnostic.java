@@ -22,6 +22,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /** QA-only read-only snapshot after the exact synthetic original visibility failure.
  * No production hook/debug flag, no arbitrary input, no raw geometry or DOM returned. */
 final class QaDomFailureDiagnostic {
+    enum Trigger { POST_REVEAL, NO_REVEAL_TERMINAL }
+    enum RequestDelay { LE_250, LE_1000, LE_3000, GT_3000 }
     enum Status { COMPLETE, NO_ACTIVITY, WRONG_ACTIVITY, NO_WEBVIEW, MULTIPLE_WEBVIEWS, WRONG_URL,
         PROFILE_MISMATCH, NOT_VISIBLE, LIMIT, TARGET_UNAVAILABLE, DOM_UNAVAILABLE, STALE, TIMEOUT, ERROR }
     enum Size { NOT_CHECKED, INVALID, ZERO, LE_90, LE_220, LE_360, LE_540, GT_540 }
@@ -112,8 +114,25 @@ final class QaDomFailureDiagnostic {
         out.visible=new Rect(visible);out.width=web.getWidth();out.height=web.getHeight();if(out.width<=0||out.height<=0){out.status=Status.NOT_VISIBLE;return out;}
         out.status=Status.COMPLETE;return out;
     }
-    static boolean observe(String syntheticSourceSha){
-        if(!QaColorMarkerLocator.ORIGINAL_SHA256.equals(syntheticSourceSha)||Looper.myLooper()==Looper.getMainLooper())return false;
+    // Shared with the wire parser: first missing target/no-color scan,
+    // then a natural second identical rejection or explicit target-offscreen rejection.
+    static boolean noRevealRow(QaCharacterMarkerLocator.Result ax,QaColorMarkerLocator.Result color,QaTargetRevealPolicy.Result navigation,boolean terminal){
+        if(ax==null||navigation==null||ax.code!=QaCharacterMarkerLocator.ResultCode.NO_TEXT||
+            ax.pixel!=QaCharacterMarkerLocator.Pixel.NOT_CHECKED||navigation.code!=QaTargetRevealPolicy.Code.NOT_CHECKED||
+            navigation.target!=QaTargetRevealPolicy.Target.NOT_CHECKED)return false;
+        if(terminal&&ax.path==QaVirtualAncestorPolicy.Path.TARGET_OFFSCREEN)return color==null;
+        return ax.path==QaVirtualAncestorPolicy.Path.NONE&&!ax.contradictoryTarget()&&color!=null&&
+            color.code==QaColorMarkerLocator.Code.SHAPE_REJECTED&&color.shape==QaColorMarkerLocator.Shape.NO_COLOR&&
+            color.scale!=null&&color.scale!=QaColorMarkerLocator.Scale.NOT_CHECKED&&
+            color.viewport!=null&&color.viewport!=QaColorMarkerLocator.Viewport.NOT_CHECKED;
+    }
+    static RequestDelay requestDelay(long delay){return delay<=250?RequestDelay.LE_250:delay<=1000?RequestDelay.LE_1000:delay<=3000?RequestDelay.LE_3000:RequestDelay.GT_3000;}
+    static boolean observe(String syntheticSourceSha,Trigger trigger,long finalObservation){
+        long now=SystemClock.elapsedRealtime();
+        if(!QaColorMarkerLocator.ORIGINAL_SHA256.equals(syntheticSourceSha)||trigger==null||finalObservation<=0||
+            finalObservation>now||Looper.myLooper()==Looper.getMainLooper())return false;
+        // Request entry is sequential after final strict observation, not simultaneous DOM/AX evidence.
+        RequestDelay delay=requestDelay(now-finalObservation);
         long deadline=SystemClock.elapsedRealtime()+WAIT_MS;AtomicBoolean live=new AtomicBoolean(true);AtomicReference<Result> result=new AtomicReference<>();CountDownLatch completed=new CountDownLatch(1);
         Handler main=new Handler(Looper.getMainLooper());
         Runnable task=()->{if(!live.get()||SystemClock.elapsedRealtime()>=deadline)return;
@@ -128,7 +147,7 @@ final class QaDomFailureDiagnostic {
         try{if(!main.post(task)||!completed.await(WAIT_MS,TimeUnit.MILLISECONDS)){live.set(false);main.removeCallbacks(task);observed=Result.fail(Status.TIMEOUT);}else observed=result.get();}
         catch(InterruptedException e){Thread.currentThread().interrupt();live.set(false);main.removeCallbacks(task);observed=Result.fail(Status.ERROR);}
         if(observed==null)observed=Result.fail(Status.ERROR);
-        StringBuilder line=new StringBuilder("QA_DOM1 status=").append(observed.status.name()).append(" native_w=").append(observed.nativeW.name()).append(" native_h=").append(observed.nativeH.name()).append(" visible_w=").append(observed.visibleW.name()).append(" visible_h=").append(observed.visibleH.name());
+        StringBuilder line=new StringBuilder("QA_DOM2 trigger=").append(trigger.name()).append(" request_delay=").append(delay.name()).append(" status=").append(observed.status.name()).append(" native_w=").append(observed.nativeW.name()).append(" native_h=").append(observed.nativeH.name()).append(" visible_w=").append(observed.visibleW.name()).append(" visible_h=").append(observed.visibleH.name());
         for(int i=0;i<KEYS.length;i++)line.append(' ').append(KEYS[i]).append('=').append(observed.fields==null?"NOT_CHECKED":observed.fields[i]);
         Log.i("OfflineOfficeMarker",line.toString());return observed.safe();
     }
