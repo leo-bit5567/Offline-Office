@@ -150,16 +150,60 @@ def viewport_scope(path):
         return s["protocol"] in {"COMPLETE","VALID_PREFIX"} and c=={"state":"FAILED","stage":"DOCUMENT_VISIBLE","reason":"NODE_TIMEOUT"}
     except Exception:return False
 
-def result(allowed,required,status,rows=None,viewport=None):
-    return {"schema":4,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport}
+DOM_STATUS=set("COMPLETE NO_ACTIVITY WRONG_ACTIVITY NO_WEBVIEW MULTIPLE_WEBVIEWS WRONG_URL PROFILE_MISMATCH NOT_VISIBLE LIMIT TARGET_UNAVAILABLE DOM_UNAVAILABLE STALE TIMEOUT ERROR".split())
+DOM_SIZE=set("NOT_CHECKED INVALID ZERO LE_90 LE_220 LE_360 LE_540 GT_540".split())
+DOM_RELATION=set("NOT_CHECKED INVALID INSIDE ABOVE BELOW LEFT RIGHT OUTSIDE_DIAGONAL PARTIAL_X PARTIAL_Y PARTIAL_BOTH".split())
+DOM_SCALE=set("NOT_CHECKED INVALID LT_ONE ONE GT_ONE OTHER".split())
+DOM_OVERFLOW=set("NOT_CHECKED HIDDEN CLIP AUTO SCROLL VISIBLE OTHER".split())
+DOM_OFFSET=set("NOT_CHECKED INVALID ZERO NEGATIVE POSITIVE".split())
+DOM_HIT=set("NOT_CHECKED TARGET OTHER OUTSIDE UNAVAILABLE".split())
+DOM_ANCESTOR=set("NOT_CHECKED NONE KNOWN_ONLY OTHER_PRESENT LIMIT".split())
+DOM_FOOTPRINT=set("NOT_CHECKED ALIGNED SHORT TALL UNAVAILABLE".split())
+DOM_FIELDS=("native_w","native_h","visible_w","visible_h","layout_w","layout_h","visual_w","visual_h","visual_scale","desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y","pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint","target_desk","target_pagebox","target_viewport","hit","clip_ancestors")
+DOM_KEYS=("status",)+DOM_FIELDS
+DOM_WIRE=re.compile(PREFIX+r"QA_DOM1 "+" ".join(key+r"=([A-Z_0-9]+)" for key in DOM_KEYS)+r"\s*")
+def dom_choices(k):
+    if k.endswith("_scale"):return DOM_SCALE
+    if k.endswith(("_ox","_oy")):return DOM_OVERFLOW
+    if k.endswith(("_x","_y")):return DOM_OFFSET
+    if k.startswith("target_"):return DOM_RELATION
+    if k=="page_footprint":return DOM_FOOTPRINT
+    if k=="hit":return DOM_HIT
+    if k=="clip_ancestors":return DOM_ANCESTOR
+    return DOM_SIZE
+def validate_dom(d,viewport,a,r):
+    if d is None:return None
+    if (a,r)!=(1,0) or viewport is None or viewport["status"] in {"TIMEOUT","MODE_UNAVAILABLE","RESTORE_FAILED","ERROR"}:raise ValueError()
+    if not isinstance(d,dict) or set(d)!=set(DOM_KEYS) or any(type(v) is not str for v in d.values()) or d["status"] not in DOM_STATUS:raise ValueError()
+    if any(d[k] not in dom_choices(k) for k in DOM_FIELDS):raise ValueError()
+    if d["status"]!="COMPLETE":
+        if any(d[k]!="NOT_CHECKED" for k in DOM_FIELDS):raise ValueError()
+    else:
+        if any(d[k]=="NOT_CHECKED" for k in DOM_FIELDS) or d["clip_ancestors"]=="LIMIT" or any(d[k] in {"ZERO","INVALID"} for k in ("native_w","native_h","visible_w","visible_h")):raise ValueError()
+        if (d["page_scale"] in {"INVALID","OTHER"} or d["pagebox_h"] in {"ZERO","INVALID"}) and d["page_footprint"]!="UNAVAILABLE":raise ValueError()
+        if d["visual_scale"]=="OTHER" or (d["visual_scale"]!="ONE" and d["hit"]!="UNAVAILABLE"):raise ValueError()
+        if d["hit"] in {"TARGET","OTHER","OUTSIDE"} and any(d[k] in {"ZERO","INVALID"} for k in ("visual_w","visual_h")):raise ValueError()
+        if d["hit"] in {"TARGET","OTHER"} and d["target_viewport"] in {"INVALID","ABOVE","BELOW","LEFT","RIGHT","OUTSIDE_DIAGONAL"}:raise ValueError()
+        if d["hit"]=="OUTSIDE" and d["target_viewport"]=="INSIDE":raise ValueError()
+        rank={v:i for i,v in enumerate("ZERO LE_90 LE_220 LE_360 LE_540 GT_540".split())}
+        for axis in ("w","h"):
+            if rank[d["visible_"+axis]]>rank[d["native_"+axis]]:raise ValueError()
+        for p in ("desk","pagebox"):
+            for axis in ("w","h"):
+                c=d[p+"_"+axis];scroll=d[p+"_scroll_"+axis]
+                if c in rank and scroll in rank and rank[c]>rank[scroll]:raise ValueError()
+    return d
+
+def result(allowed,required,status,rows=None,viewport=None,dom=None):
+    return {"schema":5,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport,"dom":dom}
 def validate(s):
-    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport"} or type(s["schema"]) is not int or s["schema"]!=4 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
+    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport","dom"} or type(s["schema"]) is not int or s["schema"]!=5 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
     a,r=s["allowed"],s["required"]
     if type(a) is not int or type(r) is not int or not 0<=r<=a<=3 or a-r>1 or s["status"] not in STATUS or (a==0)!=(s["status"]=="NOT_APPLICABLE"):raise ValueError()
     rows=s["observations"]
     if not isinstance(rows,list):raise ValueError()
     if s["status"]!="OBSERVED":
-        if rows or s["viewport"] is not None:raise ValueError()
+        if rows or s["viewport"] is not None or s["dom"] is not None:raise ValueError()
         return s
     if not 1<=len(rows)<=6:raise ValueError()
     order=[]
@@ -194,24 +238,30 @@ def validate(s):
     phases=list(dict.fromkeys(order))
     if phases!=list(PHASES[:len(phases)]) or order!=[p for p in phases for _ in range(order.count(p))] or len(phases)<r:raise ValueError()
     validate_viewport(s["viewport"],rows,a,r)
+    validate_dom(s["dom"],s["viewport"],a,r)
     return s
 
 def interpret(raw,allowed,required):
     if len(raw)>LIMIT:return result(allowed,required,"OVERFLOW")
     try:
-        rows=[];viewport=None
+        rows=[];viewport=None;dom=None
         for line in raw.decode("utf-8","strict").splitlines():
             if line in {"--------- beginning of main","--------- beginning of system","--------- beginning of crash",""}:continue
             m=WIRE.fullmatch(line)
             if m:
-                if viewport is not None:raise ValueError()
+                if viewport is not None or dom is not None:raise ValueError()
                 rows.append(dict(zip(KEYS,m.groups())))
                 if len(rows)>6:raise ValueError()
             else:
                 v=VIEW_WIRE.fullmatch(line)
-                if not v or viewport is not None or len(rows)!=2:raise ValueError()
-                viewport=dict(zip(VIEW_KEYS,v.groups()))
-        return validate(result(allowed,required,"OBSERVED" if rows else "UNAVAILABLE",rows,viewport))
+                if v:
+                    if viewport is not None or dom is not None or len(rows)!=2:raise ValueError()
+                    viewport=dict(zip(VIEW_KEYS,v.groups()))
+                else:
+                    d=DOM_WIRE.fullmatch(line)
+                    if not d or viewport is None or dom is not None or len(rows)!=2:raise ValueError()
+                    dom=dict(zip(DOM_KEYS,d.groups()))
+        return validate(result(allowed,required,"OBSERVED" if rows else "UNAVAILABLE",rows,viewport,dom))
     except (UnicodeError,ValueError):return result(allowed,required,"MALFORMED")
 def collect(adb,allowed,required,limit=LIMIT,seconds=15):
     status,raw=ax.read_tag(adb,"OfflineOfficeMarker",limit,seconds)
@@ -226,6 +276,11 @@ def report(s):
         lines.append("- DOCX viewport observation (diagnostic only): "+v["status"]+" / raster "+v["raster"]+" / color presence "+v["presence"])
         for p in VIEW_FRAMES:lines.append("- DOCX viewport "+p+": "+" / ".join(k+"="+v[p+"_"+k] for k in FRAME))
         for p in VIEW_CHANGES:lines.append("- DOCX viewport "+p+" geometry: "+" / ".join(k+"="+v[p+"_"+k] for k in COMPARE))
+    d=s["dom"]
+    if d is not None:
+        lines.append("- DOCX read-only DOM observation (diagnostic only): "+d["status"])
+        for group in (("native_w","native_h","visible_w","visible_h","layout_w","layout_h","visual_w","visual_h","visual_scale"),("desk_w","desk_h","desk_scroll_w","desk_scroll_h","desk_ox","desk_oy","desk_x","desk_y"),("pagebox_w","pagebox_h","pagebox_scroll_w","pagebox_scroll_h","pagebox_ox","pagebox_oy","pagebox_x","pagebox_y","main_ox","main_oy","main_x","main_y","page_scale","page_footprint"),("target_desk","target_pagebox","target_viewport","hit","clip_ancestors")):
+            lines.append("- DOCX DOM: "+" / ".join(k+"="+d[k] for k in group))
     return "\n".join(lines)
 def main(argv):
     if len(argv)==5 and argv[1]=="capture":

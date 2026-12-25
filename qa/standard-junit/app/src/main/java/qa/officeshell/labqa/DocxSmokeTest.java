@@ -34,6 +34,7 @@ public final class DocxSmokeTest {
     Instrumentation instr;Context ctx;UiDevice device;File evidence;
     private QaColorMarkerGeometry.Region colorOriginal,colorEdited;
     private boolean colorEligible,initialProbe;
+    private String originalFixtureSha;
     @Rule public final QaTrace trace=new QaTrace(QaTrace.Group.DOCX);
     @Before public void setup()throws Exception{setup(trace);}
     void setup(QaTrace t)throws Exception{
@@ -55,7 +56,7 @@ public final class DocxSmokeTest {
         identity();
         try{
             trace.stage(LAUNCH_ORIGINAL);launcher("original",false,QaColorMarkerLocator.ORIGINAL_SHA256);
-            colorEligible=QaColorMarkerLocator.ORIGINAL_SHA256.equals(sha(original()));
+            originalFixtureSha=sha(original());colorEligible=QaColorMarkerLocator.ORIGINAL_SHA256.equals(originalFixtureSha);
             QaTrace.require(colorEligible,CONTENT_REJECTED);
             trace.stage(EDITOR_READY);editorReady("office-rich.docx");
             trace.stage(DOCUMENT_VISIBLE);MarkerPoint marker=visibleMarker(QaColorMarkerLocator.Phase.ORIGINAL);
@@ -290,6 +291,7 @@ public final class DocxSmokeTest {
                     android.util.DisplayMetrics metrics=ctx.getResources().getDisplayMetrics();
                     if(QaMarkerProfile.metrics(metrics.densityDpi,metrics.density))try{
                         safeDiagnostic=QaCharacterMarkerLocator.reportViewportFailure(instr.getUiAutomation(),beforeReveal,ax);
+                        if(safeDiagnostic)safeDiagnostic=QaDomFailureDiagnostic.observe(originalFixtureSha);
                     }catch(RuntimeException diagnosticUnavailable){safeDiagnostic=false;}
                 }
                 break;

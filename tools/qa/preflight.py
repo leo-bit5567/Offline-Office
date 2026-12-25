@@ -62,6 +62,7 @@ REQUIRED_FILES=[
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaVirtualAncestorPolicy.java",
  "tools/qa/QaVirtualAncestorPolicyTest.java","tools/qa/QaTargetRevealPolicyTest.java","tools/qa/QaViewportEvidenceTest.java",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaViewportEvidence.java",
+ "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaDomFailureDiagnostic.java",
  "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTargetRevealPolicy.java",
  "tools/qa/verify-docx-export.py","tools/qa/test-intended-docx-paragraph.py","tools/qa/test-synthetic-docx-stage.py",
  "tools/qa/test-launch-protocol.py","tools/qa/LaunchProtocolHostTest.java",

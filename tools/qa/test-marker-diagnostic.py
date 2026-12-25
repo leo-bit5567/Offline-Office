@@ -25,6 +25,15 @@ def viewport_wire(v=None):
 def reveal_failure_wire():
     return wire(ax="NO_TEXT",color="NOT_CHECKED",ax_path="TARGET_OFFSCREEN",reveal_target="LEAF_OFFSCREEN_TRUE",reveal="REQUESTED")+wire(ax="NO_TEXT",color="NOT_CHECKED",ax_path="TARGET_OFFSCREEN")
 
+def dom_data():
+    d={"status":"COMPLETE"}
+    for k in cap.DOM_FIELDS:
+        d[k]="LE_360" if cap.dom_choices(k)==cap.DOM_SIZE else "ONE" if cap.dom_choices(k)==cap.DOM_SCALE else "HIDDEN" if cap.dom_choices(k)==cap.DOM_OVERFLOW else "ZERO" if cap.dom_choices(k)==cap.DOM_OFFSET else "INSIDE" if cap.dom_choices(k)==cap.DOM_RELATION else "ALIGNED" if k=="page_footprint" else "TARGET" if k=="hit" else "KNOWN_ONLY"
+    return d
+def dom_wire(d=None):
+    d=dom_data() if d is None else d
+    return "12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_DOM1 "+" ".join(k+"="+d[k] for k in cap.DOM_KEYS)+"\n"
+
 def full():
     return wire()+wire("EDITED","FOUND","NOT_CHECKED")+wire("REOPENED","FOUND","NOT_CHECKED")
 def failure(stage,reason="NODE_TIMEOUT"):
@@ -63,6 +72,9 @@ esac
         self.assertEqual(enum("QaTargetRevealPolicy.java","Code"),cap.REVEAL)
         for name,expected in (("Status",cap.VIEWPORT_STATUS),("Size",cap.SIZE),("Relation",cap.RELATION),("Edge",cap.EDGE),("Unclip",cap.UNCLIP),("ScrollClip",cap.SCROLL_CLIP),("Change",cap.CHANGE),("Identity",cap.IDENTITY),("Raster",cap.RASTER),("Presence",cap.PRESENCE)):
             self.assertEqual(enum("QaViewportEvidence.java",name),expected)
+        for name,expected in (("Status",cap.DOM_STATUS),("Size",cap.DOM_SIZE),("Relation",cap.DOM_RELATION),("Scale",cap.DOM_SCALE),("Overflow",cap.DOM_OVERFLOW),("Offset",cap.DOM_OFFSET),("Hit",cap.DOM_HIT),("Ancestor",cap.DOM_ANCESTOR),("Footprint",cap.DOM_FOOTPRINT)):
+            # DOM size tokens include digits; exact inventory checked separately.
+            text=(root/"QaDomFailureDiagnostic.java").read_text();actual=set(re.findall(r"\b[A-Z][A-Z_0-9]+\b",text.split("enum "+name+" {",1)[1].split("}",1)[0]));self.assertEqual(actual,expected)
         source=(root/"DocxSmokeTest.java").read_text()
         line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER3 ',1)[1].split(');',1)[0]
         self.assertEqual(tuple(re.findall(r'(?:^| )([a-z_]+)=',line)),cap.KEYS)
@@ -156,6 +168,17 @@ esac
     def test_viewport_exact_node_timeout_summary_scope(self):
         p=self.root/"summary";p.write_text(json.dumps(v.diagnose(failure("DOCUMENT_VISIBLE"),3,v.DOCX)));self.assertTrue(cap.viewport_scope(p))
         p.write_text(json.dumps(v.diagnose(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),3,v.DOCX)));self.assertFalse(cap.viewport_scope(p))
+    def test_dom_exact_failure_scope_and_privacy(self):
+        prefix=reveal_failure_wire()+viewport_wire();raw=prefix+dom_wire();s=cap.interpret(raw.encode(),1,0);self.assertEqual(s["status"],"OBSERVED");self.assertEqual(s["dom"],dom_data());self.assertIn("read-only DOM observation",cap.report(s));self.assertNotIn("PASS",cap.report(s))
+        for bad in (reveal_failure_wire()+dom_wire(),raw+dom_wire(),raw+wire(),dom_wire()+prefix,prefix+dom_wire().replace("native_h=LE_360","native_h=PRIVATE")):
+            self.assertEqual(cap.interpret(bad.encode(),1,0)["status"],"MALFORMED")
+        for key,value in (("visual_scale","GT_ONE"),("page_scale","OTHER"),("native_w","ZERO"),("clip_ancestors","LIMIT"),("desk_x","123"),("target_viewport","BELOW"),("hit","OUTSIDE"),("desk_scroll_h","LE_90"),("visual_w","ZERO"),("pagebox_h","ZERO"),("visible_h","GT_540")):
+            d=dom_data();d[key]=value;self.assertEqual(cap.interpret((prefix+dom_wire(d)).encode(),1,0)["status"],"MALFORMED")
+        d={k:"NOT_CHECKED" for k in cap.DOM_FIELDS};d["status"]="TIMEOUT";self.assertEqual(cap.interpret((prefix+dom_wire(d)).encode(),1,0)["status"],"OBSERVED")
+        v=viewport_data();v["status"]="TIMEOUT";v["raster"]="NOT_CHECKED";v["presence"]="NOT_CHECKED"
+        for k in cap.FRAME:v["late_"+k]="NOT_CHECKED"
+        for k in cap.COMPARE:v["delayed_"+k]="NOT_CHECKED"
+        self.assertEqual(cap.interpret((reveal_failure_wire()+viewport_wire(v)+dom_wire()).encode(),1,0)["status"],"MALFORMED")
     def test_read_cap_timeout_nonzero(self):
         self.assertEqual(cap.collect(str(self.adb),3,3,limit=16)["status"],"OVERFLOW")
         os.environ["MARK_DELAY"]="1";self.assertEqual(cap.collect(str(self.adb),3,3,seconds=.1)["status"],"TIMEOUT")
@@ -175,7 +198,7 @@ esac
         self.assertNotEqual(run.returncode,0);self.assertEqual(run.stdout,"")
     def test_actual_runner_function_diagnostic_never_changes_gate(self):
         script=(HERE/"run-public-qa.sh").read_text();fn="run_runtime(){"+script.split("run_runtime(){",1)[1].split("\n}\nPHASE=visible_docx",1)[0]+"\n}\n"
-        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),reveal_failure_wire()+viewport_wire(),1,2,True,"MALFORMED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
+        for raw,text,code,passed,called,status in [(fixture.good(v.DOCX),full(),0,3,True,"OBSERVED"),(fixture.good(v.DOCX),"private-data",0,3,True,"MALFORMED"),(failure("DOCUMENT_VISIBLE"),wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE"),reveal_failure_wire()+viewport_wire()+dom_wire(),1,2,True,"OBSERVED"),(failure("DOCUMENT_VISIBLE","NODE_GEOMETRY"),reveal_failure_wire()+viewport_wire(),1,2,True,"MALFORMED"),(failure("REOPEN_VISIBLE"),wire()+wire("EDITED")+wire("REOPENED"),1,2,True,"OBSERVED"),(failure("EDITOR_READY"),"",1,2,False,"NOT_APPLICABLE")]:
             if self.calls.exists():self.calls.unlink()
             self.raw.write_text(text);self.junit.write_text(raw)
             env=dict(self.env,ADB=str(self.adb),WORK=str(self.root),LOG=str(self.root/"private-log"),APP_SHA="a"*64,APP_SIGNER="b"*64)
