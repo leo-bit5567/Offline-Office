@@ -67,6 +67,100 @@ class ResetTests(unittest.TestCase):
             actions=[x for x in f.events if isinstance(x,tuple) and x[0] in ('install','uninstall')]
             self.assertEqual(len(actions),3 if fail=='install' else 1)
             self.assertEqual(len(set(actions)),len(actions))
+    def test_first_refusal_guard_and_same_action_safety(self):
+        expected={'identity':'preflight/guest_identity','user':'preflight/guest_user','boot':'preflight/guest_same','offline':'preflight/offline_verify',
+                  'extra-package':'prior_app/package_present','path':'prior_app/package_path','installed-hash':'prior_app/package_hash',
+                  'pid':'pid_app/pid_absence','uninstall':'remove_test/uninstall','retained':'remove_test/package_absent',
+                  'install':'install_app/install','host-hash':'preflight/host_app_digest','process':'preflight/guest_same',
+                  'mode':'reset_origin/origin_mode','missing-origin':'reset_origin/origin_file','stale-status':'reset_origin/offline_status_absent'}
+        for fail,guard in expected.items():
+            with self.subTest(fail=fail):
+                a,f=self.setup_case('airplane');f.fail=fail
+                if fail=='host-hash':a.apk[r.APP].write_bytes(b'wrong')
+                if fail=='process':f.start='99'
+                if fail=='mode':(a.work/'postboot-status.txt').write_text('complete verified\n')
+                if fail=='missing-origin':a.origin.unlink()
+                if fail=='stale-status':a.offline_status.write_text('stale')
+                with self.assertRaises((r.Refused,r.post.Refused)):a.execute()
+                self.assertEqual(a.diag.refusal(),r.REFUSED+guard)
+                actions=[x for x in f.events if isinstance(x,tuple) and x[0] in ('install','uninstall')]
+                self.assertEqual(len(actions),3 if fail=='install' else 1 if fail in ('uninstall','retained') else 0)
+    def test_snapshot_failure_guard_optional_no_reset_action(self):
+        a,f=self.setup_case('offline');a.origin.unlink();f.fail='identity'
+        with self.assertRaises(r.Refused):a.snapshot()
+        self.assertEqual(a.diag.refusal(),r.REFUSED+'snapshot/guest_identity');self.assertFalse(a.origin.exists())
+        self.assertFalse(any(isinstance(x,tuple) and x[0] in ('install','uninstall') for x in f.events))
+    def test_report_strict_finite_private_result_no_arbitrary_text(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td);snap=root/'snapshot';reset=root/'reset'
+            self.assertIn('snapshot unavailable; reset unavailable',r.report(snap,reset))
+            snap.write_text(r.REFUSED+'snapshot/guest_boot\n');reset.write_text(r.REFUSED+'reset_origin/origin_file\n')
+            self.assertEqual(r.report(snap,reset),'- Supplemental semantic reset diagnostics: snapshot refused snapshot/guest_boot; reset refused reset_origin/origin_file')
+            snap.write_text(r.VERIFIED+'\n')
+            self.assertIn('snapshot no_refusal_marker',r.report(snap,reset))
+            for bad in (r.REFUSED+'snapshot/guest_boot\n',r.REFUSED+'preflight/hostile\n',r.REFUSED+'remove_test/force_stop\n',
+                        r.REFUSED+'preflight/guest_same\nsecret-PID-path\n','x'*513,'/data/app/secret\n',r.VERIFIED+'\nextra'):
+                reset.write_text(bad)
+                self.assertIn('reset unavailable',r.report(snap,reset))
+                self.assertNotIn('secret',r.report(snap,reset))
+            reset.unlink();reset.symlink_to(snap)
+            self.assertIn('reset unavailable',r.report(snap,reset))
+            reset.unlink();os.link(snap,reset)
+            self.assertIn('snapshot unavailable; reset unavailable',r.report(snap,reset))
+    def test_report_rejects_impossible_presence_and_snapshot_guards(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td);snap=root/'snapshot';reset=root/'reset'
+            snap.write_text(r.REFUSED+'snapshot/guest_same\n')
+            self.assertEqual(r.report_value(snap,'snapshot'),'unavailable')
+            for scope in ('prior_app','prior_test','final_app','final_test'):
+                reset.write_text(r.REFUSED+scope+'/package_absent\n')
+                self.assertEqual(r.report_value(reset,'reset'),'unavailable')
+                for guard in ('package_present','package_path','package_hash'):
+                    reset.write_text(r.REFUSED+scope+'/'+guard+'\n')
+                    self.assertEqual(r.report_value(reset,'reset'),'refused '+scope+'/'+guard)
+            for scope in ('remove_app','remove_test'):
+                for guard in ('package_present','package_path','package_hash'):
+                    reset.write_text(r.REFUSED+scope+'/'+guard+'\n')
+                    self.assertEqual(r.report_value(reset,'reset'),'unavailable')
+                reset.write_text(r.REFUSED+scope+'/package_absent\n')
+                self.assertEqual(r.report_value(reset,'reset'),'refused '+scope+'/package_absent')
+            for scope in ('install_app','install_test'):
+                for guard in ('package_present','package_absent','package_path','package_hash'):
+                    reset.write_text(r.REFUSED+scope+'/'+guard+'\n')
+                    self.assertEqual(r.report_value(reset,'reset'),'refused '+scope+'/'+guard)
+            snap.write_text(r.REFUSED+'snapshot/process_same\n')
+            self.assertEqual(r.report_value(snap,'snapshot'),'refused snapshot/process_same')
+    def test_report_cli_is_read_only_and_finite_without_adb_environment(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td);a=root/'a';b=root/'b'
+            a.write_text(r.REFUSED+'snapshot/guest_boot\n');b.write_text(r.REFUSED+'reset_origin/origin_file\n')
+            before=(a.read_bytes(),b.read_bytes())
+            env=dict(os.environ);env.pop('ANDROID_HOME',None);env.pop('ANDROID_AVD_HOME',None)
+            p=subprocess.run([sys.executable,str(HERE/'reset-semantic-install.py'),'report',str(a),str(b)],env=env,capture_output=True,text=True)
+            self.assertEqual(p.returncode,0);self.assertEqual(p.stdout.strip(),r.report(a,b));self.assertEqual(p.stderr,'')
+            self.assertEqual((a.read_bytes(),b.read_bytes()),before)
+    def test_capture_keeps_optional_snapshot_and_reset_exit_status(self):
+        script=(HERE/'run-public-qa.sh').read_text()
+        snapshot=next(line for line in script.splitlines() if line.startswith('qa_bounded 60 python3 tools/qa/reset-semantic-install.py snapshot '))
+        reset='prepare_semantic_group(){'+script.split('prepare_semantic_group(){',1)[1].split('\n}\nrun_semantic_runtime',1)[0]+'\n}\n'
+        fake="""qa_bounded(){
+  [[ "$2" == python3 && "$3" == tools/qa/reset-semantic-install.py && "$5" == /fake/adb && "$6" == "$WORK" && "$7" == 123 && "$8" == "$APP_SHA" && "$9" == "$TEST_SHA" ]] || return 125
+  case "$4" in
+    snapshot) [[ "$1" == 60 ]] || return 125;printf '%s\n' 'Synthetic semantic installation refused: snapshot/guest_boot' >&2;;
+    reset) [[ "$1" == 600 ]] || return 125;printf '%s\n' 'Synthetic semantic installation refused: reset_origin/origin_file' >&2;;
+    *) return 125;;
+  esac
+  return "$FAKE_RC"
+}
+"""
+        for rc in (0,1,124,137):
+            with self.subTest(rc=rc),tempfile.TemporaryDirectory() as td:
+                d=pathlib.Path(td);env=dict(os.environ,WORK=td,LOG=str(d/'log'),ADB='/fake/adb',EMU_PID='123',APP_SHA='a'*64,TEST_SHA='b'*64,FAKE_RC=str(rc))
+                cmd='set -uo pipefail\n'+fake+snapshot+'\nsnapshot_rc=$?\n'+reset+'prepare_semantic_group; reset_rc=$?; printf "%s:%s\\n" "$snapshot_rc" "$reset_rc"'
+                p=subprocess.run(['bash','-c',cmd],cwd=HERE.parents[1],env=env,capture_output=True,text=True)
+                self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(p.stdout.strip(),f'0:{rc}')
+                self.assertEqual(r.report(d/'semantic-snapshot-result.txt',d/'semantic-reset-result.txt'),'- Supplemental semantic reset diagnostics: snapshot refused snapshot/guest_boot; reset refused reset_origin/origin_file')
+                self.assertFalse((d/'log').exists())
     def test_semantic_runner_fixed_case_real_parser(self):
         script=(HERE/'run-public-qa.sh').read_text();fn='run_semantic_runtime(){'+script.split('run_semantic_runtime(){',1)[1].split('\n}\nprepare_saf_group',1)[0]+'\n}\n';k=fx.v.SEMANTIC
         raw=fx.good(k);n=next(iter(fx.v.EXPECTED[k]))

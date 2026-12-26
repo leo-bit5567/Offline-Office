@@ -121,6 +121,7 @@ finish(){
  local gradle_detail="- Gradle verification detail: not_applicable"
  local runtime_docx="- DOCX runner diagnostics: $DOCX_COMMAND / $DOCX_PARSER" runtime_saf="- SAF runner diagnostics: $SAF_COMMAND / $SAF_PARSER"
  local runtime_semantic="- DOCX semantic runner diagnostics: ${SEMANTIC_COMMAND:-not_run} / ${SEMANTIC_PARSER:-not_run}"
+ local runtime_reset="- Supplemental semantic reset diagnostics: not_run"
  local runtime_ax="- DOCX AX (diagnostic only): NOT_RUN"
  local runtime_marker="- DOCX marker locator attempts (diagnostic only): NOT_RUN"
  local postboot="- Synthetic postboot: not_run"
@@ -133,6 +134,9 @@ finish(){
  fi
  if [[ -n "$WORK" && -f "$WORK/semantic-summary.json" && ! -L "$WORK/semantic-summary.json" ]];then
   runtime_semantic=$(timeout -k 1 5 python3 "$HERE/verify-instrumentation.py" report "$WORK/semantic-summary.json" qa.officeshell.labqa.DocxSemanticRoundTripTest 3>&- 2>/dev/null || printf '%s' "- DOCX semantic runner diagnostics: ${SEMANTIC_COMMAND:-not_run} / ${SEMANTIC_PARSER:-not_run} / unavailable")
+ fi
+ if [[ -n "$WORK" && ( -e "$WORK/semantic-snapshot-result.txt" || -L "$WORK/semantic-snapshot-result.txt" || -e "$WORK/semantic-reset-result.txt" || -L "$WORK/semantic-reset-result.txt" ) ]];then
+  runtime_reset=$(timeout -k 1 5 python3 "$HERE/reset-semantic-install.py" report "$WORK/semantic-snapshot-result.txt" "$WORK/semantic-reset-result.txt" 3>&- 2>/dev/null || printf '%s' "- Supplemental semantic reset diagnostics: unavailable")
  fi
  if [[ -n "$WORK" && -f "$WORK/docx-ax-summary.json" && ! -L "$WORK/docx-ax-summary.json" ]];then
   runtime_ax=$(timeout -k 1 5 python3 "$HERE/capture-ax-diagnostic.py" report "$WORK/docx-ax-summary.json" "$WORK/docx-summary.json" 3>&- 2>/dev/null || printf '%s' "- DOCX AX (diagnostic only): UNAVAILABLE")
@@ -172,6 +176,7 @@ finish(){
  format_report(){
   local heading="$1" status_label="$2" exit_label="$3"
   printf '## %s\n\n- %s: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 125 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n- Supplemental DOCX semantic tests passed: %s / 1\n- Supplemental independent DOCX package verification: %s\n%s\n%s\n%s\n%s\n%s\n' "$heading" "$status_label" "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "${PASSED_SEMANTIC:-0}" "${PASSED_SEMANTIC_INDEPENDENT:-0}" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker" "$runtime_semantic"
+  printf '%s\n' "$runtime_reset"
   if [[ "$1" == "Synthetic Android QA" ]];then
    printf '%s\n' "- Pre-cleanup test exit status: $original_rc" "- Cleanup: $cleanup" "- Summary write: $summary_delivery"
   else
@@ -563,7 +568,7 @@ qa_bounded 120 "$ADB" -s emulator-5554 install "$TEST" >>"$LOG" 2>&1
 # Optional capture for the supplemental reset only. Failure never relaxes or
 # blocks the original strict pointer and SAF gates; the supplemental reset
 # will refuse absent/unverifiable identity after those gates have completed.
-qa_bounded 60 python3 tools/qa/reset-semantic-install.py snapshot "$ADB" "$WORK" "$EMU_PID" "$APP_SHA" "$TEST_SHA" >>"$LOG" 2>&1 || true
+qa_bounded 60 python3 tools/qa/reset-semantic-install.py snapshot "$ADB" "$WORK" "$EMU_PID" "$APP_SHA" "$TEST_SHA" >"$WORK/semantic-snapshot-result.txt" 2>&1 || true
 # Retain the exact 480-second time limit. Even a nonzero adb/timeout exit gets a
 # bounded diagnostic parse before the failing return; no raw output leaves WORK.
 # Only the already installed, exact synthetic QA packages on the disposable AVD.
@@ -571,7 +576,7 @@ qa_bounded 60 python3 tools/qa/reset-semantic-install.py snapshot "$ADB" "$WORK"
 prepare_semantic_group(){
  # The fresh synthetic package reset is permitted only after the original
  # exact pointer/SAF evidence has been retained on the host.
- qa_bounded 600 python3 tools/qa/reset-semantic-install.py reset "$ADB" "$WORK" "$EMU_PID" "$APP_SHA" "$TEST_SHA" >>"$LOG" 2>&1
+ qa_bounded 600 python3 tools/qa/reset-semantic-install.py reset "$ADB" "$WORK" "$EMU_PID" "$APP_SHA" "$TEST_SHA" >"$WORK/semantic-reset-result.txt" 2>&1
 }
 run_semantic_runtime(){
  local command_rc=0 parser_rc=0 passed=0
