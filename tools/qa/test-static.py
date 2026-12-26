@@ -138,10 +138,10 @@ class Static(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             r=Path(td);inventory=HERE/"observed/JVM-TEST-INVENTORY.json"
             ids=json.loads(inventory.read_text())["expected"]
-            suite=ET.Element("testsuite",tests="120",errors="0",failures="0",skipped="0")
+            suite=ET.Element("testsuite",tests="125",errors="0",failures="0",skipped="0")
             for c,n in ids:ET.SubElement(suite,"testcase",classname=c,name=n)
             report=r/"TEST-synthetic.xml";ET.ElementTree(suite).write(report)
-            self.assertEqual(jvm.verify(r,inventory),120)
+            self.assertEqual(jvm.verify(r,inventory),125)
             suite.set("skipped","1");ET.ElementTree(suite).write(report)
             with self.assertRaises(ValueError):jvm.verify(r,inventory)
             suite.set("skipped","0");suite[0].set("name","unknown");ET.ElementTree(suite).write(report)
@@ -151,8 +151,12 @@ class Static(unittest.TestCase):
             altered=json.loads(inventory.read_bytes());altered["expected"][0][1]="unknown"
             forged=r/"forged-inventory.json";forged.write_text(json.dumps(altered))
             with self.assertRaises(ValueError):jvm.verify(r,forged)
-            # Old 117-result count and missing reviewed name are not accepted.
-            suite[0].set("name",ids[0][1]);suite.set("tests","117")
+            # Old 117/120-result counts and missing reviewed names are not accepted.
+            suite[0].set("name",ids[0][1]);suite.set("tests","120")
+            for case in list(suite)[-5:]:suite.remove(case)
+            ET.ElementTree(suite).write(report)
+            with self.assertRaises(ValueError):jvm.verify(r,inventory)
+            suite.set("tests","117")
             for case in list(suite)[-3:]:suite.remove(case)
             ET.ElementTree(suite).write(report)
             with self.assertRaises(ValueError):jvm.verify(r,inventory)

@@ -3,7 +3,7 @@
 import json,re,sys
 from pathlib import Path
 
-DOCX="qa.officeshell.labqa.DocxSmokeTest";SAF="qa.officeshell.labqa.SafFaultTest"
+DOCX="qa.officeshell.labqa.DocxSmokeTest";SAF="qa.officeshell.labqa.SafFaultTest";SEMANTIC="qa.officeshell.labqa.DocxSemanticRoundTripTest"
 BASE="CASE_START SETUP_CONTEXT SETUP_EVIDENCE IDENTITY_PACKAGE IDENTITY_PERMISSIONS IDENTITY_APK IDENTITY_SIGNER IDENTITY_WEBVIEW".split()
 SBASE=BASE+"SAF_CONTEXT SAF_CONTROL_INIT SAF_PREPARE SAF_GATE SAF_SOURCE SAF_MODE".split()
 SEND="ORIGINAL_UNCHANGED BODY_COMPLETE CLEANUP COMPLETE".split()
@@ -12,6 +12,7 @@ SEQUENCES={
   "a_standardRunnerDiscoveryAndExactIdentity":BASE+["COMPLETE"],
   "b_exactGenericResolver":BASE+"RESOLVE_EXACT RESOLVE_GENERIC RESOLVE_UNRELATED RESOLVE_SEND COMPLETE".split(),
   "c_actualGrantedDocxVisibleEditSaveReopen":BASE+"LAUNCH_ORIGINAL EDITOR_READY DOCUMENT_VISIBLE EDIT_INPUT EDIT_VISIBLE IME_CHECK SOURCE_READ CONTROL_PREPARE SAVE_ENABLED PICKER_ROOT PICKER_SAVE SAVE_VERIFIED OUTPUT_DISCOVERY OUTPUT_READ OUTPUT_VERIFY ORIGINAL_UNCHANGED EVIDENCE_WRITE REOPEN_LAUNCH REOPEN_READY REOPEN_VISIBLE CLEANUP COMPLETE".split()},
+ SEMANTIC:{"actualSingleFindReplaceSaveCopyReopen":BASE+"LAUNCH_ORIGINAL EDITOR_READY SEMANTIC_CLEAN_SOURCE SEMANTIC_PANEL_OPEN SEMANTIC_ABSENT_TOKEN SEMANTIC_MATCH SEMANTIC_REPLACEMENT SEMANTIC_REPLACE_ONCE SEMANTIC_DIRTY SEMANTIC_INSERTED_MATCH SEMANTIC_PANEL_CLOSE SEMANTIC_RECOVERY SOURCE_READ CONTROL_PREPARE SAVE_ENABLED SEMANTIC_PICKER_FOREGROUND PICKER_ROOT SEMANTIC_PICKER_FILENAME SEMANTIC_PICKER_FILENAME_VALUE PICKER_SAVE SAVE_VERIFIED OUTPUT_DISCOVERY SEMANTIC_OUTPUT_GRANTS OUTPUT_READ OUTPUT_VERIFY ORIGINAL_UNCHANGED EVIDENCE_WRITE SEMANTIC_REVOKE_OUTPUT REOPEN_LAUNCH SEMANTIC_REOPEN_READONLY REOPEN_READY SEMANTIC_REOPEN_PANEL SEMANTIC_REOPEN_MATCH SEMANTIC_REOPEN_VISIBLE CLEANUP COMPLETE".split()},
  SAF:{
   "exactFixtureGrantNegativeThenPositive":SBASE+"SAF_GRANT_ABSENT SAF_NEGATIVE_READ SAF_GRANT_PRESENT SAF_POSITIVE_READ".split()+SEND,
   "grantedWriteRefusalDoesNotVerifyOrModifyOriginal":SBASE+"SAF_CREATE_OUTPUT SAF_SET_FAULT SAF_COPY SAF_GRANT_STILL_PRESENT SAF_OUTPUT_CHECK".split()+SEND,
@@ -21,8 +22,9 @@ SEQUENCES={
   "originalAndFileUriRefusedBeforeAnyWrite":SBASE+"SAF_GRANT_PRESENT SAF_REFUSE_ORIGINAL SAF_REFUSE_FILE".split()+SEND}}
 EXPECTED={k:set(v) for k,v in SEQUENCES.items()}
 LABELS={DOCX:{"a_standardRunnerDiscoveryAndExactIdentity":"Identity","b_exactGenericResolver":"Resolver","c_actualGrantedDocxVisibleEditSaveReopen":"Edit/save/reopen"},
+        SEMANTIC:{"actualSingleFindReplaceSaveCopyReopen":"Supplemental semantic edit/save/reopen"},
         SAF:{"exactFixtureGrantNegativeThenPositive":"Source grant","grantedWriteRefusalDoesNotVerifyOrModifyOriginal":"Write refusal","readbackMismatchAndNondeletableOutputNeverVerify":"Readback mismatch","revokedDestinationRefusedBeforeWrite":"Revoked destination","sameStagedBytesRetryInNewGrantedOutput":"Same-stage retry","originalAndFileUriRefusedBeforeAnyWrite":"Original/file URI refusal"}}
-REASONS=set("NONE ASSERTION_REJECTED SECURITY_DENIED IO_FAILURE REFLECTION_FAILURE INTERRUPTED UNEXPECTED_FAILURE ASSUMPTION_SKIPPED CONTEXT_MISSING EVIDENCE_UNAVAILABLE PACKAGE_MISMATCH NETWORK_PERMISSION_PRESENT APK_HASH_MISMATCH SIGNER_MISMATCH WEBVIEW_UNAVAILABLE RESOLVER_MISSING UNRELATED_RESOLVED LAUNCH_FAILED LAUNCH_SHELL_API_UNSUPPORTED LAUNCH_SHELL_IO LAUNCH_SHELL_PERMISSION LAUNCH_SHELL_COMPONENT LAUNCH_SHELL_REJECTED LAUNCH_SHELL_RESULT LAUNCH_SHELL_TIMEOUT LAUNCH_SHELL_OUTPUT_LIMIT HELPER_RECEIPT_DENIED HELPER_RECEIPT_UNAVAILABLE HELPER_RECEIPT_FAILED HELPER_ACK_TIMEOUT HELPER_INVALID_REQUEST HELPER_SOURCE_PREPARE_FAILED HELPER_CONTROL_GRANT_DENIED HELPER_CONTROL_GRANT_FAILED HELPER_TARGET_START_DENIED HELPER_TARGET_START_FAILED LAUNCH_SOURCE_GRANT_MISSING LAUNCH_SOURCE_READ_FAILED LAUNCH_SOURCE_READ_TIMEOUT LAUNCH_SOURCE_BYTES_MISMATCH EDITOR_FAILED EDITOR_READY_TIMEOUT DOCUMENT_NAME_MISSING NODE_TIMEOUT NODE_GEOMETRY CONTROL_MISSING CONTROL_DISABLED CONTROL_LABEL WEB_SURFACE_MISSING INPUT_FAILED PICKER_ROOT_MISSING SAVE_STATUS_ABSENT OUTPUT_COUNT OUTPUT_NAME_INVALID CONTENT_REJECTED ORIGINAL_CHANGED SOURCE_GRANT_MISMATCH DESTINATION_GRANT_MISMATCH GATE_RESULT_MISMATCH SAF_CONTROL_RECEIPT_FAILED SAF_CONTROL_ACK_TIMEOUT SAF_CONTROL_GRANT_MISSING SAF_PREPARE_FAILED SAF_SOURCE_MISMATCH SAF_STALE_GRANT".split())
+REASONS=set("NONE ASSERTION_REJECTED SECURITY_DENIED IO_FAILURE REFLECTION_FAILURE INTERRUPTED UNEXPECTED_FAILURE ASSUMPTION_SKIPPED CONTEXT_MISSING EVIDENCE_UNAVAILABLE PACKAGE_MISMATCH NETWORK_PERMISSION_PRESENT APK_HASH_MISMATCH SIGNER_MISMATCH WEBVIEW_UNAVAILABLE RESOLVER_MISSING UNRELATED_RESOLVED LAUNCH_FAILED LAUNCH_SHELL_API_UNSUPPORTED LAUNCH_SHELL_IO LAUNCH_SHELL_PERMISSION LAUNCH_SHELL_COMPONENT LAUNCH_SHELL_REJECTED LAUNCH_SHELL_RESULT LAUNCH_SHELL_TIMEOUT LAUNCH_SHELL_OUTPUT_LIMIT HELPER_RECEIPT_DENIED HELPER_RECEIPT_UNAVAILABLE HELPER_RECEIPT_FAILED HELPER_ACK_TIMEOUT HELPER_INVALID_REQUEST HELPER_SOURCE_PREPARE_FAILED HELPER_CONTROL_GRANT_DENIED HELPER_CONTROL_GRANT_FAILED HELPER_TARGET_START_DENIED HELPER_TARGET_START_FAILED LAUNCH_SOURCE_GRANT_MISSING LAUNCH_SOURCE_READ_FAILED LAUNCH_SOURCE_READ_TIMEOUT LAUNCH_SOURCE_BYTES_MISMATCH EDITOR_FAILED EDITOR_READY_TIMEOUT DOCUMENT_NAME_MISSING NODE_TIMEOUT NODE_GEOMETRY CONTROL_MISSING CONTROL_DISABLED CONTROL_LABEL WEB_SURFACE_MISSING INPUT_FAILED PICKER_ROOT_MISSING SAVE_STATUS_ABSENT OUTPUT_COUNT OUTPUT_NAME_INVALID CONTENT_REJECTED ORIGINAL_CHANGED SOURCE_GRANT_MISMATCH DESTINATION_GRANT_MISMATCH GATE_RESULT_MISMATCH SAF_CONTROL_RECEIPT_FAILED SAF_CONTROL_ACK_TIMEOUT SAF_CONTROL_GRANT_MISSING SAF_PREPARE_FAILED SAF_SOURCE_MISMATCH SAF_STALE_GRANT SEMANTIC_AX_UNAVAILABLE SEMANTIC_CONTROL_ABSENT SEMANTIC_CONTROL_AMBIGUOUS SEMANTIC_CONTROL_GEOMETRY SEMANTIC_CONTROL_DISABLED SEMANTIC_ACTION_UNAVAILABLE SEMANTIC_VALUE_MISMATCH SEMANTIC_ACTION_REJECTED SEMANTIC_NATIVE_TARGET SEMANTIC_IDENTITY_CHANGED SEMANTIC_MODE_UNAVAILABLE SEMANTIC_MODE_RESTORE".split())
 CASE_STATES={"NOT_STARTED","PASSED","FAILED","SKIPPED","INCOMPLETE","UNVERIFIED"}
 SUMMARY_REASONS=REASONS|{"NOT_STARTED","UNTRACED_FAILURE","INCOMPLETE","PROTOCOL_INVALID"}
 COMMANDS={"OK","TIMEOUT","ADB_COMMAND_EXIT"};RESULTS={"PASS","TEST_FAILURE","RUNNER_ERROR","PARSER_REFUSAL","TIMEOUT","ADB_COMMAND_EXIT"}
@@ -35,7 +37,7 @@ MAX_RAW=2*1024*1024;MAX_SUMMARY=8192
 def need(ok,msg="Instrumentation protocol refused"):
     if not ok:raise AssertionError(msg)
 
-def group(klass):return "DOCX" if klass==DOCX else "SAF"
+def group(klass):return "DOCX" if klass==DOCX else "SAF" if klass==SAF else "DOCX_SEMANTIC"
 def empty(klass,rc):
     return {"schema":1,"group":group(klass),"command":"OK" if rc==0 else "TIMEOUT" if rc==124 else "ADB_COMMAND_EXIT","result":"PARSER_REFUSAL","protocol":"UNAVAILABLE","passed":0,
             "cases":{n:{"state":"NOT_STARTED","stage":"NOT_STARTED","reason":"NOT_STARTED"} for n in SEQUENCES[klass]},
@@ -62,7 +64,7 @@ def native_summary(raw):
 def diagnose(raw,count,klass,rc=0,native=None):
     need(klass in EXPECTED and count==len(EXPECTED[klass]) and type(rc) is int and 0<=rc<=255)
     report=empty(klass,rc)
-    if klass==DOCX:report["native_state"],report["native_failure"]=native_summary(native)
+    if klass in (DOCX,SEMANTIC):report["native_state"],report["native_failure"]=native_summary(native)
     # Nothing from raw text may be returned except mapped enum values.
     if raw is None or len(raw)>MAX_RAW:
         report["result"]=report["command"] if rc else "PARSER_REFUSAL"
@@ -92,7 +94,7 @@ def diagnose(raw,count,klass,rc=0,native=None):
                 need(code==2 and set(bundle)==TRACE_KEYS and active is not None and trace_terminal is None)
                 need(bundle["office_protocol"]=="OFFICE_QA1" and bundle["office_group"]==group(klass) and bundle["office_case"]==active)
                 event,stage,reason=(bundle[k] for k in ("office_event","office_stage","office_reason"))
-                seq=SEQUENCES[klass][active];need(reason in REASONS)
+                seq=SEQUENCES[klass][active];need(reason in REASONS and (klass==SEMANTIC or not reason.startswith("SEMANTIC_")))
                 if event=="BEGIN":
                     need(index==-1 and stage==seq[0] and reason=="NONE");index=0
                     cases[active].update(stage=stage,reason="NONE")
@@ -173,7 +175,7 @@ def validate_summary(summary,klass):
     cases=summary["cases"];need(isinstance(cases,dict) and set(cases)==EXPECTED[klass])
     for case,data in cases.items():
         need(isinstance(data,dict) and set(data)=={"state","stage","reason"})
-        need(data["state"] in CASE_STATES and data["stage"] in set(SEQUENCES[klass][case])|{"NOT_STARTED"} and data["reason"] in SUMMARY_REASONS)
+        need(data["state"] in CASE_STATES and data["stage"] in set(SEQUENCES[klass][case])|{"NOT_STARTED"} and data["reason"] in SUMMARY_REASONS and (klass==SEMANTIC or not data["reason"].startswith("SEMANTIC_")))
         if data["state"]=="PASSED":need(data["stage"]=="COMPLETE" and data["reason"]=="NONE")
     need(type(summary["passed"]) is int and summary["passed"]==sum(v["state"]=="PASSED" for v in cases.values()))
     if summary["result"]=="PASS":need(summary["command"]=="OK" and summary["protocol"]=="COMPLETE" and summary["passed"]==len(EXPECTED[klass]))
@@ -188,7 +190,7 @@ def public_report(summary,klass):
     lines=[f"- {g} runner: {s['command']}; result {s['result']}; protocol {s['protocol']}"]
     for name in SEQUENCES[klass]:
         d=s["cases"][name];lines.append(f"- {g} {LABELS[klass][name]}: {d['state']} / {d['stage']} / {d['reason']}")
-    if klass==DOCX:lines.append(f"- DOCX native breadcrumb (diagnostic only): {s['native_state']} / {s['native_failure']}")
+    if klass in (DOCX,SEMANTIC):lines.append(f"- {g} native breadcrumb (diagnostic only): {s['native_state']} / {s['native_failure']}")
     return "\n".join(lines)
 
 def main(argv):

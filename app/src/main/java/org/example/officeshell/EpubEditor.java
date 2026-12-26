@@ -1,5 +1,5 @@
 package org.example.officeshell;
-import java.io.*;import java.nio.file.*;import java.nio.charset.*;import java.util.*;import java.util.regex.*;import java.util.zip.*;import java.time.*;import javax.xml.XMLConstants;import javax.xml.parsers.*;import javax.xml.transform.*;import javax.xml.transform.dom.DOMSource;import javax.xml.transform.stream.StreamResult;import org.w3c.dom.*;import org.xml.sax.InputSource;
+import java.io.*;import java.nio.file.*;import java.nio.ByteBuffer;import java.nio.channels.FileChannel;import java.nio.file.attribute.BasicFileAttributes;import java.nio.charset.*;import java.util.*;import java.util.regex.*;import java.util.zip.*;import java.time.*;import javax.xml.XMLConstants;import javax.xml.parsers.*;import javax.xml.transform.*;import javax.xml.transform.dom.DOMSource;import javax.xml.transform.stream.StreamResult;import org.w3c.dom.*;import org.xml.sax.InputSource;
 public final class EpubEditor {
  static final String X="http://www.w3.org/1999/xhtml",O="http://www.idpf.org/2007/opf",D="http://purl.org/dc/elements/1.1/",C="urn:oasis:names:tc:opendocument:xmlns:container";static final int MAX=4<<20,EXP=24<<20,ENTRY=8<<20;static final Pattern U=Pattern.compile("url\\(\\s*(['\"]?)([^'\"\\s)]+)\\1\\s*\\)",Pattern.CASE_INSENSITIVE);
  final LinkedHashMap<String,byte[]> files=new LinkedHashMap<>();final Path source;String opf,nav;
@@ -17,7 +17,86 @@ public final class EpubEditor {
  public void rename(String from,String to)throws Exception{transaction(()->{req(files.containsKey(from)&&!files.containsKey(to)&&safe(to)&&dir(from).equals(dir(to))&&from.substring(from.lastIndexOf('.')).equals(to.substring(to.lastIndexOf('.')))&&!from.equals(nav)&&!from.equals(opf),"Same-directory resource rename only");files.put(to,files.remove(from));Document op=get(opf);for(Element e:all(op,O,"item"))if(resolve(opf,e.getAttribute("href")).equals(from))e.setAttribute("href",relative(opf,to));put(opf,op);for(String p:new ArrayList<>(files.keySet())){if(p.endsWith(".xhtml")){Document d=get(p);boolean changed=false;var ns=d.getElementsByTagName("*");for(int i=0;i<ns.getLength();i++){Element e=(Element)ns.item(i);for(String a:List.of("href","src","poster"))if(e.hasAttribute(a)){String v=e.getAttribute(a);if(resolve(p,v).equals(from)){int h=v.indexOf('#');e.setAttribute(a,relative(p,to)+(h<0?"":v.substring(h)));changed=true;}}}if(changed)put(p,d);}else if(p.endsWith(".css")){String v=s(files.get(p));var m=U.matcher(v);StringBuffer out=new StringBuffer();boolean changed=false;while(m.find())if(resolve(p,m.group(2)).equals(from)){m.appendReplacement(out,Matcher.quoteReplacement("url('"+relative(p,to)+"')"));changed=true;}m.appendTail(out);if(changed)files.put(p,b(out.toString()));}}});}
  public void addChapter(String p,String id,String title,String content,boolean rtl)throws Exception{transaction(()->{req(safe(p)&&!files.containsKey(p)&&p.endsWith(".xhtml")&&id.matches("[A-Za-z][A-Za-z0-9_-]*"),"Invalid chapter");Document d=parse(b("<html xmlns='"+X+"' xml:lang='"+(rtl?"ar":"en")+"' dir='"+(rtl?"rtl":"ltr")+"'><head><title/></head><body><h1/><p/></body></html>"));one(d,X,"title").setTextContent(title);one(d,X,"h1").setTextContent(title);one(d,X,"p").setTextContent(content);put(p,d);Document op=get(opf);for(Element e:all(op,O,"item"))req(!e.getAttribute("id").equals(id),"Duplicate ID");Element e=op.createElementNS(O,"item");e.setAttribute("id",id);e.setAttribute("href",relative(opf,p));e.setAttribute("media-type","application/xhtml+xml");one(op,O,"manifest").appendChild(e);Element ref=op.createElementNS(O,"itemref");ref.setAttribute("idref",id);one(op,O,"spine").appendChild(ref);put(opf,op);Document n=get(nav);Element li=n.createElementNS(X,"li"),a=n.createElementNS(X,"a");a.setAttribute("href",relative(nav,p));a.setTextContent(title);li.appendChild(a);one(n,X,"ol").appendChild(li);put(nav,n);});}
  public void removeChapter(String p)throws Exception{transaction(()->{req(!p.equals(nav)&&files.containsKey(p),"Cannot remove nav");Document op=get(opf);String id=null;for(Element e:all(op,O,"item"))if(resolve(opf,e.getAttribute("href")).equals(p)){req(e.getAttribute("media-type").equals("application/xhtml+xml"),"Not chapter");id=e.getAttribute("id");e.getParentNode().removeChild(e);}req(id!=null,"Missing manifest item");for(Element e:all(op,O,"itemref"))if(e.getAttribute("idref").equals(id))e.getParentNode().removeChild(e);put(opf,op);Document n=get(nav);for(Element a:all(n,X,"a"))if(resolve(nav,a.getAttribute("href")).equals(p)){Node li=a.getParentNode();req("li".equals(li.getLocalName()),"Complex navigation");li.getParentNode().removeChild(li);}put(nav,n);files.remove(p);});}
- public void save(Path path)throws Exception{Path out=path.toAbsolutePath().normalize();req(!out.equals(source)&&!Files.exists(out),"New copy required");validate();Document op=get(opf);for(Element e:all(op,O,"meta"))if(e.getAttribute("property").equals("dcterms:modified"))e.setTextContent(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());put(opf,op);validate();Path tmp=Files.createTempFile(out.getParent(),".epub-stage-",".tmp");try{try(var z=new ZipOutputStream(Files.newOutputStream(tmp))){for(var en:files.entrySet()){ZipEntry e=new ZipEntry(en.getKey());if(en.getKey().equals("mimetype")){CRC32 crc=new CRC32();crc.update(en.getValue());e.setMethod(0);e.setSize(en.getValue().length);e.setCompressedSize(en.getValue().length);e.setCrc(crc.getValue());}z.putNextEntry(e);z.write(en.getValue());z.closeEntry();}}new EpubEditor(tmp);Files.createLink(out,tmp);}finally{Files.deleteIfExists(tmp);}}
+ public void save(Path path)throws Exception{saveVerifiedPrivateCopy(path);}
+ PrivateCopyProof saveVerifiedPrivateCopy(Path path)throws Exception{Path out=path.toAbsolutePath().normalize();req(!out.equals(source)&&!Files.exists(out,LinkOption.NOFOLLOW_LINKS),"New copy required");validate();Document op=get(opf);for(Element e:all(op,O,"meta"))if(e.getAttribute("property").equals("dcterms:modified"))e.setTextContent(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());put(opf,op);validate();Path tmp=Files.createTempFile(out.getParent(),".epub-stage-",".tmp");try{try(var z=new ZipOutputStream(Files.newOutputStream(tmp))){for(var en:files.entrySet()){ZipEntry e=new ZipEntry(en.getKey());if(en.getKey().equals("mimetype")){CRC32 crc=new CRC32();crc.update(en.getValue());e.setMethod(0);e.setSize(en.getValue().length);e.setCompressedSize(en.getValue().length);e.setCrc(crc.getValue());}z.putNextEntry(e);z.write(en.getValue());z.closeEntry();}}return publishVerifiedPrivateCopy(tmp,out);}finally{Files.deleteIfExists(tmp);}}
+ /** No hardlinks: Android untrusted apps cannot link even app-private files.
+  * The exclusively created destination is only an unpublished private stage;
+  * callers must not consume it until complete, synced, byte-verified and
+  * structurally verified. RecoveryStore/SAF commit gates remain separate.
+  */
+ static PrivateCopyProof publishVerifiedPrivateCopy(Path candidate,Path destination)throws Exception {
+  Path in=candidate.toAbsolutePath().normalize(),out=destination.toAbsolutePath().normalize();
+  req(!in.equals(out),"New copy required");
+  BasicFileAttributes input=Files.readAttributes(in,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+  req(input.isRegularFile()&&input.size()>0&&input.size()<=MAX,"Private EPUB stage size or identity");
+  new EpubEditor(in);
+  byte[] expected=new byte[(int)input.size()];
+  try(DataInputStream stream=new DataInputStream(Files.newInputStream(in,LinkOption.NOFOLLOW_LINKS))){
+   stream.readFully(expected);if(stream.read()!=-1)throw new IOException("Private EPUB stage length changed");
+  }
+  // CREATE_NEW, never truncate, replace, follow a destination symlink, or
+  // fall back to a permissive move. Combined existence check + exclusive
+  // creation is atomic with respect to competing creators.
+  try(FileChannel channel=FileChannel.open(out,StandardOpenOption.CREATE_NEW,StandardOpenOption.READ,StandardOpenOption.WRITE)){
+   BasicFileAttributes created=Files.readAttributes(out,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+   Object owner=created.fileKey();
+   if(!created.isRegularFile()||owner==null||created.size()!=0||channel.size()!=0)throw new IOException("Private EPUB output identity unavailable");
+   // The pathname is not descriptor-bound. A failed copy is never published
+   // or unlinked here; the caller owns a private staging directory.
+   ByteBuffer data=ByteBuffer.wrap(expected);
+    while(data.hasRemaining())if(channel.write(data)<=0)throw new IOException("Private EPUB write stalled");
+    channel.force(true);
+    verifyCopyBytes(channel,expected);
+    requireOwnedRegular(out,owner,expected.length);
+    // Independent actual path readback must not follow a replacement symlink.
+    try(FileChannel reopened=FileChannel.open(out,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS)){verifyCopyBytes(reopened,expected);}
+    requireOwnedRegular(out,owner,expected.length);
+    new EpubEditor(out);
+    requireOwnedRegular(out,owner,expected.length);
+    try(FileChannel reopened=FileChannel.open(out,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS)){verifyCopyBytes(reopened,expected);}
+    requireOwnedRegular(out,owner,expected.length);
+    return new PrivateCopyProof(owner,java.security.MessageDigest.getInstance("SHA-256").digest(expected));
+
+  }
+ }
+ static final class PrivateCopyProof {
+  final Object key;private final byte[] digest;
+  PrivateCopyProof(Object key,byte[] digest){this.key=key;this.digest=digest.clone();}
+  boolean matches(byte[] bytes)throws java.security.NoSuchAlgorithmException{return java.security.MessageDigest.isEqual(digest,java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}
+ }
+ /** Disposal of a previously verified copy in the synchronized app-private
+  * session directory. Check recorded identity; no recursive cleanup. */
+ static boolean deleteOwnedPrivateCopy(Path path,Object key)throws IOException {
+  if(key==null)return false;
+  try{
+   BasicFileAttributes current=Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+   if(!current.isRegularFile()||!key.equals(current.fileKey()))return false;
+   Files.delete(path);return true;
+  }catch(NoSuchFileException absent){return false;}
+ }
+ static byte[] readOwnedPrivateCopy(Path path,Object key)throws IOException {
+  BasicFileAttributes current=Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+  long length=current.size();
+  if(key==null||!current.isRegularFile()||!key.equals(current.fileKey())||length<=0||length>MAX)throw new IOException("Private EPUB retained identity or size changed");
+  byte[] bytes=new byte[(int)length];
+  try(DataInputStream stream=new DataInputStream(Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS))){
+   stream.readFully(bytes);if(stream.read()!=-1)throw new IOException("Private EPUB retained length changed");
+  }
+  requireOwnedRegular(path,key,length);return bytes;
+ }
+ private static void requireOwnedRegular(Path path,Object key,long length)throws IOException {
+  BasicFileAttributes current=Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+  if(!current.isRegularFile()||!key.equals(current.fileKey())||current.size()!=length)throw new IOException("Private EPUB output identity or length changed");
+ }
+ private static void verifyCopyBytes(FileChannel channel,byte[] expected)throws IOException {
+  channel.position(0);ByteBuffer chunk=ByteBuffer.allocate(8192);int offset=0;
+  while(offset<expected.length){chunk.clear();chunk.limit(Math.min(chunk.capacity(),expected.length-offset));int n=channel.read(chunk);
+   if(n<=0)throw new IOException("Private EPUB readback short or stalled");
+   for(int i=0;i<n;i++)if(chunk.get(i)!=expected[offset+i])throw new IOException("Private EPUB readback differs");
+   offset+=n;
+  }
+  chunk.clear();chunk.limit(1);if(channel.read(chunk)!=-1)throw new IOException("Private EPUB readback has extra bytes");
+ }
  public List<String> chapters()throws Exception {Document d=get(opf);Map<String,String> m=new HashMap<>();for(Element e:all(d,O,"item"))if(e.getAttribute("media-type").equals("application/xhtml+xml"))m.put(e.getAttribute("id"),resolve(opf,e.getAttribute("href")));List<String> out=new ArrayList<>();for(Element e:all(d,O,"itemref")){String p=m.get(e.getAttribute("idref"));req(p!=null&&!p.equals(nav),"Only XHTML chapters supported");out.add(p);}return out;}
  public List<String> resources()throws Exception {Document d=get(opf);List<String> out=new ArrayList<>();for(Element e:all(d,O,"item")){String p=resolve(opf,e.getAttribute("href"));if(!p.equals(nav))out.add(p);}return out;}
  public String bookTitle()throws Exception{return one(get(opf),D,"title").getTextContent();}

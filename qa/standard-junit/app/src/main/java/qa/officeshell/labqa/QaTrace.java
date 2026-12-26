@@ -12,7 +12,7 @@ import java.util.Set;
 /** Fixed, small diagnostic vocabulary carried in standard instrumentation status bundles.
  * No exception messages, user data, file paths, URLs, hashes, screenshots or hierarchy text. */
 final class QaTrace extends TestWatcher {
-    enum Group { DOCX, SAF }
+    enum Group { DOCX, SAF, DOCX_SEMANTIC }
     enum Stage {
         CASE_START, SETUP_CONTEXT, SETUP_EVIDENCE, IDENTITY_PACKAGE, IDENTITY_PERMISSIONS,
         IDENTITY_APK, IDENTITY_SIGNER, IDENTITY_WEBVIEW, RESOLVE_EXACT, RESOLVE_GENERIC,
@@ -24,6 +24,10 @@ final class QaTrace extends TestWatcher {
         SAF_GRANT_PRESENT, SAF_POSITIVE_READ, SAF_CREATE_OUTPUT, SAF_SET_FAULT, SAF_COPY,
         SAF_GRANT_STILL_PRESENT, SAF_OUTPUT_CHECK, SAF_REVOKE, SAF_RETRY_MODE, SAF_RETRY_CREATE,
         SAF_RETRY_COPY, SAF_RETRY_VERIFY, SAF_REFUSE_ORIGINAL, SAF_REFUSE_FILE, BODY_COMPLETE,
+        SEMANTIC_CLEAN_SOURCE, SEMANTIC_PANEL_OPEN, SEMANTIC_ABSENT_TOKEN, SEMANTIC_MATCH, SEMANTIC_REPLACEMENT, SEMANTIC_REPLACE_ONCE,
+        SEMANTIC_DIRTY, SEMANTIC_INSERTED_MATCH, SEMANTIC_PANEL_CLOSE, SEMANTIC_RECOVERY, SEMANTIC_PICKER_FOREGROUND,
+        SEMANTIC_PICKER_FILENAME, SEMANTIC_PICKER_FILENAME_VALUE, SEMANTIC_OUTPUT_GRANTS, SEMANTIC_REVOKE_OUTPUT,
+        SEMANTIC_REOPEN_READONLY, SEMANTIC_REOPEN_PANEL, SEMANTIC_REOPEN_MATCH, SEMANTIC_REOPEN_VISIBLE,
         CLEANUP, COMPLETE
     }
     enum Reason {
@@ -39,9 +43,13 @@ final class QaTrace extends TestWatcher {
         WEB_SURFACE_MISSING, INPUT_FAILED, PICKER_ROOT_MISSING, SAVE_STATUS_ABSENT,
         OUTPUT_COUNT, OUTPUT_NAME_INVALID, CONTENT_REJECTED, ORIGINAL_CHANGED, SOURCE_GRANT_MISMATCH,
         DESTINATION_GRANT_MISMATCH, GATE_RESULT_MISMATCH, SAF_CONTROL_RECEIPT_FAILED, SAF_CONTROL_ACK_TIMEOUT,
-        SAF_CONTROL_GRANT_MISSING, SAF_PREPARE_FAILED, SAF_SOURCE_MISMATCH, SAF_STALE_GRANT
+        SAF_CONTROL_GRANT_MISSING, SAF_PREPARE_FAILED, SAF_SOURCE_MISMATCH, SAF_STALE_GRANT,
+        SEMANTIC_AX_UNAVAILABLE, SEMANTIC_CONTROL_ABSENT, SEMANTIC_CONTROL_AMBIGUOUS, SEMANTIC_CONTROL_GEOMETRY,
+        SEMANTIC_CONTROL_DISABLED, SEMANTIC_ACTION_UNAVAILABLE, SEMANTIC_VALUE_MISMATCH, SEMANTIC_ACTION_REJECTED, SEMANTIC_NATIVE_TARGET, SEMANTIC_IDENTITY_CHANGED,
+        SEMANTIC_MODE_UNAVAILABLE, SEMANTIC_MODE_RESTORE
     }
     private static final Set<String> DOCX=Set.of("a_standardRunnerDiscoveryAndExactIdentity","b_exactGenericResolver","c_actualGrantedDocxVisibleEditSaveReopen");
+    private static final Set<String> DOCX_SEMANTIC=Set.of("actualSingleFindReplaceSaveCopyReopen");
     private static final Set<String> SAF=Set.of("exactFixtureGrantNegativeThenPositive","grantedWriteRefusalDoesNotVerifyOrModifyOriginal","readbackMismatchAndNondeletableOutputNeverVerify","revokedDestinationRefusedBeforeWrite","sameStagedBytesRetryInNewGrantedOutput","originalAndFileUriRefusedBeforeAnyWrite");
     private final Group group;
     private String method;
@@ -57,7 +65,7 @@ final class QaTrace extends TestWatcher {
     }
     @Override protected void starting(Description description){
         method=description.getMethodName();
-        if(!(group==Group.DOCX?DOCX:SAF).contains(method))throw new AssertionError("Unexpected QA test method");
+        if(!(group==Group.DOCX?DOCX:group==Group.SAF?SAF:DOCX_SEMANTIC).contains(method))throw new AssertionError("Unexpected QA test method");
         active=true;current=Stage.CASE_START;send("BEGIN",Reason.NONE);
     }
     void stage(Stage stage){

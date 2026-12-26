@@ -63,6 +63,34 @@ class Protocol(unittest.TestCase):
     def test_case_sequence_matches_java_enum_inventory(self):
         source=HERE.parent.parent/"qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java"
         text=source.read_text();stages=set(re.findall(r"\b[A-Z][A-Z_]+\b",text.split("enum Stage {",1)[1].split("}",1)[0]));reasons=set(re.findall(r"\b[A-Z][A-Z_]+\b",text.split("enum Reason {",1)[1].split("}",1)[0]));self.assertEqual(stages,{s for cases in v.SEQUENCES.values() for seq in cases.values() for s in seq});self.assertEqual(reasons,v.REASONS)
+    def test_semantic_isolated_group_and_exact_sequence(self):
+        k=v.SEMANTIC;n=next(iter(v.SEQUENCES[k]));s=v.verify(good(k),1,k)
+        self.assertEqual(s["group"],"DOCX_SEMANTIC")
+        self.assertEqual(s["passed"],1)
+        self.assertEqual(len(v.EXPECTED[v.DOCX]),3)
+        with self.assertRaises(AssertionError):v.verify(good(k),3,v.DOCX)
+        with self.assertRaises(AssertionError):v.verify(good(v.DOCX),1,k)
+        self.assertNotEqual(v.diagnose(good(k),1,k,1)["result"],"PASS")
+        for stage in ("SEMANTIC_REPLACE_ONCE","SEMANTIC_RECOVERY","SEMANTIC_OUTPUT_GRANTS","SEMANTIC_REOPEN_READONLY","SEMANTIC_REOPEN_VISIBLE"):
+            raw=good(k).replace(trace(k,n,"STAGE",stage),"",1)
+            self.assertEqual(v.diagnose(raw,1,k)["protocol"],"INVALID")
+        for reason in ("SEMANTIC_AX_UNAVAILABLE","SEMANTIC_CONTROL_AMBIGUOUS","SEMANTIC_ACTION_REJECTED","SEMANTIC_NATIVE_TARGET","SEMANTIC_IDENTITY_CHANGED","SEMANTIC_MODE_UNAVAILABLE","SEMANTIC_MODE_RESTORE"):
+            raw=case(k,n,"SEMANTIC_REPLACE_ONCE",reason)+"FAILURES!!!\nINSTRUMENTATION_CODE: -1\n"
+            s=v.diagnose(raw,1,k);self.assertEqual(s["result"],"TEST_FAILURE");self.assertEqual(s["passed"],0)
+            self.assertEqual(s["cases"][n]["reason"],reason)
+        a=next(iter(v.SEQUENCES[v.DOCX]))
+        raw=case(v.DOCX,a,"SETUP_CONTEXT","SEMANTIC_AX_UNAVAILABLE")+"FAILURES!!!\nINSTRUMENTATION_CODE: -1\n"
+        self.assertEqual(v.diagnose(raw,3,v.DOCX)["protocol"],"INVALID")
+        report=v.diagnose(case(v.DOCX,a,"SETUP_CONTEXT","NODE_TIMEOUT"),3,v.DOCX)
+        report["cases"][a]["reason"]="SEMANTIC_AX_UNAVAILABLE"
+        with self.assertRaises(AssertionError):v.validate_summary(report,v.DOCX)
+        runner=(HERE/"run-public-qa.sh").read_text()
+        self.assertIn("run_runtime docx qa.officeshell.labqa.DocxSmokeTest 3",runner)
+        self.assertEqual(runner.count('local klass=qa.officeshell.labqa.DocxSemanticRoundTripTest'),1)
+        self.assertEqual(runner.count('\nrun_semantic_runtime\n'),1)
+        self.assertIn('"$WORK/semantic-test.txt" 1 "$klass"',runner)
+        source=HERE.parent.parent/"qa/standard-junit/app/src/main/java/qa/officeshell/labqa/DocxSemanticRoundTripTest.java"
+        self.assertIn('"semantic-edited-output.docx"',source.read_text())
     def test_real_shell_function_with_fake_adb(self):
         script=(HERE/"run-public-qa.sh").read_text();fn=script.split("run_runtime(){",1)[1].split("\n}\nPHASE=visible_docx",1)[0];fn="run_runtime(){"+fn+"\n}\n"
         with tempfile.TemporaryDirectory() as td:

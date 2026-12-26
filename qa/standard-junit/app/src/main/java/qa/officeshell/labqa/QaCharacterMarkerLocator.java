@@ -216,7 +216,7 @@ final class QaCharacterMarkerLocator {
     }
     /** Reject any higher-layer visible window intersecting the exact range. Default display only. */
     private static boolean windowClear(UiAutomation automation,Result result){return windowClear(automation,result.window,result.hit.range,1f,false);}
-    private static boolean windowClear(UiAutomation automation,int window,QaExactMarkerGeometry.Box range,float pad,boolean requireActive){
+    static boolean windowClear(UiAutomation automation,int window,QaExactMarkerGeometry.Box range,float pad,boolean requireActive){
         List<AccessibilityWindowInfo> windows=automation.getWindows();if(windows==null||windows.isEmpty())return false;
         try{
             AccessibilityWindowInfo target=null;for(AccessibilityWindowInfo w:windows)if(w.getId()==window){if(target!=null)return false;target=w;}

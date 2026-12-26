@@ -86,11 +86,27 @@
     ],
     [
       "org.example.officeshell.EpubSessionTest",
+      "emptyUnfinishedPrivateSaveCanRetryAfterSourceRestored"
+    ],
+    [
+      "org.example.officeshell.EpubSessionTest",
+      "exclusivePublicationRejectsExistingSymlinkAndConcurrentDestination"
+    ],
+    [
+      "org.example.officeshell.EpubSessionTest",
       "invalidEditRollsBackAndInputLimits"
     ],
     [
       "org.example.officeshell.EpubSessionTest",
       "noOpAndFailedReadbackRecovery"
+    ],
+    [
+      "org.example.officeshell.EpubSessionTest",
+      "retainedCopyRejectsReplacementSymlinkAndChangedBytesWithoutDeletingThem"
+    ],
+    [
+      "org.example.officeshell.EpubSessionTest",
+      "verifiedPrivateCopyRegeneratesAfterCacheEviction"
     ],
     [
       "org.example.officeshell.ImportPolicyTest",
@@ -471,6 +487,10 @@
     [
       "org.example.officeshell.recovery.TabSessionManagerTest",
       "twentyTabCapAndExplicitConfirmedDiscardFreesSpace"
+    ],
+    [
+      "org.example.officeshell.recovery.V6RecoveryTest",
+      "actualEpubApplyFlushVerifiedCopyAndReopenThroughCoordinator"
     ],
     [
       "org.example.officeshell.recovery.V6RecoveryTest",

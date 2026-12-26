@@ -5,7 +5,7 @@
     {
       "path": "tools/web-assets/candidate/ASSET-SHA256SUMS",
       "bytes": 6727,
-      "sha256": "3b53a673a43957ed74a3bfe1ac02adc4d4af19b2046e0852e16343451960e9fc"
+      "sha256": "676fd93f2abf09c459af403b8125e1743522e26d085f21b7d24d992c91f7b3c4"
     },
     {
       "path": "tools/web-assets/candidate/ATTRIBUTION.md",
@@ -25,7 +25,7 @@
     {
       "path": "tools/web-assets/candidate/RUNTIME-GRAPH.json",
       "bytes": 10746,
-      "sha256": "4621f71f21575eef21c1f995220969e220268f561ff1d5a1cf17ed74826859be"
+      "sha256": "fd117f4469fd30d88edaf105d3a92c16b9e7de442ba7f3ba812aeabed7821ed8"
     },
     {
       "path": "tools/web-assets/candidate/SBOM-runtime-candidate.json",
@@ -39,8 +39,8 @@
     },
     {
       "path": "tools/web-assets/candidate/native-status.css",
-      "bytes": 1329,
-      "sha256": "82a9013eb1d2ffc9b408e1627743f1f1bdc93c83d639d1db105294180afec3ec"
+      "bytes": 2112,
+      "sha256": "60dd98eda24b4673d0e4a6f08ea1f4f5cde4f2328f24703a7ce053b8f77907aa"
     },
     {
       "path": "tools/web-assets/candidate/native-viewport.js",

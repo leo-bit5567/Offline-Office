@@ -1,10 +1,16 @@
 package org.example.officeshell
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 class EpubSession private constructor(private val stage:File, private val model:EpubEditor, private val dir:File):DocumentSession {
  override val family=Family.EPUB
  private var modified=false
- private var retained:File?=null
+ private data class Retained(val file:File,val proof:EpubEditor.PrivateCopyProof,val directoryOwner:Any)
+ private var retained:Retained?=null
+ private data class Unfinished(val directory:File,val owner:Any?)
+ private var unfinished:Unfinished?=null
  companion object {
   const val LIMIT=4*1024*1024
   const val MIME="application/epub+zip"
@@ -22,21 +28,75 @@ class EpubSession private constructor(private val stage:File, private val model:
  @Synchronized fun edit(operation:String,chapter:String?,a:String,b:String,c:String,d:String,rtl:Boolean):Snapshot {
   var selected=chapter
   when(operation){"Replace text"->model.replaceText(requireNotNull(chapter),a,b);"Rename resource"->{model.rename(a,b);if(chapter==a)selected=b};"Add chapter"->{model.addChapter(a,b,c,d,rtl);selected=a};"Remove chapter"->{model.removeChapter(requireNotNull(chapter));selected=null};"Book title"->model.title(a);"Replace CSS"->model.css(a,b);else->error("Unknown operation")}
-  modified=true;retained?.delete();retained=null
+  modified=true;deleteRetained()
   return snapshot(selected)
  }
  @Synchronized fun stylesheet(path:String)=model.stylesheet(path)
  @Synchronized fun originalBytes()=stage.readBytes()
  @Synchronized fun export():ByteArray {
-  retained?.takeIf{it.isFile}?.let{return it.readBytes()}
-  val dest=File.createTempFile("epub-output-",".epub",dir);require(dest.delete());try{
-   if(modified)model.save(dest.toPath()) else stage.copyTo(dest)
-   java.io.FileOutputStream(dest,true).use{it.fd.sync()}
-   require(dest.length() in 1..LIMIT.toLong());EpubEditor(dest.toPath());retained=dest;return dest.readBytes()
-  }catch(e:Exception){dest.delete();throw e}
+  retained?.let{copy->
+   val parent=copy.file.parentFile.toPath()
+   if(Files.notExists(parent,LinkOption.NOFOLLOW_LINKS)){
+    // Android cache may legitimately be evicted; no old path is reused.
+    retained=null
+   }else{
+    require(sameOwnedDirectory(copy.file,copy.directoryOwner)){"Private EPUB output directory changed"}
+    if(Files.notExists(copy.file.toPath(),LinkOption.NOFOLLOW_LINKS)){
+     retained=null
+     // Clean only the empty, recorded private directory in normal app ownership.
+     try{if(sameOwnedDirectory(copy.file,copy.directoryOwner))Files.delete(parent)}catch(_:Exception){}
+    }else{
+     val bytes=EpubEditor.readOwnedPrivateCopy(copy.file.toPath(),copy.proof.key)
+     require(copy.proof.matches(bytes)){"Private EPUB retained bytes changed"};return bytes
+    }
+   }
+  }
+  // An incomplete copy was never exposed. Reuse only a confirmed empty
+  // directory already allocated by this session; otherwise refuse another
+  // allocation while that unfinished directory exists.
+  val previous=unfinished
+  val ownedDir=if(previous==null||Files.notExists(previous.directory.toPath(),LinkOption.NOFOLLOW_LINKS)){
+   Files.createTempDirectory(dir.toPath(),"epub-output-").toFile().also{unfinished=Unfinished(it,null)}
+  }else{
+   val path=previous.directory.toPath()
+   val attrs=Files.readAttributes(path,BasicFileAttributes::class.java,LinkOption.NOFOLLOW_LINKS)
+   require(previous.owner!=null&&attrs.isDirectory&&attrs.fileKey()==previous.owner&&
+       Files.notExists(path.resolve("copy.epub"),LinkOption.NOFOLLOW_LINKS)&&
+       Files.newDirectoryStream(path).use{!it.iterator().hasNext()}){
+    "Unfinished private EPUB copy remains; reopen the recovered document to retry."
+   }
+   previous.directory
+  }
+  // Each private output directory belongs only to this synchronized session;
+  // no partial candidate is exposed to the document provider.
+  val directoryAttrs=Files.readAttributes(ownedDir.toPath(),BasicFileAttributes::class.java,LinkOption.NOFOLLOW_LINKS)
+  val directoryOwner=checkNotNull(directoryAttrs.fileKey()){ "Private EPUB output directory identity unavailable" }
+  require(directoryAttrs.isDirectory){"Private EPUB output directory unavailable"}
+  if(previous!=null&&ownedDir==previous.directory)require(previous.owner==directoryOwner){"Private EPUB output directory changed"}
+  unfinished=Unfinished(ownedDir,directoryOwner)
+  val dest=File(ownedDir,"copy.epub")
+  val verified=if(modified)model.saveVerifiedPrivateCopy(dest.toPath()) else EpubEditor.publishVerifiedPrivateCopy(stage.toPath(),dest.toPath())
+  require(sameOwnedDirectory(dest,directoryOwner)){"Private EPUB output directory changed"}
+  val bytes=EpubEditor.readOwnedPrivateCopy(dest.toPath(),verified.key)
+  require(verified.matches(bytes)){"Private EPUB output bytes changed"}
+  EpubEditor(dest.toPath());retained=Retained(dest,verified,directoryOwner);unfinished=null;return bytes
  }
- @Synchronized fun verifiedExport(){retained?.delete();retained=null}
- @Synchronized override fun close(){retained?.delete();retained=null;stage.delete()}
+ private fun sameOwnedDirectory(file:File,owner:Any):Boolean{
+  val current=Files.readAttributes(file.parentFile.toPath(),BasicFileAttributes::class.java,LinkOption.NOFOLLOW_LINKS)
+  return current.isDirectory&&current.fileKey()==owner
+ }
+ private fun deleteOwnedStage(file:File,proof:EpubEditor.PrivateCopyProof?,directoryOwner:Any){
+  // No recursive directory deletion; once the original descriptor is closed,
+  // require exact retained digest as well as identity before removing bytes.
+  try{
+   if(!sameOwnedDirectory(file,directoryOwner))return
+   if(proof!=null){val bytes=EpubEditor.readOwnedPrivateCopy(file.toPath(),proof.key);if(proof.matches(bytes))EpubEditor.deleteOwnedPrivateCopy(file.toPath(),proof.key)}
+   if(sameOwnedDirectory(file,directoryOwner))Files.delete(file.parentFile.toPath())
+  }catch(_:Exception){ /* leave absent, replaced, changed or nonempty stage rather than remove unrelated bytes */ }
+ }
+ private fun deleteRetained(){retained?.let{deleteOwnedStage(it.file,it.proof,it.directoryOwner)};retained=null}
+ @Synchronized fun verifiedExport(){deleteRetained()}
+ @Synchronized override fun close(){deleteRetained();stage.delete()}
  object Readback {
   fun verify(expected:ByteArray,input:InputStream){input.use{stream->val chunk=ByteArray(8192);var offset=0;while(true){val n=stream.read(chunk);if(n<0)break;if(n==0)error("Readback stalled");require(offset+n<=expected.size){"Provider returned extra bytes"};for(i in 0 until n)require(chunk[i]==expected[offset+i]){"Provider readback differs"};offset+=n};require(offset==expected.size){"Provider returned incomplete copy"}}}
  }

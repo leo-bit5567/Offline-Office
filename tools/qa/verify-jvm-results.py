@@ -4,15 +4,15 @@ import hashlib,json,sys,xml.etree.ElementTree as ET
 from pathlib import Path
 
 def verify(directory,inventory):
-    # The exact 120 reviewed names match the native lane's independently
-    # approved recovery delta; neither count alone nor a substituted name is evidence.
+    # The exact 125 reviewed names match the native lane's independently
+    # approved recovery and ordinary EPUB save deltas; neither count alone nor a substituted name is evidence.
     if not inventory.is_file() or inventory.is_symlink():raise ValueError("wrong reviewed inventory")
     raw=inventory.read_bytes()
-    if hashlib.sha256(raw).hexdigest()!="08dbf895a173dabcfe8af678192f8048b5190c9fda2fdd450e5024a26cc4ec1c":raise ValueError("wrong reviewed inventory")
+    if hashlib.sha256(raw).hexdigest()!="942e8dbf64d913aeacaa86937110821b386374c3e93b4405ffb85ae3cf6293a9":raise ValueError("wrong reviewed inventory")
     d=json.loads(raw)
     expected={tuple(t) for t in d["expected"]}
     omitted={tuple(t) for t in d["omitted_browser_fixture_tests"]}
-    if len(d["expected"])!=120 or len(expected)!=120 or len(d["omitted_browser_fixture_tests"])!=2 or len(omitted)!=2 or expected & omitted:raise ValueError("wrong reviewed inventory")
+    if len(d["expected"])!=125 or len(expected)!=125 or len(d["omitted_browser_fixture_tests"])!=2 or len(omitted)!=2 or expected & omitted:raise ValueError("wrong reviewed inventory")
     found=set()
     files=list(directory.glob("TEST-*.xml"))
     if not files:raise ValueError("no test evidence")

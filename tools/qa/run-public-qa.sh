@@ -17,6 +17,10 @@ PASSED_JVM=0
 PASSED_DOCX=0
 PASSED_SAF=0
 PASSED_INDEPENDENT=0
+PASSED_SEMANTIC=0
+PASSED_SEMANTIC_INDEPENDENT=0
+SEMANTIC_COMMAND=not_run
+SEMANTIC_PARSER=not_run
 ACCEL=0
 DISPLAY_PROFILE=not_run
 GRADLE_SUBSTAGE=not_applicable
@@ -44,7 +48,7 @@ CHECKPOINT_SIGNAL=""
 qa_allowed(){
  [[ $# == 2 ]] || return 1
  case "$1:$2" in
-  phase:review|phase:kvm_preflight|phase:provider_sdk_license|phase:source_copy|phase:verified_web_tools|phase:fixture_generation|phase:web_asset_build|phase:deckcraft_build|phase:pdf_build|phase:stage_assets|phase:android_build_tools|phase:gradle_build|phase:sign_disposable|phase:emulator_tools|phase:emulator_boot|phase:emulator_display_profile|phase:emulator_postboot|phase:install|phase:visible_docx|phase:independent_export|phase:saf_initialization|phase:saf_faults|phase:docx_failure_saf_completed|phase:complete) return 0;;
+  phase:review|phase:kvm_preflight|phase:provider_sdk_license|phase:source_copy|phase:verified_web_tools|phase:fixture_generation|phase:web_asset_build|phase:deckcraft_build|phase:pdf_build|phase:stage_assets|phase:android_build_tools|phase:gradle_build|phase:sign_disposable|phase:emulator_tools|phase:emulator_boot|phase:emulator_display_profile|phase:emulator_postboot|phase:install|phase:visible_docx|phase:independent_export|phase:saf_initialization|phase:saf_faults|phase:semantic_initialization|phase:semantic_runtime|phase:semantic_independent_export|phase:docx_failure_saf_completed|phase:complete) return 0;;
   gradle:disk_before_gradle|gradle:app_gradle|gradle:verify_jvm|gradle:runner_gradle|gradle:verify_apk_paths|gradle:complete) return 0;;
   deck:deck_space|deck:tool_install|deck:prepare_launch|deck:build_launch|deck:asset_checksum|deck:stage_copy|deck:asset_lock_verify|deck:deck_cleanup|deck:complete) return 0;;
   fixture:venv|fixture:pip_install|fixture:generate|fixture:verify) return 0;;
@@ -76,7 +80,7 @@ qa_phase(){
  # Explicit normal/independent-continuation path; a malformed transition is
  # ignored, never used to override actual PHASE or the release gate.
  case "$CHECKPOINT_PHASE:$1" in
-  :review|review:kvm_preflight|kvm_preflight:provider_sdk_license|provider_sdk_license:source_copy|source_copy:verified_web_tools|verified_web_tools:fixture_generation|fixture_generation:web_asset_build|web_asset_build:deckcraft_build|deckcraft_build:pdf_build|pdf_build:stage_assets|stage_assets:android_build_tools|android_build_tools:gradle_build|gradle_build:sign_disposable|sign_disposable:emulator_tools|emulator_tools:emulator_boot|emulator_boot:emulator_display_profile|emulator_display_profile:emulator_boot|emulator_display_profile:emulator_postboot|emulator_postboot:install|install:visible_docx|visible_docx:independent_export|visible_docx:saf_initialization|independent_export:saf_initialization|saf_initialization:saf_faults|saf_faults:docx_failure_saf_completed|saf_faults:complete) ;;
+  :review|review:kvm_preflight|kvm_preflight:provider_sdk_license|provider_sdk_license:source_copy|source_copy:verified_web_tools|verified_web_tools:fixture_generation|fixture_generation:web_asset_build|web_asset_build:deckcraft_build|deckcraft_build:pdf_build|pdf_build:stage_assets|stage_assets:android_build_tools|android_build_tools:gradle_build|gradle_build:sign_disposable|sign_disposable:emulator_tools|emulator_tools:emulator_boot|emulator_boot:emulator_display_profile|emulator_display_profile:emulator_boot|emulator_display_profile:emulator_postboot|emulator_postboot:install|install:visible_docx|visible_docx:independent_export|visible_docx:saf_initialization|independent_export:saf_initialization|saf_initialization:saf_faults|saf_faults:semantic_initialization|semantic_initialization:semantic_runtime|semantic_runtime:semantic_independent_export|semantic_independent_export:docx_failure_saf_completed|semantic_independent_export:complete) ;;
   *) return 0;;
  esac
  qa_close_substage
@@ -87,7 +91,7 @@ qa_phase(){
 qa_substage(){
  [[ $# == 2 ]] && qa_allowed "$1" "$2" || return 0
  case "$CHECKPOINT_PHASE:$1" in
-  gradle_build:gradle|deckcraft_build:deck|fixture_generation:fixture|web_asset_build:web|pdf_build:pdf|sign_disposable:sign|emulator_boot:boot|install:install|independent_export:export) ;;
+  gradle_build:gradle|deckcraft_build:deck|fixture_generation:fixture|web_asset_build:web|pdf_build:pdf|sign_disposable:sign|emulator_boot:boot|install:install|independent_export:export|semantic_independent_export:export) ;;
   *) return 0;;
  esac
  if [[ "$CHECKPOINT_DOMAIN" == "$1" && "$CHECKPOINT_STAGE" == "$2" ]];then return 0;fi
@@ -116,6 +120,7 @@ finish(){
  local deck_stage=not_applicable marker="" gradle_stage=not_applicable gradle_category=not_applicable
  local gradle_detail="- Gradle verification detail: not_applicable"
  local runtime_docx="- DOCX runner diagnostics: $DOCX_COMMAND / $DOCX_PARSER" runtime_saf="- SAF runner diagnostics: $SAF_COMMAND / $SAF_PARSER"
+ local runtime_semantic="- DOCX semantic runner diagnostics: ${SEMANTIC_COMMAND:-not_run} / ${SEMANTIC_PARSER:-not_run}"
  local runtime_ax="- DOCX AX (diagnostic only): NOT_RUN"
  local runtime_marker="- DOCX marker locator attempts (diagnostic only): NOT_RUN"
  local postboot="- Synthetic postboot: not_run"
@@ -125,6 +130,9 @@ finish(){
  fi
  if [[ -n "$WORK" && -f "$WORK/saf-summary.json" && ! -L "$WORK/saf-summary.json" ]];then
   runtime_saf=$(timeout -k 1 5 python3 "$HERE/verify-instrumentation.py" report "$WORK/saf-summary.json" qa.officeshell.labqa.SafFaultTest 3>&- 2>/dev/null || printf '%s' "- SAF runner diagnostics: $SAF_COMMAND / $SAF_PARSER / unavailable")
+ fi
+ if [[ -n "$WORK" && -f "$WORK/semantic-summary.json" && ! -L "$WORK/semantic-summary.json" ]];then
+  runtime_semantic=$(timeout -k 1 5 python3 "$HERE/verify-instrumentation.py" report "$WORK/semantic-summary.json" qa.officeshell.labqa.DocxSemanticRoundTripTest 3>&- 2>/dev/null || printf '%s' "- DOCX semantic runner diagnostics: ${SEMANTIC_COMMAND:-not_run} / ${SEMANTIC_PARSER:-not_run} / unavailable")
  fi
  if [[ -n "$WORK" && -f "$WORK/docx-ax-summary.json" && ! -L "$WORK/docx-ax-summary.json" ]];then
   runtime_ax=$(timeout -k 1 5 python3 "$HERE/capture-ax-diagnostic.py" report "$WORK/docx-ax-summary.json" "$WORK/docx-summary.json" 3>&- 2>/dev/null || printf '%s' "- DOCX AX (diagnostic only): UNAVAILABLE")
@@ -163,7 +171,7 @@ finish(){
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
  format_report(){
   local heading="$1" status_label="$2" exit_label="$3"
-  printf '## %s\n\n- %s: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 120 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n' "$heading" "$status_label" "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker"
+  printf '## %s\n\n- %s: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 125 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n- Supplemental DOCX semantic tests passed: %s / 1\n- Supplemental independent DOCX package verification: %s\n%s\n%s\n%s\n%s\n%s\n' "$heading" "$status_label" "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "${PASSED_SEMANTIC:-0}" "${PASSED_SEMANTIC_INDEPENDENT:-0}" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker" "$runtime_semantic"
   if [[ "$1" == "Synthetic Android QA" ]];then
    printf '%s\n' "- Pre-cleanup test exit status: $original_rc" "- Cleanup: $cleanup" "- Summary write: $summary_delivery"
   else
@@ -437,7 +445,7 @@ qa_substage gradle verify_jvm
 GRADLE_FAILURE=jvm_inventory
 qa_bounded 60 python3 tools/qa/verify-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
 GRADLE_FAILURE=not_applicable
-PASSED_JVM=120
+PASSED_JVM=125
 GRADLE_SUBSTAGE=runner_gradle
 qa_substage gradle runner_gradle
 checked_gradle -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease
@@ -469,6 +477,7 @@ unset QA_KEY_PASS PASS
 rm -f -- "$WORK/signing/qa.p12" "$WORK/signing/app-aligned.apk" "$WORK/signing/test-aligned.apk" 3>&-
 APP="$WORK/signing/app.apk";TEST="$WORK/signing/test.apk"
 APP_SHA=$(sha256sum "$APP" 3>&- | cut -d' ' -f1 3>&-)
+TEST_SHA=$(sha256sum "$TEST" 3>&- | cut -d' ' -f1 3>&-)
 APP_SIGNER=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$WORK/signing/app-sign.txt" 3>&-)
 TEST_SIGNER=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$WORK/signing/test-sign.txt" 3>&-)
 [[ "$APP_SHA" =~ ^[0-9a-f]{64}$ && "$APP_SIGNER" =~ ^[0-9a-f]{64}$ && "$APP_SIGNER" == "$TEST_SIGNER" ]]
@@ -551,10 +560,34 @@ qa_substage install app_install
 qa_bounded 120 "$ADB" -s emulator-5554 install "$APP" >>"$LOG" 2>&1
 qa_substage install test_install
 qa_bounded 120 "$ADB" -s emulator-5554 install "$TEST" >>"$LOG" 2>&1
+# Optional capture for the supplemental reset only. Failure never relaxes or
+# blocks the original strict pointer and SAF gates; the supplemental reset
+# will refuse absent/unverifiable identity after those gates have completed.
+qa_bounded 60 python3 tools/qa/reset-semantic-install.py snapshot "$ADB" "$WORK" "$EMU_PID" "$APP_SHA" "$TEST_SHA" >>"$LOG" 2>&1 || true
 # Retain the exact 480-second time limit. Even a nonzero adb/timeout exit gets a
 # bounded diagnostic parse before the failing return; no raw output leaves WORK.
 # Only the already installed, exact synthetic QA packages on the disposable AVD.
 # Finish previous instrumentation/activity processes before beginning independent SAF.
+prepare_semantic_group(){
+ # The fresh synthetic package reset is permitted only after the original
+ # exact pointer/SAF evidence has been retained on the host.
+ qa_bounded 600 python3 tools/qa/reset-semantic-install.py reset "$ADB" "$WORK" "$EMU_PID" "$APP_SHA" "$TEST_SHA" >>"$LOG" 2>&1
+}
+run_semantic_runtime(){
+ local command_rc=0 parser_rc=0 passed=0
+ local klass=qa.officeshell.labqa.DocxSemanticRoundTripTest
+ SEMANTIC_COMMAND=running;SEMANTIC_PARSER=pending
+ qa_bounded 480 "$ADB" -s emulator-5554 shell am instrument -w -r -e class "$klass" -e expectedSha "$APP_SHA" -e expectedSignerSha "$APP_SIGNER" qa.officeshell.labqa.junit/androidx.test.runner.AndroidJUnitRunner >"$WORK/semantic-test.txt" 2>&1 || command_rc=$?
+ SEMANTIC_COMMAND=OK
+ if [[ "$command_rc" == 124 ]];then SEMANTIC_COMMAND=TIMEOUT;elif [[ "$command_rc" != 0 ]];then SEMANTIC_COMMAND=ADB_COMMAND_EXIT;fi
+ qa_bounded 60 python3 tools/qa/verify-instrumentation.py diagnose "$WORK/semantic-test.txt" 1 "$klass" "$command_rc" "$WORK/semantic-summary.json" >>"$LOG" 2>&1 || parser_rc=$?
+ if ! passed=$(qa_bounded 15 python3 tools/qa/verify-instrumentation.py count "$WORK/semantic-summary.json" "$klass" 2>/dev/null);then passed=0;parser_rc=1;fi
+ case "$passed" in 0|1)PASSED_SEMANTIC="$passed";;*)PASSED_SEMANTIC=0;parser_rc=1;;esac
+ SEMANTIC_PARSER=PASS
+ if [[ "$parser_rc" != 0 ]];then SEMANTIC_PARSER=REFUSED;PASSED_SEMANTIC=0;fi
+ if [[ "$command_rc" != 0 ]];then PASSED_SEMANTIC=0;return "$command_rc";fi
+ return "$parser_rc"
+}
 prepare_saf_group(){
  local pkg pids rc i absent state boot pid_err="$WORK/saf-pid-check.err"
  if ! state=$(qa_bounded 10 "$ADB" -s emulator-5554 get-state 2>>"$LOG");then return 1;fi
@@ -643,6 +676,24 @@ PHASE=saf_faults
 qa_phase saf_faults
 run_runtime saf qa.officeshell.labqa.SafFaultTest 6
 [[ "$PASSED_SAF" == 6 ]]
+PHASE=semantic_initialization
+qa_phase semantic_initialization
+[[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
+prepare_semantic_group
+PHASE=semantic_runtime
+qa_phase semantic_runtime
+run_semantic_runtime
+[[ "$PASSED_SEMANTIC" == 1 ]]
+PHASE=semantic_independent_export
+qa_phase semantic_independent_export
+qa_substage export pull
+[[ ! -e "$WORK/semantic-edited-output.docx" && ! -L "$WORK/semantic-edited-output.docx" ]]
+qa_bounded 120 "$ADB" -s emulator-5554 pull /sdcard/Android/data/org.example.officeshell.office.qa/files/qa-junit-results/semantic-edited-output.docx "$WORK/semantic-edited-output.docx" >>"$LOG" 2>&1
+[[ -f "$WORK/semantic-edited-output.docx" && ! -L "$WORK/semantic-edited-output.docx" && "$(stat -c %h -- "$WORK/semantic-edited-output.docx" 3>&-)" == 1 && "$(stat -c %s -- "$WORK/semantic-edited-output.docx" 3>&-)" -gt 0 && "$(stat -c %s -- "$WORK/semantic-edited-output.docx" 3>&-)" -le 2097152 ]]
+[[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
+qa_substage export verify
+qa_bounded 120 "$PY" tools/qa/verify-docx-export.py "$FIXTURE" "$WORK/semantic-edited-output.docx" >>"$LOG" 2>&1
+PASSED_SEMANTIC_INDEPENDENT=1
 if [[ "$DOCX_RC" != 0 ]];then
  PHASE=docx_failure_saf_completed
  qa_phase docx_failure_saf_completed
@@ -650,6 +701,6 @@ if [[ "$DOCX_RC" != 0 ]];then
 fi
 PHASE=complete
 qa_phase complete
-[[ "$PASSED_JVM" == 120 && "$PASSED_DOCX" == 3 && "$PASSED_INDEPENDENT" == 1 && "$PASSED_SAF" == 6 ]]
+[[ "$PASSED_JVM" == 125 && "$PASSED_DOCX" == 3 && "$PASSED_INDEPENDENT" == 1 && "$PASSED_SAF" == 6 && "$PASSED_SEMANTIC" == 1 && "$PASSED_SEMANTIC_INDEPENDENT" == 1 ]]
 qa_budget_check
 STATUS=PASS

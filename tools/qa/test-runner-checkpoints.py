@@ -28,7 +28,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("OFFICE_QA_CHECKPOINT_FD",SCRIPT)
         self.assertIn("exec 3>&1",SCRIPT)
     def test_ordinary_and_independent_failure_paths(self):
-        for ending in (["independent_export","saf_initialization","saf_faults","complete"],["saf_initialization","saf_faults","docx_failure_saf_completed"]):
+        for ending in (["independent_export","saf_initialization","saf_faults","semantic_initialization","semantic_runtime","semantic_independent_export","complete"],["saf_initialization","saf_faults","semantic_initialization","semantic_runtime","semantic_independent_export","docx_failure_saf_completed"]):
             allphases=PATH+ending
             last=allphases[-1]
             terminal="STATUS=PASS;qa_terminal 0" if last=="complete" else "qa_terminal 1"

@@ -178,7 +178,7 @@ final class QaDomExactRange {
     private static final String APP="org.example.officeshell.office.qa",ACTIVITY="org.example.officeshell.MainActivity";
     private static final String URL="https://appassets.androidplatform.net/assets/docx/index.html";
     private static final long WAIT=6000;
-    private static final class NativeTarget {
+    static final class NativeTarget {
         final Activity activity;final WebView web;final Rect screen;
         NativeTarget(Activity a,WebView w,Rect r){activity=a;web=w;screen=new Rect(r);}
         boolean same(NativeTarget n){return n!=null&&activity==n.activity&&web==n.web&&screen.equals(n.screen);}
@@ -213,7 +213,7 @@ final class QaDomExactRange {
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)if(!walk(g.getChildAt(i),depth+1,count,webs))return false;}
         return true;
     }
-    private static NativeTarget target(Rect axViewport,AtomicReference<DomRefusal> reason){
+    static NativeTarget target(Rect axViewport,AtomicReference<DomRefusal> reason){
         reason.set(DomRefusal.NATIVE_RESUMED);
         Collection<Activity> resumed=ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED);
         if(resumed==null||resumed.size()!=1)return null;Activity a=resumed.iterator().next();
