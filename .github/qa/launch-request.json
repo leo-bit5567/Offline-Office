@@ -1,6 +1,7 @@
 {
-  "schema": 1,
-  "reviewed_commit": "3540d7f662507de67d4fbf48281e31cbc405c4f8",
-  "review_lock_sha256": "83342394907879da7b6d91ff4aea24503e27fef7c4dec6f2038259f2416d0800",
-  "acknowledgment": "SYNTHETIC-QA-ONLY-FREE-RUNNER"
+  "schema": 2,
+  "reviewed_commit": "70ff0e03b904bf79e297288cc1258006694b9674",
+  "review_lock_sha256": "d1948682895b6eeb238023358fdab5bd373f10f3135397457df7d36ad051d072",
+  "acknowledgment": "SYNTHETIC-QA-ONLY-FREE-RUNNER",
+  "cohort": "DOCX_SEMANTIC"
 }
