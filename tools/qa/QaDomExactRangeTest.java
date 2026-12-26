@@ -28,6 +28,56 @@ final class QaDomExactRangeTest {
         return QaDomExactRange.mapInlineProof(w,leaf,w,200,200,200,200,2.625,p,clip,
             all.subList(0,11),line,all,nodes,lengths,at,11);
     }
+    private static QaDomExactRange.Decoded inlineReason(QaExactMarkerGeometry.Box w,QaExactMarkerGeometry.Box leaf,
+            QaExactMarkerGeometry.Box axClip,double iw,double ih,double vw,double vh,double scale,QaExactMarkerGeometry.Box p,
+            QaExactMarkerGeometry.Box clip,QaExactMarkerGeometry.Box line,List<QaExactMarkerGeometry.Box> all,
+            List<QaExactMarkerGeometry.Box> nodes,List<Integer> lengths,int at,AtomicReference<DomRefusal> why){
+        return QaDomExactRange.mapInlineProof(w,leaf,axClip,iw,ih,vw,vh,scale,p,clip,
+            all.subList(0,11),line,all,nodes,lengths,at,11,why);
+    }
+    private static void inlineMappingReasonControls(){
+        int len="EDIT-ME-001: replace this sentence.".length();
+        var all=new ArrayList<QaExactMarkerGeometry.Box>();for(int i=0;i<len;i++)all.add(b(12+4*i,20,16+4*i,28));
+        var w=b(0,0,525,525);var p=b(10,20.2f,180,27.8f);var line=b(12,20,12+4*len,28);
+        var clip=b(5,20,190,100);var leaf=b(20,40,500,100);var ns=List.of(line);var lengths=List.of(len);
+        AtomicReference<DomRefusal> why=new AtomicReference<>(DomRefusal.NOT_CHECKED);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,p,clip,line,all,ns,lengths,0,why)!=null);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.6,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_DPR);
+        check(inlineReason(w,leaf,w,200,200,198,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_CSS_VIEWPORT);
+        check(inlineReason(w,leaf,w,200,200,201,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_PHYSICAL_WIDTH);
+        check(inlineReason(w,leaf,w,200,201,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_PHYSICAL_HEIGHT);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,p,b(5,20.3f,190,100),line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_SOURCE_CLIP);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,b(14,20.2f,180,27.8f),clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_SOURCE_WIDTH);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,p,clip,line,all,ns,lengths,1,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_INPUT);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,p,clip,line,all,ns,List.of(len-1),0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_UNION);
+        var repeat=new ArrayList<QaExactMarkerGeometry.Box>(all);repeat.set(len-1,repeat.get(len-2));
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,p,clip,line,repeat,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_ALL_ORDER);
+        check(inlineReason(w,b(20,53,500,100),w,200,200,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_AX_TOKEN_TOP_NEAR_OTHER);
+        check(inlineReason(w,b(20,55,500,100),w,200,200,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_AX_TOKEN_TOP_FAR_OTHER);
+        check(inlineReason(w,b(20,40,150,100),w,200,200,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_AX_EXTENT_RIGHT_FAR_OTHER);
+        check(inlineReason(w,leaf,b(0,53,525,525),200,200,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_RANGE_CLIP);
+        check(inlineReason(w,leaf,b(0,0,150,525),200,200,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_EXTENT_CLIP);
+        check(inlineReason(w,leaf,b(0,0,0,0),200,200,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_VIEWPORT_INPUT);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,b(10,24.1f,180,28.8f),clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_TOKEN_CENTER);
+        // Deterministic model labels are annotations only and do not authorize an AX mismatch.
+        var semantic=QaDomExactRange.modeledAxObject(p,w,2.625);
+        check(semantic!=null&&semantic.valid());
+        var spillBox=b(semantic.l,semantic.t-.5f,semantic.r,semantic.b);
+        check(QaDomExactRange.axEdge(false,semantic,spillBox,w,p,line,2.625)==DomRefusal.DOM_INLINE_AX_TOKEN_TOP_NEAR_P_MODEL);
+        var text=QaDomExactRange.modeledAxObject(line,w,2.625);
+        check(QaDomExactRange.axEdge(true,text,b(text.l-2,text.t,text.r,text.b),w,p,line,2.625)==DomRefusal.DOM_INLINE_AX_EXTENT_LEFT_FAR_TEXT_MODEL);
+        check(semantic.exact(b(23,52,475,73)));
+        var other=b(30,40,500,100);
+        for(var model:List.of(semantic,text,other)){
+            String modelName=model.exact(semantic)?"P_MODEL":model.exact(text)?"TEXT_MODEL":"OTHER";
+            for(boolean extent:List.of(false,true))for(String edge:List.of("LEFT","TOP","RIGHT","BOTTOM"))for(float spill:List.of(.5f,2f)){
+                var range=b(model.l-(edge.equals("LEFT")?spill:0),model.t-(edge.equals("TOP")?spill:0),
+                    model.r+(edge.equals("RIGHT")?spill:0),model.b+(edge.equals("BOTTOM")?spill:0));
+                String expected="DOM_INLINE_AX_"+(extent?"EXTENT":"TOKEN")+"_"+edge+"_"+(spill<=1f?"NEAR":"FAR")+"_"+modelName;
+                check(QaDomExactRange.axEdge(extent,model,range,w,p,line,2.625).name().equals(expected));
+            }
+        }
+    }
     private static QaColorMarkerGeometry.Pixels painted(int[][] points,int color){
         return new QaColorMarkerGeometry.Pixels(){
             public int width(){return 525;}public int height(){return 525;}
@@ -98,6 +148,7 @@ final class QaDomExactRangeTest {
             }
         }else{
             inlineControls();
+            inlineMappingReasonControls();
             // 100x100 CSS maps to 263x263 physical pixels at calibrated density.
             QaExactMarkerGeometry.Box w=b(5,9,268,272),leaf=b(20,25,200,90),node=b(5,6,75,31),clip=b(0,0,100,100);
             List<QaExactMarkerGeometry.Box> chars=List.of(b(10,10,14,18),b(15,10,19,18),b(20,10,24,18));

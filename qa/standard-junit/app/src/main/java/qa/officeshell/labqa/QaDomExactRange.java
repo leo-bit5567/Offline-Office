@@ -261,22 +261,86 @@ final class QaDomExactRange {
     }
     static QaExactMarkerGeometry.Hit mapProof(QaExactMarkerGeometry.Box screen,QaExactMarkerGeometry.Box leaf,QaExactMarkerGeometry.Box axClip,
          double iw,double ih,double vw,double vh,double dpr,QaExactMarkerGeometry.Box cssNode,QaExactMarkerGeometry.Box cssClip,List<QaExactMarkerGeometry.Box> cssChars,int count,AtomicReference<DomRefusal> reason){
+        return mapProof(screen,leaf,axClip,iw,ih,vw,vh,dpr,cssNode,cssClip,cssChars,count,reason,null);
+    }
+    private static QaExactMarkerGeometry.Hit mapProof(QaExactMarkerGeometry.Box screen,QaExactMarkerGeometry.Box leaf,QaExactMarkerGeometry.Box axClip,
+         double iw,double ih,double vw,double vh,double dpr,QaExactMarkerGeometry.Box cssNode,QaExactMarkerGeometry.Box cssClip,List<QaExactMarkerGeometry.Box> cssChars,int count,AtomicReference<DomRefusal> reason,QaExactMarkerGeometry.Box inlineParagraph){
         reason.set(DomRefusal.DOM_VIEWPORT_MAPPING);
         if(screen==null||leaf==null||axClip==null||!screen.valid()||!leaf.valid()||!axClip.valid()||cssChars==null||cssChars.size()!=count||
             count<2||count>32||!Double.isFinite(iw)||!Double.isFinite(ih)||!Double.isFinite(vw)||!Double.isFinite(vh)||!Double.isFinite(dpr)||
             iw<=0||ih<=0||vw<=0||vh<=0||Math.abs(dpr-QaMarkerProfile.DENSITY)>.001||
             Math.abs(iw-vw)>1||Math.abs(ih-vh)>1||
             Math.abs(vw*dpr-screen.width())>1.5||Math.abs(vh*dpr-screen.height())>1.5||
-            Math.abs(iw*dpr-screen.width())>1.5||Math.abs(ih*dpr-screen.height())>1.5)return null;
+            Math.abs(iw*dpr-screen.width())>1.5||Math.abs(ih*dpr-screen.height())>1.5){
+            if(inlineParagraph!=null){
+                if(screen==null||leaf==null||axClip==null||!screen.valid()||!leaf.valid()||!axClip.valid()||cssChars==null||cssChars.size()!=count||
+                    count<2||count>32||!Double.isFinite(iw)||!Double.isFinite(ih)||!Double.isFinite(vw)||!Double.isFinite(vh)||!Double.isFinite(dpr)||
+                    iw<=0||ih<=0||vw<=0||vh<=0)reason.set(DomRefusal.DOM_INLINE_MAP_VIEWPORT_INPUT);
+                else if(Math.abs(dpr-QaMarkerProfile.DENSITY)>.001)reason.set(DomRefusal.DOM_INLINE_MAP_DPR);
+                else if(Math.abs(iw-vw)>1||Math.abs(ih-vh)>1)reason.set(DomRefusal.DOM_INLINE_MAP_CSS_VIEWPORT);
+                else if(Math.abs(vw*dpr-screen.width())>1.5||Math.abs(iw*dpr-screen.width())>1.5)reason.set(DomRefusal.DOM_INLINE_MAP_PHYSICAL_WIDTH);
+                else reason.set(DomRefusal.DOM_INLINE_MAP_PHYSICAL_HEIGHT);
+            }
+            return null;
+        }
         try{
-            reason.set(DomRefusal.DOM_CLIP_MAPPING);QaExactMarkerGeometry.Box node=mapped(cssNode,screen,dpr).intersection(leaf);
+            reason.set(inlineParagraph==null?DomRefusal.DOM_CLIP_MAPPING:DomRefusal.DOM_INLINE_MAP_NODE_INTERSECTION);
+            QaExactMarkerGeometry.Box node=mapped(cssNode,screen,dpr).intersection(leaf);
             QaExactMarkerGeometry.Box clip=mapped(cssClip,screen,dpr).intersection(axClip).intersection(screen);
-            if(!node.valid()||!clip.valid())return null;
-            reason.set(DomRefusal.DOM_GLYPH_MAPPING);ArrayList<QaExactMarkerGeometry.Box> glyphs=new ArrayList<>(count);
+            if(!node.valid()||!clip.valid()){
+                if(inlineParagraph!=null&&node.valid())reason.set(DomRefusal.DOM_INLINE_MAP_REAL_CLIP);
+                return null;
+            }
+            reason.set(inlineParagraph==null?DomRefusal.DOM_GLYPH_MAPPING:DomRefusal.DOM_INLINE_MAP_RANGE_INVALID);
+            ArrayList<QaExactMarkerGeometry.Box> glyphs=new ArrayList<>(count);
             for(QaExactMarkerGeometry.Box g:cssChars)glyphs.add(mapped(g,screen,dpr));
             QaExactMarkerGeometry.Hit hit=QaExactMarkerGeometry.range(screen,clip,node,glyphs,count);
+            if(hit.code!=QaExactMarkerGeometry.Code.FOUND&&inlineParagraph!=null){
+                if(hit.code==QaExactMarkerGeometry.Code.OUTSIDE_VISIBLE_BOUNDS){
+                    for(QaExactMarkerGeometry.Box g:glyphs){
+                        if(!screen.contains(g,1f)){reason.set(DomRefusal.DOM_INLINE_MAP_RANGE_VIEWPORT);break;}
+                        if(!clip.contains(g,0f)){reason.set(DomRefusal.DOM_INLINE_MAP_RANGE_CLIP);break;}
+                        if(!node.contains(g,0f)){
+                            reason.set(!leaf.contains(g,0f)?axEdge(false,leaf,g,screen,inlineParagraph,cssNode,dpr):DomRefusal.DOM_INLINE_MAP_RANGE_NODE);break;
+                        }
+                    }
+                }else reason.set(switch(hit.code){
+                    case AGGREGATE_FALLBACK -> DomRefusal.DOM_INLINE_MAP_RANGE_AGGREGATE;
+                    case NON_LINEAR, AMBIGUOUS -> DomRefusal.DOM_INLINE_MAP_RANGE_ORDER;
+                    case INVALID_RECT, NO_CHARACTER_DATA -> DomRefusal.DOM_INLINE_MAP_RANGE_INVALID;
+                    default -> DomRefusal.DOM_INLINE_MAP_RANGE_OTHER;
+                });
+            }
             return hit.code==QaExactMarkerGeometry.Code.FOUND?hit:null;
         }catch(RuntimeException e){return null;}
+    }
+    // Fixed Chromium 124 object-bound coordinate reference, DIAGNOSTIC ONLY:
+    // Blink/root frame enclosing rect, native inverse-density enclosure, then
+    // Java CSS-to-view truncation and native screen offset. This is merely a
+    // modeled relation, not provider/version/role evidence or a tolerance.
+    static QaExactMarkerGeometry.Box modeledAxObject(QaExactMarkerGeometry.Box css,QaExactMarkerGeometry.Box screen,double dpr){
+        if(css==null||screen==null||!css.valid()||!screen.valid()||css.l<0||css.t<0||
+            !Double.isFinite(dpr)||Math.abs(dpr-QaMarkerProfile.DENSITY)>.001)return null;
+        float scale=(float)dpr, inverse=1f/scale;
+        float x=css.l*scale,y=css.t*scale,w=css.width()*scale,h=css.height()*scale;
+        int pl=(int)Math.floor(x),pt=(int)Math.floor(y),pr=(int)Math.ceil(x+w),pb=(int)Math.ceil(y+h);
+        int dl=(int)Math.floor(pl*inverse),dt=(int)Math.floor(pt*inverse),dr=(int)Math.ceil(pr*inverse),db=(int)Math.ceil(pb*inverse);
+        return new QaExactMarkerGeometry.Box(screen.l+(int)(dl*scale),screen.t+(int)(dt*scale),screen.l+(int)(dr*scale),screen.t+(int)(db*scale));
+    }
+    // First violated extent edge in the exact Box.contains order; near means
+    // <=1 physical pixel, not an accepted margin. No geometry is returned.
+    static DomRefusal axEdge(boolean extent,QaExactMarkerGeometry.Box leaf,QaExactMarkerGeometry.Box g,QaExactMarkerGeometry.Box screen,
+                             QaExactMarkerGeometry.Box paragraph,QaExactMarkerGeometry.Box line,double dpr){
+        if(leaf==null||g==null||!leaf.valid()||!g.valid())return DomRefusal.DOM_INLINE_MAP_RANGE_INVALID;
+        String edge;float delta;
+        if(g.l<leaf.l){edge="LEFT";delta=leaf.l-g.l;}
+        else if(g.t<leaf.t){edge="TOP";delta=leaf.t-g.t;}
+        else if(g.r>leaf.r){edge="RIGHT";delta=g.r-leaf.r;}
+        else if(g.b>leaf.b){edge="BOTTOM";delta=g.b-leaf.b;}
+        else return DomRefusal.DOM_INLINE_MAP_RANGE_NODE;
+        QaExactMarkerGeometry.Box p=modeledAxObject(paragraph,screen,dpr),text=modeledAxObject(line,screen,dpr);
+        String model=leaf.exact(p)?"P_MODEL":leaf.exact(text)?"TEXT_MODEL":"OTHER";
+        return DomRefusal.valueOf("DOM_INLINE_AX_"+(extent?"EXTENT":"TOKEN")+"_"+edge+"_"+(delta<=1f?"NEAR":"FAR")+"_"+model);
     }
     private static boolean exactBoxes(List<QaExactMarkerGeometry.Box> a,List<QaExactMarkerGeometry.Box> b){
         if(a==null||b==null||a.size()!=b.size())return false;
@@ -290,44 +354,78 @@ final class QaDomExactRange {
         double iw,double ih,double vw,double vh,double dpr,QaExactMarkerGeometry.Box paragraph,QaExactMarkerGeometry.Box cssClip,
         List<QaExactMarkerGeometry.Box> chars,QaExactMarkerGeometry.Box line,List<QaExactMarkerGeometry.Box> all,
         List<QaExactMarkerGeometry.Box> nodes,List<Integer> lengths,int at,int count){
+        return mapInlineProof(screen,leaf,axClip,iw,ih,vw,vh,dpr,paragraph,cssClip,chars,line,all,nodes,lengths,at,count,new AtomicReference<>(DomRefusal.DOM_INLINE_MAPPING));
+    }
+    static Decoded mapInlineProof(QaExactMarkerGeometry.Box screen,QaExactMarkerGeometry.Box leaf,QaExactMarkerGeometry.Box axClip,
+        double iw,double ih,double vw,double vh,double dpr,QaExactMarkerGeometry.Box paragraph,QaExactMarkerGeometry.Box cssClip,
+        List<QaExactMarkerGeometry.Box> chars,QaExactMarkerGeometry.Box line,List<QaExactMarkerGeometry.Box> all,
+        List<QaExactMarkerGeometry.Box> nodes,List<Integer> lengths,int at,int count,AtomicReference<DomRefusal> reason){
+        reason.set(DomRefusal.DOM_INLINE_MAP_INPUT);
         int original="EDIT-ME-001: replace this sentence.".length();int expected=count==QaCharacterMarkerLocator.Marker.ORIGINAL.token.length()?original:
             count==QaCharacterMarkerLocator.Marker.INSERTED.token.length()?original+count:-1;
         if(expected<0||paragraph==null||line==null||cssClip==null||!paragraph.valid()||!line.valid()||!cssClip.valid()||
            !cssClip.contains(paragraph,0)||!cssClip.contains(line,0)||line.l<paragraph.l||line.r>paragraph.r||
            chars==null||chars.size()!=count||all==null||all.size()!=expected||nodes==null||lengths==null||nodes.isEmpty()||
-           nodes.size()!=lengths.size()||nodes.size()>128||at<0||at+count>expected||(count==QaCharacterMarkerLocator.Marker.ORIGINAL.token.length()&&at!=0))return null;
+           nodes.size()!=lengths.size()||nodes.size()>128||at<0||at+count>expected||(count==QaCharacterMarkerLocator.Marker.ORIGINAL.token.length()&&at!=0)){
+            if(expected>=0&&paragraph!=null&&line!=null&&cssClip!=null&&paragraph.valid()&&line.valid()&&cssClip.valid()){
+                if(!cssClip.contains(paragraph,0)||!cssClip.contains(line,0))reason.set(DomRefusal.DOM_INLINE_MAP_SOURCE_CLIP);
+                else if(line.l<paragraph.l||line.r>paragraph.r)reason.set(DomRefusal.DOM_INLINE_MAP_SOURCE_WIDTH);
+            }
+            return null;
+        }
         try{
             QaExactMarkerGeometry.Box union=null,prev=null,lastGlyph=null;int j=0;boolean spill=false;
             for(int i=0;i<nodes.size();i++){
-                QaExactMarkerGeometry.Box n=nodes.get(i);Integer len=lengths.get(i);
+                reason.set(DomRefusal.DOM_INLINE_MAP_NODE);QaExactMarkerGeometry.Box n=nodes.get(i);Integer len=lengths.get(i);
                 if(n==null||!n.valid()||!line.contains(n,0)||n.t!=line.t||n.b!=line.b||(prev!=null&&n.l<prev.r)||
                    len==null||len<1||len>expected-j)return null;
                 for(int k=0;k<len;k++){
-                    QaExactMarkerGeometry.Box g=all.get(j++);
+                    reason.set(DomRefusal.DOM_INLINE_MAP_ALL_GLYPH);QaExactMarkerGeometry.Box g=all.get(j++);
                     if(g==null||!g.valid()||!n.contains(g,0)||!line.contains(g,0)||!cssClip.contains(g,0))return null;
-                    if(lastGlyph!=null&&(g.exact(lastGlyph)||g.l<lastGlyph.l||g.cx()<=lastGlyph.cx()||
+                    reason.set(DomRefusal.DOM_INLINE_MAP_ALL_ORDER);if(lastGlyph!=null&&(g.exact(lastGlyph)||g.l<lastGlyph.l||g.cx()<=lastGlyph.cx()||
                        g.l-lastGlyph.r<-.5f*Math.min(g.width(),lastGlyph.width())))return null;
                     lastGlyph=g;
                 }
                 union=union==null?n:union.union(n);prev=n;
             }
-            if(j!=expected||union==null||!union.exact(line))return null;
+            reason.set(DomRefusal.DOM_INLINE_MAP_UNION);if(j!=expected||union==null||!union.exact(line))return null;
             for(int i=0;i<count;i++){
-                QaExactMarkerGeometry.Box g=chars.get(i);
+                reason.set(DomRefusal.DOM_INLINE_MAP_TOKEN);QaExactMarkerGeometry.Box g=chars.get(i);
                 if(g==null||!g.exact(all.get(at+i))||g.cx()<=paragraph.l||g.cx()>=paragraph.r||g.cy()<=paragraph.t||g.cy()>=paragraph.b||
-                   g.l<paragraph.l||g.r>paragraph.r)return null;
+                   g.l<paragraph.l||g.r>paragraph.r){
+                    if(g!=null&&g.exact(all.get(at+i))){
+                        if(g.cx()<=paragraph.l||g.cx()>=paragraph.r||g.cy()<=paragraph.t||g.cy()>=paragraph.b)reason.set(DomRefusal.DOM_INLINE_MAP_TOKEN_CENTER);
+                        else reason.set(DomRefusal.DOM_INLINE_MAP_TOKEN_WIDTH);
+                    }
+                    return null;
+                }
                 if(!paragraph.contains(g,0))spill=true;
             }
-            if(!spill)return null;
-            QaExactMarkerGeometry.Hit hit=mapProof(screen,leaf,axClip,iw,ih,vw,vh,dpr,line,cssClip,chars,count);
+            reason.set(DomRefusal.DOM_INLINE_MAP_SPILL);if(!spill)return null;
+            QaExactMarkerGeometry.Hit hit=mapProof(screen,leaf,axClip,iw,ih,vw,vh,dpr,line,cssClip,chars,count,reason,paragraph);
             if(hit==null)return null;
+            reason.set(DomRefusal.DOM_INLINE_MAP_POST_GEOMETRY);
             QaExactMarkerGeometry.Box p=mapped(paragraph,screen,dpr),extent=mapped(line,screen,dpr),p0=p.intersection(leaf);
             if(!p0.valid()||!leaf.contains(extent,0)||!hit.viewport.contains(extent,1f)||!hit.clip.contains(extent,0)||!hit.clip.contains(p,0)||
-                hit.x<=p0.l||hit.x>=p0.r||hit.y<=p0.t||hit.y>=p0.b)return null;
+                hit.x<=p0.l||hit.x>=p0.r||hit.y<=p0.t||hit.y>=p0.b){
+                if(!p0.valid())reason.set(DomRefusal.DOM_INLINE_MAP_PARAGRAPH_LEAF);
+                else if(!leaf.contains(extent,0))reason.set(axEdge(true,leaf,extent,screen,paragraph,line,dpr));
+                else if(!hit.viewport.contains(extent,1f))reason.set(DomRefusal.DOM_INLINE_MAP_EXTENT_VIEWPORT);
+                else if(!hit.clip.contains(extent,0))reason.set(DomRefusal.DOM_INLINE_MAP_EXTENT_CLIP);
+                else if(!hit.clip.contains(p,0))reason.set(DomRefusal.DOM_INLINE_MAP_PARAGRAPH_CLIP);
+                else reason.set(DomRefusal.DOM_INLINE_MAP_TAP);
+                return null;
+            }
             for(QaExactMarkerGeometry.Box g:hit.characters)
-                if(!leaf.contains(g,0)||g.exact(p0)||g.width()>=.8f*p0.width()||g.area()>=.7f*p0.area()||g.width()>3f*g.height())return null;
+                if(!leaf.contains(g,0)||g.exact(p0)||g.width()>=.8f*p0.width()||g.area()>=.7f*p0.area()||g.width()>3f*g.height()){
+                    reason.set(!leaf.contains(g,0)?axEdge(false,leaf,g,screen,paragraph,line,dpr):DomRefusal.DOM_INLINE_MAP_PARAGRAPH_AGGREGATE);
+                    return null;
+                }
             List<QaExactMarkerGeometry.Box> allPhysical=mappedBoxes(all,screen,dpr),nodePhysical=mappedBoxes(nodes,screen,dpr);
-            for(QaExactMarkerGeometry.Box g:allPhysical)if(!leaf.contains(g,0)||!hit.clip.contains(g,0)||!extent.contains(g,0))return null;
+            for(QaExactMarkerGeometry.Box g:allPhysical)if(!leaf.contains(g,0)||!hit.clip.contains(g,0)||!extent.contains(g,0)){
+                reason.set(!leaf.contains(g,0)?DomRefusal.DOM_INLINE_MAP_ALL_AX:!hit.clip.contains(g,0)?DomRefusal.DOM_INLINE_MAP_ALL_CLIP:DomRefusal.DOM_INLINE_MAP_ALL_EXTENT);
+                return null;
+            }
             // Every full range and the independent full line must be inside the unchanged native AX leaf/real clip.
             return new Decoded(hit,new InlineEvidence(p,extent,leaf,hit.clip,allPhysical,nodePhysical,lengths,at));
         }catch(RuntimeException e){return null;}
@@ -436,6 +534,7 @@ final class QaDomExactRange {
             DomRefusal script=scriptRefusal(raw);if(script!=null){reason.set(script);return null;}
             JSONTokener tok=new JSONTokener(raw);Object value=tok.nextValue();if(!(value instanceof JSONArray)||tok.nextClean()!=0)return null;
             JSONArray a=(JSONArray)value;if(a.length()!=8&&a.length()!=13)return null;
+            if(a.length()==13)reason.set(DomRefusal.DOM_INLINE_MAP_DECODE);
             List<QaExactMarkerGeometry.Box> glyphs=cssBoxes(a.getJSONArray(7),32);if(glyphs.size()!=count)return null;
             double iw=number(a,0),ih=number(a,1),vw=number(a,2),vh=number(a,3),dpr=number(a,4);
             QaExactMarkerGeometry.Box node=cssBox(a.getJSONArray(5)),clip=cssBox(a.getJSONArray(6));
@@ -444,11 +543,11 @@ final class QaDomExactRange {
                 QaExactMarkerGeometry.Hit h=mapProof(box(screen),box(leaf),axClip,iw,ih,vw,vh,dpr,node,clip,glyphs,count,reason);
                 return h==null?null:new Decoded(h,null);
             }
-            reason.set(DomRefusal.DOM_INLINE_MAPPING);
+            reason.set(DomRefusal.DOM_INLINE_MAP_DECODE);
             QaExactMarkerGeometry.Box line=cssBox(a.getJSONArray(8));List<QaExactMarkerGeometry.Box> all=cssBoxes(a.getJSONArray(9),256),nodes=cssBoxes(a.getJSONArray(10),128);
             JSONArray rawLengths=a.getJSONArray(11);if(rawLengths.length()!=nodes.size())return null;
             ArrayList<Integer> lengths=new ArrayList<>(nodes.size());for(int i=0;i<nodes.size();i++)lengths.add(exactInt(rawLengths,i));
-            return mapInlineProof(box(screen),box(leaf),axClip,iw,ih,vw,vh,dpr,node,clip,glyphs,line,all,nodes,lengths,exactInt(a,12),count);
+            return mapInlineProof(box(screen),box(leaf),axClip,iw,ih,vw,vh,dpr,node,clip,glyphs,line,all,nodes,lengths,exactInt(a,12),count,reason);
         }catch(Exception e){return null;}
     }
     static Sample sample(QaCharacterMarkerLocator.Marker marker,Rect viewport,Rect leaf,QaExactMarkerGeometry.Box axClip,long outerDeadline,DomDiagnostic diagnostic){

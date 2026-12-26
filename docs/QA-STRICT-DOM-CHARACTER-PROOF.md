@@ -194,3 +194,35 @@ and reopen passed six proof stages and both independent package checks.
 No claims about actual Android AX leaf, raster, window, edit or save until
 runtime tests. Production code, assets, workflow and dependency pins remain
 unchanged.
+
+## Follow-up after Run 28: exact native mapping refusal
+
+[Run 28](https://github.com/leo-bit5567/Offline-Office/actions/runs/51919119209)
+passed 120 JVM tests, the offline emulator verification, all 6 SAF cases
+and 2/3 DOCX cases. The original marker's inline proof reached native
+mapping and refused with DOM_INLINE_MAPPING. No DOCX edit/save/reopen or
+independent output package was reached. The broad reason does not identify
+which mapping predicate failed.
+
+Official Chromium source distinguishes accessibility object bounds from
+actual paint clipping. The exact provider and device geometry have not been
+measured. On the pinned host assets, font and fixture, modeled paragraph
+or text AX rects at calibrated-like 359/360 widths already passed the
+existing mapping and raster proof; a 320-width semantic model still
+refused actual outside-ink. There is no objective calibrated-profile
+reproduction justifying a new acceptance path. All original thresholds,
+JS, native/AX/window/raster/restoration and interaction gates are retained.
+
+The QA diagnostic now forwards the existing nested mapping reason sink
+and distinguishes source shape, independent line/node/glyph and exact
+token correspondence, calibrated viewport/physical scale, actual clip,
+AX extent, marker aggregate, tap and other bound failures. Finite first
+edge and near/far categories, including reference source-modeled semantic
+AX matching, are diagnostic only; they do not export coordinates or
+change acceptance. Independent review verified all 176 enum values and
+84 additions, all 25 Java QA files, 548 pure assertions, 53 Python
+controls and 504 forged-success/nonterminal cases rejected. 3,600
+independently generated mapping cases preserved every disposition and
+accepted float-bit geometry; primary 2,400-case equivalence also matched.
+Android must reveal the exact failed predicate before any further proof
+change. No app layout, production, workflow, input or safety gate change.
