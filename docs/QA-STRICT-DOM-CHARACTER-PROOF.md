@@ -82,3 +82,28 @@ zoom/scroll UX milestone could test that after baseline QA passes.
 and 225 existing DOM diagnostic predicate assertions. 24 marker
 parser/runner, 14 runtime, 5 SAF continuation and 10 static tests pass.
 No production, asset, actual edit sequence, workflow or public writes.
+
+## Follow-up after Run 24
+
+[Run 24](https://github.com/leo-bit5567/Offline-Office/actions/runs/51810986206)
+passed 117 JVM tests, 6 SAF tests and 2/3 DOCX tests. Both original
+marker attempts reported NO_CHARACTER_DATA / ALL_VISIBLE and the second
+exact DOM proof REFUSED. No edit, save/reopen or independent output
+package proof was reached. The exact refusing subguard was not recorded.
+
+The follow-up is QA-only: QA_MARKER5 and diagnostic schema 11 add a
+finite first-refusal reason for existing AX, native view, DOM, mapping,
+raster, stability, window and restoration gates. Every acceptance
+predicate remains unchanged; diagnostic reasons cannot authorize input.
+No document text, raw bounds or pixels are emitted. Native root/global
+versus screen-frame equality and the restored interactive-window flag
+are source-backed hypotheses, not confirmed runtime causes.
+
+Host validation: 25 QA Java files compile, 225 DOM diagnostic assertions,
+30 exact range/script/raster assertions and 53 Python controls pass.
+Eleven synthetic Chromium equivalence cases compare the old and new
+script results (accepted arrays identical; negative predicates refuse).
+Independent review reproduced all 25 Java compilations, 460 pure host
+assertions and 53 Python controls; the 69 diagnostic enums match. Another
+Android run is required before a device success claim. No production or
+workflow changes.

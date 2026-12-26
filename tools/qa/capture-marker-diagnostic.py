@@ -18,11 +18,12 @@ COLOR_VIEWPORT=set("NOT_CHECKED SMALL MEDIUM LARGE".split())
 REVEAL_TARGET=set("NOT_CHECKED NO_EXACT_LEAF MULTIPLE LEAF_HIDDEN LEAF_OFFSCREEN_ABSENT LEAF_OFFSCREEN_FALSE LEAF_OFFSCREEN_INVALID LEAF_OFFSCREEN_TRUE".split())
 REVEAL=set("NOT_CHECKED TARGET_REFUSED NO_ACTION CHANGED WRONG_WINDOW PROFILE_MISMATCH WINDOW_OCCLUDED LIMIT TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED ACTION_REFUSED REQUESTED ERROR".split())
 DOM_PROOF={"NOT_CHECKED","CORROBORATED","REFUSED"}
-KEYS=("phase","ax","color","ax_path","ax_pixels","color_shape","color_scale","color_viewport","reveal_target","reveal","dom_proof")
+DOM_REFUSAL=set("NOT_CHECKED NONE ENTRY MODE_UNAVAILABLE DEADLINE AX_FIRST AX_SECOND AX_THIRD AX_FINAL NATIVE_BEFORE NATIVE_AFTER NATIVE_RESUMED NATIVE_ACTIVITY NATIVE_DECOR NATIVE_WEB_COUNT NATIVE_WEB_STATE NATIVE_MATRIX NATIVE_DISPLAY NATIVE_PROFILE NATIVE_GLOBAL_FRAME NATIVE_AX_FRAME NATIVE_SCREEN_BOUNDS DOM_SCRIPT DOM_ANCESTOR_STYLE DOM_CLIP_RECT DOM_CLIP_TRANSFORM DOM_GLYPH_CLIPPED DOM_HIT DOM_INLINE_STYLE DOM_PARAGRAPH DOM_RANGE_COUNT DOM_SCRIPT_ERROR DOM_TEXT_NODES DOM_TOKEN_IDENTITY DOM_TRANSFORM DOM_TREE DOM_VISUAL_PROFILE DOM_DECODE DOM_MAPPING DOM_VIEWPORT_MAPPING DOM_CLIP_MAPPING DOM_GLYPH_MAPPING SAMPLE_TIMEOUT SAMPLE_ERROR PIXELS_FIRST PIXELS_SECOND PIXEL_WINDOW_OCCLUDED PIXEL_SCREENSHOT_UNAVAILABLE PIXEL_PROFILE_MISMATCH PIXEL_TIMEOUT PIXEL_ERROR PIXEL_INVALID_RANGE PIXEL_OUTSIDE_SCREEN PIXEL_LIMIT PIXEL_LOW_RESOLUTION PIXEL_BLANK_OR_OCCLUDED PIXEL_NO_GLYPH_LIKE_INK TARGET_SECOND GEOMETRY_SECOND TARGET_FINAL GEOMETRY_FINAL WINDOW_FINAL RESTORE_FAILED RESTORED_WINDOW_WITHOUT_FLAG RESTORED_WINDOW_BEFORE RESTORED_TARGET RESTORED_GEOMETRY RESTORED_WINDOW_AFTER ERROR".split())
+KEYS=("phase","ax","color","ax_path","ax_pixels","color_shape","color_scale","color_viewport","reveal_target","reveal","dom_proof","dom_refusal")
 STATUS=ax.STATUS
 LIMIT=16*1024
 PREFIX=r"\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+I\s+OfflineOfficeMarker:\s*"
-WIRE=re.compile(PREFIX+r"QA_MARKER4 "+" ".join(key+r"=([A-Z_]+)" for key in KEYS)+r"\s*")
+WIRE=re.compile(PREFIX+r"QA_MARKER5 "+" ".join(key+r"=([A-Z_]+)" for key in KEYS)+r"\s*")
 VIEWPORT_STATUS=set("COMPLETE NO_ROOT WRONG_WINDOW NO_WEBVIEW MULTIPLE_WEBVIEWS LIMIT TARGET_UNAVAILABLE TIMEOUT MODE_UNAVAILABLE RESTORE_FAILED ERROR".split())
 SIZE=set("NOT_CHECKED INVALID ONE_PIXEL LT_EIGHTH EIGHTH_TO_QUARTER QUARTER_TO_THIRD THIRD_TO_HALF HALF_TO_THREE_QUARTERS THREE_QUARTERS_TO_FULL FULL OVERSIZE".split())
 RELATION=set("NOT_CHECKED INVALID INSIDE ABOVE BELOW LEFT RIGHT OUTSIDE_DIAGONAL PARTIAL_X PARTIAL_Y PARTIAL_BOTH INSIDE_Y".split())
@@ -249,9 +250,9 @@ def validate_dom(d,viewport,rows,a,r):
     return d
 
 def result(allowed,required,status,rows=None,viewport=None,dom=None):
-    return {"schema":10,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport,"dom":dom}
+    return {"schema":11,"kind":"MARKER_DIAGNOSTIC_ONLY","allowed":allowed,"required":required,"status":status,"observations":rows or [],"viewport":viewport,"dom":dom}
 def validate(s):
-    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport","dom"} or type(s["schema"]) is not int or s["schema"]!=10 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
+    if not isinstance(s,dict) or set(s)!={"schema","kind","allowed","required","status","observations","viewport","dom"} or type(s["schema"]) is not int or s["schema"]!=11 or s["kind"]!="MARKER_DIAGNOSTIC_ONLY":raise ValueError()
     a,r=s["allowed"],s["required"]
     if type(a) is not int or type(r) is not int or not 0<=r<=a<=3 or a-r>1 or s["status"] not in STATUS or (a==0)!=(s["status"]=="NOT_APPLICABLE"):raise ValueError()
     rows=s["observations"]
@@ -266,6 +267,7 @@ def validate(s):
         if row["phase"] not in PHASES[:a] or row["ax"] not in AX or row["color"] not in COLOR or row["ax_path"] not in AX_PATH or row["ax_pixels"] not in AX_PIXELS or row["color_shape"] not in COLOR_SHAPE or row["color_scale"] not in COLOR_SCALE or row["color_viewport"] not in COLOR_VIEWPORT:raise ValueError()
         if row["color"]=="NOT_CHECKED" and any(row[k]!="NOT_CHECKED" for k in ("color_shape","color_scale","color_viewport")):raise ValueError()
         if row["reveal_target"] not in REVEAL_TARGET or row["reveal"] not in REVEAL or row["dom_proof"] not in DOM_PROOF:raise ValueError()
+        if row["dom_refusal"] not in DOM_REFUSAL or (row["dom_refusal"]=="NOT_CHECKED")!=(row["dom_proof"]=="NOT_CHECKED") or (row["dom_refusal"]=="NONE")!=(row["dom_proof"]=="CORROBORATED"):raise ValueError()
         if row["dom_proof"]!="NOT_CHECKED":
             if index==0 or rows[index-1]["phase"]!=row["phase"] or rows[index-1]["dom_proof"]!="NOT_CHECKED" or not strict_dom_proof_row(rows[index-1]) or not strict_dom_proof_row(row):raise ValueError()
             if row["dom_proof"]=="REFUSED" and (index!=len(rows)-1 or r>PHASES.index(row["phase"])):raise ValueError()
@@ -327,7 +329,7 @@ def report(s):
     s=validate(s)
     lines=["- DOCX marker locator attempts (diagnostic only): "+s["status"]]
     for row in s["observations"]:
-        lines.append("- DOCX marker attempt: "+row["phase"]+" / AX "+row["ax"]+" / color "+row["color"]+" / AX path "+row["ax_path"]+" / AX pixels "+row["ax_pixels"]+" / color shape "+row["color_shape"]+" / color scale "+row["color_scale"]+" / color viewport "+row["color_viewport"]+" / reveal target "+row["reveal_target"]+" / reveal request "+row["reveal"]+" / exact DOM proof "+row["dom_proof"])
+        lines.append("- DOCX marker attempt: "+row["phase"]+" / AX "+row["ax"]+" / color "+row["color"]+" / AX path "+row["ax_path"]+" / AX pixels "+row["ax_pixels"]+" / color shape "+row["color_shape"]+" / color scale "+row["color_scale"]+" / color viewport "+row["color_viewport"]+" / reveal target "+row["reveal_target"]+" / reveal request "+row["reveal"]+" / exact DOM proof "+row["dom_proof"]+" / refusal reason "+row["dom_refusal"])
     v=s["viewport"]
     if v is not None:
         lines.append("- DOCX viewport observation (diagnostic only): "+v["status"]+" / raster "+v["raster"]+" / color presence "+v["presence"])

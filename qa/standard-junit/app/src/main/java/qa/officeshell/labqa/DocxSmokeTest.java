@@ -268,22 +268,23 @@ public final class DocxSmokeTest {
                     QaCharacterMarkerLocator.revealOriginal(instr.getUiAutomation(),ax):
                     QaTargetRevealPolicy.Result.fail(QaTargetRevealPolicy.Code.PROFILE_MISMATCH);
             }
-            QaExactMarkerGeometry.Hit domHit=null;String domProof="NOT_CHECKED";
+            QaExactMarkerGeometry.Hit domHit=null;String domProof="NOT_CHECKED";QaCharacterMarkerLocator.DomDiagnostic domDiagnostic=new QaCharacterMarkerLocator.DomDiagnostic();
             if(safeDiagnostic&&colorEligible&&!revealRequested&&!unsafeAx(ax.code)&&!unsafeColor(color)&&!navigation.unsafe()&&
                 QaCharacterMarkerLocator.domRow(ax,color,navigation,initial)){
                 if(attempt==0)firstDomCandidate=ax;
                 else if(firstDomCandidate!=null&&SystemClock.elapsedRealtime()<deadline){
-                    domHit=QaCharacterMarkerLocator.proveDomStable(instr.getUiAutomation(),token,originalFixtureSha,firstDomCandidate,ax,deadline);
+                    domHit=QaCharacterMarkerLocator.proveDomStable(instr.getUiAutomation(),token,originalFixtureSha,firstDomCandidate,ax,deadline,domDiagnostic);
                     domProof=domHit!=null&&SystemClock.elapsedRealtime()<deadline?"CORROBORATED":"REFUSED";
+                    if(domHit!=null&&domProof.equals("REFUSED"))domDiagnostic.reason=QaCharacterMarkerLocator.DomRefusal.DEADLINE;
                 }
             }
-            Log.i("OfflineOfficeMarker","QA_MARKER4 phase="+phase.name()+" ax="+ax.code.name()+
+            Log.i("OfflineOfficeMarker","QA_MARKER5 phase="+phase.name()+" ax="+ax.code.name()+
                 " color="+(color==null?"NOT_CHECKED":color.code.name())+
                 " ax_path="+ax.path.name()+" ax_pixels="+ax.pixel.name()+
                 " color_shape="+(color==null?"NOT_CHECKED":color.shape.name())+
                 " color_scale="+(color==null?"NOT_CHECKED":color.scale.name())+
                 " color_viewport="+(color==null?"NOT_CHECKED":color.viewport.name())+
-                " reveal_target="+navigation.target.name()+" reveal="+navigation.code.name()+" dom_proof="+domProof);
+                " reveal_target="+navigation.target.name()+" reveal="+navigation.code.name()+" dom_proof="+domProof+" dom_refusal="+domDiagnostic.reason.name());
             // Never resume an interaction after the accessibility state is unrestored or a
             // bounded worker may still be in flight, even if an earlier optional scan succeeded.
             if(unsafeAx(ax.code)||unsafeColor(color)||navigation.unsafe()){safeDiagnostic=false;break;}

@@ -284,35 +284,75 @@ final class QaCharacterMarkerLocator {
     private static Result freshDom(UiAutomation automation,Marker marker,Result prior){
         Result next=boundedScan(automation,marker);return sameDomWitness(prior,next)?next:null;
     }
-    private static QaDomExactRange.Sample domSample(Result ax,Marker marker,long deadline){
-        RevealWitness w=ax.reveal;return QaDomExactRange.sample(marker,w.viewport,w.leafBounds,w.observedScrollClip,deadline);
+    private static QaDomExactRange.Sample domSample(Result ax,Marker marker,long deadline,DomDiagnostic diagnostic){
+        RevealWitness w=ax.reveal;return QaDomExactRange.sample(marker,w.viewport,w.leafBounds,w.observedScrollClip,deadline,diagnostic);
     }
-    private static boolean domPixels(UiAutomation automation,Marker marker,Result ax,QaDomExactRange.Sample sample){
-        if(sample==null)return false;int window=ax.reveal.root.getWindowId();
+    private static boolean domPixels(UiAutomation automation,Marker marker,Result ax,QaDomExactRange.Sample sample,DomDiagnostic diagnostic,DomRefusal fallback){
+        if(sample==null){diagnostic.reason=fallback;return false;}int window=ax.reveal.root.getWindowId();
         Result r=new Result(ResultCode.FOUND,sample.hit,window,ax.path,Pixel.NOT_CHECKED,false,false,ax.reveal);
         PixelResult evidence=pixels(automation,marker,r,true);
-        return evidence.code==ResultCode.FOUND&&evidence.detail==Pixel.CORROBORATED;
+        if(evidence.code==ResultCode.FOUND&&evidence.detail==Pixel.CORROBORATED)return true;
+        diagnostic.reason=domPixelReason(evidence.code,evidence.detail,fallback);return false;
     }
     private static final class DomProof {
         final Result ax;final QaDomExactRange.Sample end;
         DomProof(Result a,QaDomExactRange.Sample s){ax=a;end=s;}
     }
-    private static DomProof domStable(UiAutomation automation,Marker marker,Result prior,long deadline){
-        if(SystemClock.elapsedRealtime()>=deadline)return null;
-        Result a=freshDom(automation,marker,prior);if(a==null||SystemClock.elapsedRealtime()>=deadline)return null;
-        QaDomExactRange.Sample first=domSample(a,marker,deadline);if(first==null||SystemClock.elapsedRealtime()>=deadline||!domPixels(automation,marker,a,first)||SystemClock.elapsedRealtime()>=deadline)return null;
-        Result b=freshDom(automation,marker,a);if(b==null||SystemClock.elapsedRealtime()>=deadline)return null;
-        QaDomExactRange.Sample second=domSample(b,marker,deadline);
-        if(!first.sameTarget(second)||SystemClock.elapsedRealtime()>=deadline||!QaDomExactRange.exactGeometry(first.hit,second.hit)||!domPixels(automation,marker,b,second)||SystemClock.elapsedRealtime()>=deadline)return null;
-        // Final fresh complete AX identity plus DOM/native geometry after the
-        // second raster sample. No late/stale coordinates can authorize input.
-        Result c=freshDom(automation,marker,b);if(c==null||SystemClock.elapsedRealtime()>=deadline)return null;
-        QaDomExactRange.Sample end=domSample(c,marker,deadline);
-        if(!second.sameTarget(end)||SystemClock.elapsedRealtime()>=deadline||!QaDomExactRange.exactGeometry(second.hit,end.hit)||
-            !QaDomExactRange.exactGeometry(first.hit,end.hit))return null;
-        Result finalAx=freshDom(automation,marker,c);
-        if(finalAx==null||SystemClock.elapsedRealtime()>=deadline||!boundedActiveWindow(automation,finalAx.reveal,end.hit.range,deadline))return null;
-        return SystemClock.elapsedRealtime()<deadline?new DomProof(finalAx,end):null;
+    enum DomRefusal { NOT_CHECKED, NONE, ENTRY, MODE_UNAVAILABLE, DEADLINE, AX_FIRST, AX_SECOND, AX_THIRD, AX_FINAL,
+        NATIVE_BEFORE, NATIVE_AFTER, NATIVE_RESUMED, NATIVE_ACTIVITY, NATIVE_DECOR, NATIVE_WEB_COUNT, NATIVE_WEB_STATE, NATIVE_MATRIX, NATIVE_DISPLAY, NATIVE_PROFILE, NATIVE_GLOBAL_FRAME, NATIVE_AX_FRAME, NATIVE_SCREEN_BOUNDS, DOM_SCRIPT, DOM_ANCESTOR_STYLE, DOM_CLIP_RECT, DOM_CLIP_TRANSFORM, DOM_GLYPH_CLIPPED, DOM_HIT, DOM_INLINE_STYLE, DOM_PARAGRAPH, DOM_RANGE_COUNT, DOM_SCRIPT_ERROR, DOM_TEXT_NODES, DOM_TOKEN_IDENTITY, DOM_TRANSFORM, DOM_TREE, DOM_VISUAL_PROFILE, DOM_DECODE, DOM_MAPPING, DOM_VIEWPORT_MAPPING, DOM_CLIP_MAPPING, DOM_GLYPH_MAPPING, SAMPLE_TIMEOUT, SAMPLE_ERROR,
+        PIXELS_FIRST, PIXELS_SECOND, PIXEL_WINDOW_OCCLUDED, PIXEL_SCREENSHOT_UNAVAILABLE, PIXEL_PROFILE_MISMATCH, PIXEL_TIMEOUT, PIXEL_ERROR, PIXEL_INVALID_RANGE, PIXEL_OUTSIDE_SCREEN, PIXEL_LIMIT, PIXEL_LOW_RESOLUTION, PIXEL_BLANK_OR_OCCLUDED, PIXEL_NO_GLYPH_LIKE_INK, TARGET_SECOND, GEOMETRY_SECOND, TARGET_FINAL, GEOMETRY_FINAL,
+        WINDOW_FINAL, RESTORE_FAILED, RESTORED_WINDOW_WITHOUT_FLAG, RESTORED_WINDOW_BEFORE, RESTORED_TARGET, RESTORED_GEOMETRY, RESTORED_WINDOW_AFTER, ERROR }
+    static DomRefusal domPixelReason(ResultCode code,Pixel detail,DomRefusal fallback){
+        return switch(code){
+            case WINDOW_OCCLUDED -> DomRefusal.PIXEL_WINDOW_OCCLUDED;
+            case SCREENSHOT_UNAVAILABLE -> DomRefusal.PIXEL_SCREENSHOT_UNAVAILABLE;
+            case PROFILE_MISMATCH -> DomRefusal.PIXEL_PROFILE_MISMATCH;
+            case TIMEOUT -> DomRefusal.PIXEL_TIMEOUT;
+            case ERROR -> DomRefusal.PIXEL_ERROR;
+            case PIXEL_NOT_CORROBORATED -> switch(detail){
+                case INVALID_RANGE -> DomRefusal.PIXEL_INVALID_RANGE;
+                case OUTSIDE_SCREEN -> DomRefusal.PIXEL_OUTSIDE_SCREEN;
+                case PIXEL_LIMIT -> DomRefusal.PIXEL_LIMIT;
+                case LOW_RESOLUTION -> DomRefusal.PIXEL_LOW_RESOLUTION;
+                case BLANK_OR_OCCLUDED -> DomRefusal.PIXEL_BLANK_OR_OCCLUDED;
+                case NO_GLYPH_LIKE_INK -> DomRefusal.PIXEL_NO_GLYPH_LIKE_INK;
+                case ERROR -> DomRefusal.PIXEL_ERROR;
+                default -> fallback;
+            };
+            default -> fallback;
+        };
+    }
+    static final class DomDiagnostic {
+        DomRefusal reason=DomRefusal.NOT_CHECKED;
+        <T> T refuse(DomRefusal reason){this.reason=reason;return null;}
+    }
+    private static DomProof domStable(UiAutomation automation,Marker marker,Result prior,long deadline,DomDiagnostic diagnostic){
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        Result a=freshDom(automation,marker,prior);if(a==null)return diagnostic.refuse(DomRefusal.AX_FIRST);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        QaDomExactRange.Sample first=domSample(a,marker,deadline,diagnostic);
+        if(first==null)return null;
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        if(!domPixels(automation,marker,a,first,diagnostic,DomRefusal.PIXELS_FIRST))return null;
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        Result b=freshDom(automation,marker,a);if(b==null)return diagnostic.refuse(DomRefusal.AX_SECOND);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        QaDomExactRange.Sample second=domSample(b,marker,deadline,diagnostic);if(second==null)return null;
+        if(!first.sameTarget(second))return diagnostic.refuse(DomRefusal.TARGET_SECOND);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        if(!QaDomExactRange.exactGeometry(first.hit,second.hit))return diagnostic.refuse(DomRefusal.GEOMETRY_SECOND);
+        if(!domPixels(automation,marker,b,second,diagnostic,DomRefusal.PIXELS_SECOND))return null;
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        Result c=freshDom(automation,marker,b);if(c==null)return diagnostic.refuse(DomRefusal.AX_THIRD);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        QaDomExactRange.Sample end=domSample(c,marker,deadline,diagnostic);if(end==null)return null;
+        if(!second.sameTarget(end))return diagnostic.refuse(DomRefusal.TARGET_FINAL);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        if(!QaDomExactRange.exactGeometry(second.hit,end.hit)||!QaDomExactRange.exactGeometry(first.hit,end.hit))return diagnostic.refuse(DomRefusal.GEOMETRY_FINAL);
+        Result finalAx=freshDom(automation,marker,c);if(finalAx==null)return diagnostic.refuse(DomRefusal.AX_FINAL);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        if(!boundedActiveWindow(automation,finalAx.reveal,end.hit.range,deadline))return diagnostic.refuse(DomRefusal.WINDOW_FINAL);
+        return SystemClock.elapsedRealtime()<deadline?new DomProof(finalAx,end):diagnostic.refuse(DomRefusal.DEADLINE);
     }
     private static boolean boundedActiveWindow(UiAutomation automation,RevealWitness witness,QaExactMarkerGeometry.Box range,long deadline){
         long allowed=Math.min(SCAN_MS,deadline-SystemClock.elapsedRealtime());if(allowed<=0)return false;
@@ -323,33 +363,40 @@ final class QaCharacterMarkerLocator {
         catch(TimeoutException|ExecutionException|RuntimeException e){return false;}
         finally{f.cancel(true);worker.shutdownNow();}
     }
-    static QaExactMarkerGeometry.Hit proveDomStable(UiAutomation automation,Marker marker,String syntheticSourceSha,Result first,Result second,long deadline){
-        if(marker==null||SystemClock.elapsedRealtime()>=deadline||!QaColorMarkerLocator.ORIGINAL_SHA256.equals(syntheticSourceSha)||!sameDomWitness(first,second))return null;
+    static QaExactMarkerGeometry.Hit proveDomStable(UiAutomation automation,Marker marker,String syntheticSourceSha,Result first,Result second,long deadline,DomDiagnostic diagnostic){
+        if(marker==null)return diagnostic.refuse(DomRefusal.ENTRY);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        if(!QaColorMarkerLocator.ORIGINAL_SHA256.equals(syntheticSourceSha)||!sameDomWitness(first,second))return diagnostic.refuse(DomRefusal.ENTRY);
         AccessibilityServiceInfo info;
-        try{info=automation.getServiceInfo();}catch(RuntimeException e){return null;}
-        if(info==null)return null;
+        try{info=automation.getServiceInfo();}catch(RuntimeException e){return diagnostic.refuse(DomRefusal.MODE_UNAVAILABLE);}
+        if(info==null)return diagnostic.refuse(DomRefusal.MODE_UNAVAILABLE);
         int original=info.flags,flag=AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
         DomProof result=null;boolean restored=false;
         try{
             info.flags=original|flag;automation.setServiceInfo(info);
             AccessibilityServiceInfo check=automation.getServiceInfo();
-            if(check!=null&&(check.flags&flag)==flag)result=domStable(automation,marker,second,deadline);
-        }catch(RuntimeException e){result=null;}
+            if(check!=null&&(check.flags&flag)==flag)result=domStable(automation,marker,second,deadline,diagnostic);
+            else diagnostic.reason=DomRefusal.MODE_UNAVAILABLE;
+        }catch(RuntimeException e){result=null;diagnostic.reason=DomRefusal.ERROR;}
         finally{
             try{AccessibilityServiceInfo restore=automation.getServiceInfo();
                 if(restore!=null){restore.flags=original;automation.setServiceInfo(restore);
                     AccessibilityServiceInfo check=automation.getServiceInfo();restored=check!=null&&check.flags==original;}
             }catch(RuntimeException e){restored=false;}
         }
-        if(!restored||result==null||SystemClock.elapsedRealtime()>=deadline)return null;
-        // Restore accessibility mode before returning a coordinate. Prove the
-        // exact same native frame and DOM geometry again, with active same-root
-        // window checks after restoration, without triggering a new action.
-        if(!boundedActiveWindow(automation,result.ax.reveal,result.end.hit.range,deadline))return null;
-        QaDomExactRange.Sample afterRestore=domSample(result.ax,marker,deadline);
-        if(!result.end.sameTarget(afterRestore)||!QaDomExactRange.exactGeometry(result.end.hit,afterRestore.hit)||
-            !boundedActiveWindow(automation,result.ax.reveal,afterRestore.hit.range,deadline))return null;
-        return SystemClock.elapsedRealtime()<deadline?afterRestore.hit:null;
+        if(!restored)return diagnostic.refuse(DomRefusal.RESTORE_FAILED);
+        if(result==null)return null;
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        // Existing fail-closed post-restore checks retained; only classify the reason.
+        if(!boundedActiveWindow(automation,result.ax.reveal,result.end.hit.range,deadline))
+            return diagnostic.refuse((original&AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS)==0?DomRefusal.RESTORED_WINDOW_WITHOUT_FLAG:DomRefusal.RESTORED_WINDOW_BEFORE);
+        QaDomExactRange.Sample afterRestore=domSample(result.ax,marker,deadline,diagnostic);
+        if(afterRestore==null)return null;
+        if(!result.end.sameTarget(afterRestore))return diagnostic.refuse(DomRefusal.RESTORED_TARGET);
+        if(!QaDomExactRange.exactGeometry(result.end.hit,afterRestore.hit))return diagnostic.refuse(DomRefusal.RESTORED_GEOMETRY);
+        if(!boundedActiveWindow(automation,result.ax.reveal,afterRestore.hit.range,deadline))return diagnostic.refuse(DomRefusal.RESTORED_WINDOW_AFTER);
+        if(SystemClock.elapsedRealtime()>=deadline)return diagnostic.refuse(DomRefusal.DEADLINE);
+        diagnostic.reason=DomRefusal.NONE;return afterRestore.hit;
     }
     /** One exact target-scoped navigation request, never a click, a coordinate,
      * or evidence of visibility. The prior failure's identity/geometry witness must

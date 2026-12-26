@@ -7,11 +7,12 @@ def load(name):
     mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);return mod
 cap=load("capture-marker-diagnostic");fixture=load("test-runtime-diagnostics")
 v=fixture.v
-def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND",ax_path="VIRTUAL_GEOMETRY",ax_pixels="NOT_CHECKED",color_shape=None,color_scale=None,color_viewport=None,reveal_target="NOT_CHECKED",reveal="NOT_CHECKED",dom_proof="NOT_CHECKED"):
+def wire(phase="ORIGINAL",ax="NO_CHARACTER_DATA",color="FOUND",ax_path="VIRTUAL_GEOMETRY",ax_pixels="NOT_CHECKED",color_shape=None,color_scale=None,color_viewport=None,reveal_target="NOT_CHECKED",reveal="NOT_CHECKED",dom_proof="NOT_CHECKED",dom_refusal=None):
     if color_shape is None:color_shape="NOT_CHECKED" if color=="NOT_CHECKED" else "FOUND"
     if color_scale is None:color_scale="NOT_CHECKED" if color=="NOT_CHECKED" else "HIGH"
     if color_viewport is None:color_viewport="NOT_CHECKED" if color=="NOT_CHECKED" else "MEDIUM"
-    return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER4 phase={phase} ax={ax} color={color} ax_path={ax_path} ax_pixels={ax_pixels} color_shape={color_shape} color_scale={color_scale} color_viewport={color_viewport} reveal_target={reveal_target} reveal={reveal} dom_proof={dom_proof}\n"
+    if dom_refusal is None:dom_refusal={"NOT_CHECKED":"NOT_CHECKED","CORROBORATED":"NONE","REFUSED":"DOM_MAPPING"}.get(dom_proof,"PRIVATE")
+    return f"12-25 01:00:00.000 1 1 I OfflineOfficeMarker: QA_MARKER5 phase={phase} ax={ax} color={color} ax_path={ax_path} ax_pixels={ax_pixels} color_shape={color_shape} color_scale={color_scale} color_viewport={color_viewport} reveal_target={reveal_target} reveal={reveal} dom_proof={dom_proof} dom_refusal={dom_refusal}\n"
 def viewport_data():
     v={"status":"COMPLETE","raster":"MULTIPLE_ROWS","presence":"AMBIGUOUS_COLOR"}
     for p in cap.VIEW_FRAMES:
@@ -75,6 +76,7 @@ esac
         self.assertEqual(enum("QaColorMarkerLocator.java","Shape"),cap.COLOR_SHAPE)
         self.assertEqual(enum("QaColorMarkerLocator.java","Scale"),cap.COLOR_SCALE)
         self.assertEqual(enum("QaColorMarkerLocator.java","Viewport"),cap.COLOR_VIEWPORT)
+        self.assertEqual(enum("QaCharacterMarkerLocator.java","DomRefusal"),cap.DOM_REFUSAL)
         self.assertEqual(enum("QaTargetRevealPolicy.java","Target"),cap.REVEAL_TARGET)
         self.assertEqual(enum("QaTargetRevealPolicy.java","Code"),cap.REVEAL)
         for name,expected in (("Status",cap.VIEWPORT_STATUS),("Size",cap.SIZE),("Relation",cap.RELATION),("Edge",cap.EDGE),("Unclip",cap.UNCLIP),("ScrollClip",cap.SCROLL_CLIP),("Change",cap.CHANGE),("Identity",cap.IDENTITY),("Raster",cap.RASTER),("Presence",cap.PRESENCE)):
@@ -83,7 +85,7 @@ esac
             # DOM size tokens include digits; exact inventory checked separately.
             text=(root/"QaDomFailureDiagnostic.java").read_text();actual=set(re.findall(r"\b[A-Z][A-Z_0-9]+\b",text.split("enum "+name+" {",1)[1].split("}",1)[0]));self.assertEqual(actual,expected)
         source=(root/"DocxSmokeTest.java").read_text()
-        line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER4 ',1)[1].split(');',1)[0]
+        line=source.split('Log.i("OfflineOfficeMarker","QA_MARKER5 ',1)[1].split(');',1)[0]
         self.assertEqual(tuple(re.findall(r'(?:^| )([a-z_]+)=',line)),cap.KEYS)
 
     def test_profile_mismatch_is_fixed_diagnostic_only(self):
@@ -112,7 +114,7 @@ esac
         text=wire(ax="NO_TEXT",color="SHAPE_REJECTED",ax_path="VIRTUAL_BOTH",ax_pixels="NO_GLYPH_LIKE_INK",color_shape="NO_COLOR")
         s=cap.interpret(text.encode(),1,0);self.assertEqual(s["status"],"OBSERVED")
         report=cap.report(s);self.assertIn("VIRTUAL_BOTH",report);self.assertIn("NO_GLYPH_LIKE_INK",report);self.assertIn("NO_COLOR",report);self.assertIn("color scale HIGH",report);self.assertIn("color viewport MEDIUM",report)
-        for bad in [text.replace("VIRTUAL_BOTH","PRIVATE_TEXT"),text.replace("NO_GLYPH_LIKE_INK","x_1089"),text.replace("color_shape=NO_COLOR","color_shape=PRIVATE_IMAGE"),text.replace(" ax_path=VIRTUAL_BOTH",""),text.replace("QA_MARKER4","QA_MARKER3"),text.replace(" ax_pixels="," ax_path=NONE ax_pixels="),text.replace(" color_shape=NO_COLOR"," color_shape=NO_COLOR viewport=101x202"),text.replace("color_scale=HIGH","color_scale=2.625"),text.replace("color_viewport=MEDIUM","color_viewport=720"),wire(color="NOT_CHECKED",color_scale="HIGH")]:
+        for bad in [text.replace("VIRTUAL_BOTH","PRIVATE_TEXT"),text.replace("NO_GLYPH_LIKE_INK","x_1089"),text.replace("color_shape=NO_COLOR","color_shape=PRIVATE_IMAGE"),text.replace(" ax_path=VIRTUAL_BOTH",""),text.replace("QA_MARKER5","QA_MARKER3"),text.replace(" ax_pixels="," ax_path=NONE ax_pixels="),text.replace(" color_shape=NO_COLOR"," color_shape=NO_COLOR viewport=101x202"),text.replace("color_scale=HIGH","color_scale=2.625"),text.replace("color_viewport=MEDIUM","color_viewport=720"),wire(color="NOT_CHECKED",color_scale="HIGH")]:
             result=cap.interpret(bad.encode(),1,0);self.assertEqual(result["status"],"MALFORMED")
             self.assertEqual(result["observations"],[]);self.assertNotIn("PRIVATE",cap.report(result))
         for path in ("TARGET_OFFSCREEN","TARGET_HIDDEN","TARGET_GEOMETRY","TARGET_SCROLL_CLIPPED","MIXED"):
@@ -191,7 +193,7 @@ esac
         d=dict(dom_data(),trigger="NO_REVEAL_TERMINAL",header_box_h="LE_220",header_client_h="LE_220",header_scroll_h="LE_360",header_oy="AUTO",header_y="ZERO",native_text_zoom="LE_150_PERCENT",native_font_scale="ONE")
         valid=cap.interpret((prefix+dom_wire(d)).encode(),1,0)
         self.assertEqual(valid["status"],"OBSERVED")
-        self.assertEqual(valid["schema"],10)
+        self.assertEqual(valid["schema"],11)
         self.assertIn("CSS px, box/client/scroll heights",cap.report(valid))
         for key,value in (("native_text_zoom","130"),("native_font_scale","NOT_CHECKED"),("header_scroll_h","LE_90"),("header_box_h","NOT_CHECKED"),("chrome_status","UNAVAILABLE"),("rich_main_box_h","raw"),("header_oy","PRIVATE")):
             bad=dict(d);bad[key]=value
@@ -255,6 +257,12 @@ esac
         s=cap.interpret(raw.encode(),3,3);self.assertEqual(s["status"],"OBSERVED")
         self.assertIn("exact DOM proof CORROBORATED",cap.report(s))
         refusal=row()+row(proof="REFUSED")
+        for reason in cap.DOM_REFUSAL-{"NONE","NOT_CHECKED"}:
+            valid=cap.interpret((row()+row(proof="REFUSED",dom_refusal=reason)).encode(),1,0)
+            self.assertEqual(valid["status"],"OBSERVED")
+            self.assertIn("refusal reason "+reason,cap.report(valid))
+        for proof,reason in (("REFUSED","NONE"),("REFUSED","NOT_CHECKED"),("CORROBORATED","DOM_SCRIPT"),("NOT_CHECKED","DOM_MAPPING"),("REFUSED","PRIVATE"),("REFUSED","1080")):
+            self.assertEqual(cap.interpret((row()+row(proof=proof,dom_refusal=reason)).encode(),1,0)["status"],"MALFORMED")
         self.assertEqual(cap.interpret(refusal.encode(),1,0)["status"],"OBSERVED")
         for bad,a,r in [(row(proof="CORROBORATED"),1,0),(row(ax="NO_TEXT")+row(proof="CORROBORATED"),1,0),(row()+row(proof="CORROBORATED",ax_path="VIRTUAL_GEOMETRY"),1,0),(row()+row(proof="CORROBORATED",color_shape="NO_COLOR"),1,0),(row()+row(proof="CORROBORATED",color="NOT_CHECKED",color_shape="NOT_CHECKED"),1,0),(row()+row(proof="PRIVATE"),1,0),(refusal,2,1),(refusal+wire("EDITED"),2,1),(row()+row(proof="CORROBORATED")+row(),1,0)]:
             self.assertEqual(cap.interpret(bad.encode(),a,r)["status"],"MALFORMED")
