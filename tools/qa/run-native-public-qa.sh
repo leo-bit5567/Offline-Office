@@ -156,7 +156,7 @@ finish(){
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
  format_report(){
   local heading="$1" status_label="$2" exit_label="$3"
-  printf '## %s\n\n- %s: %s\n- Cohort: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 120 (2 browser-fixture tests outside scope)\n- Native trace-verified tests: %s / %s\n- Independent synthetic package verification: %s\n%s\n- DOCX and SAF baseline: not run in this separate lane\n' "$heading" "$status_label" "$STATUS" "$COHORT" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_NATIVE" "$NATIVE_TOTAL" "$NATIVE_INDEPENDENT" "$runtime_native"
+  printf '## %s\n\n- %s: %s\n- Cohort: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 125 (2 browser-fixture tests outside scope)\n- Native trace-verified tests: %s / %s\n- Independent synthetic package verification: %s\n%s\n- DOCX and SAF baseline: not run in this separate lane\n' "$heading" "$status_label" "$STATUS" "$COHORT" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_NATIVE" "$NATIVE_TOTAL" "$NATIVE_INDEPENDENT" "$runtime_native"
   if [[ "$1" == "Native synthetic Android QA" ]];then
    printf '%s\n' "- Pre-cleanup test exit status: $original_rc" "- Cleanup: $cleanup" "- Summary write: $summary_delivery"
   else
@@ -442,7 +442,7 @@ qa_substage gradle verify_jvm
 GRADLE_FAILURE=jvm_inventory
 qa_bounded 60 python3 tools/qa/verify-native-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
 GRADLE_FAILURE=not_applicable
-PASSED_JVM=120
+PASSED_JVM=125
 GRADLE_SUBSTAGE=runner_gradle
 qa_substage gradle runner_gradle
 checked_gradle -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease
@@ -603,7 +603,7 @@ qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES"
 [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
 PHASE=complete
 qa_phase complete
-[[ "$PASSED_JVM" == 120 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
+[[ "$PASSED_JVM" == 125 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
 [[ "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK:onb_in_device_verified || "$COHORT:$NATIVE_INDEPENDENT" == FORMAT:host_export_verified ]]
 qa_budget_check
 STATUS=PASS

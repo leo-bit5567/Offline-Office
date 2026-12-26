@@ -1016,11 +1016,11 @@
   },
   "lane_additions": {
     ".github/workflows/native-synthetic-qa.yml": "cb5f576fd7e44a7b1897a17f65fd35c2d146fbf9a6570a48bd3f9f961e2def75",
-    "tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json": "08dbf895a173dabcfe8af678192f8048b5190c9fda2fdd450e5024a26cc4ec1c",
-    "tools/qa/run-native-public-qa.sh": "9a011e255b112c6e8bfe004a3f98578290885de99e12ab5bf196b9b08535689e",
-    "tools/qa/test-native-lane.py": "363bf597f27997bde1bfcaa73d4a016710ed7f0f9116e0d6c2193f731b210838",
-    "tools/qa/verify-native-jvm-results.py": "6847f7036312554c3e329c9417adf4d53b38ac5ff5090b015c3d173b8d72634e",
-    "tools/qa/verify-native-lane-source.py": "d4abdf4f06291dc753f431a7c7f15fff6f6a0f9c3ef3d74974fcf5a2ce20fabd",
+    "tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json": "942e8dbf64d913aeacaa86937110821b386374c3e93b4405ffb85ae3cf6293a9",
+    "tools/qa/run-native-public-qa.sh": "b56f2128137b4851434aaf5c06de35c2266810928c9a0cd31ccc2157d485d6fd",
+    "tools/qa/test-native-lane.py": "7d49d6614de1c42c68cadd8a49bf83afee691b2639b95ddb6ad42f9f4c6135cd",
+    "tools/qa/verify-native-jvm-results.py": "f2d5274ca25ae651defa98ea4321f6c66be5cb09640a8d304aad2978321d9e95",
+    "tools/qa/verify-native-lane-source.py": "0360377dd88c902b90ec33ae3677aa3d6a23b2a5ffe3afd0018766d1753c4e25",
     "tools/qa/verify-native-runner-assets.py": "bd3d69143ecffd241278b41d18c3a171c854e90b1d5c435eb452799c141e5f59"
   },
   "native_overlay": {
@@ -1053,7 +1053,7 @@
       "before": "8147cf94f623a10072374007e406974a1da33eafcf9006bb9e78b467f32e8795"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubPdfUiTest.java": {
-      "after": "978c50884eac5fc1df98999da974f0509c2fc9cea4b47058b3b18359fa11ebb4",
+      "after": "6d2185535cfbc5e7890c0f618c1964a7c296a9c65a6421045df9195e8cd9e651",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/FormatIndependent.java": {
@@ -1097,7 +1097,7 @@
       "before": "2dec33979ccb6fae4ca9bbb75b9e9429d0facae329d32c407e5a8330a659a114"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java": {
-      "after": "01a1d658beec8b376c6e8236c35310072277f8ea93404b77b985b0d516eb456f",
+      "after": "3e7ff4de8a25200c7910da64388c8b98045750698825090110ac9b8ec46e53d1",
       "before": "1e915396c7c0f2da1b4a145330d0c06e3eda02e85ec30a26db95bcebba8fb5f1"
     },
     "tools/qa/NATIVE-FORMAT-FIXTURE-SHA256.json": {
@@ -1121,12 +1121,30 @@
       "before": null
     },
     "tools/qa/verify-instrumentation.py": {
-      "after": "762c7e25f55077c9a10a6bb0d85257b40d1145f7203726e087a7ba13f851f84f",
+      "after": "6c6f99d63db87c82f90d51a66a4b92e1fad5e1695589e0861b203f1a05d2cf6b",
       "before": "1e2e01258e7be9b307e827f9147ac46946af39ba9001d1c7fe07f23cb67fd3e3"
     },
     "tools/qa/verify-native-format-fixtures.py": {
       "after": "39a1abd17d8e86aa79f8701fa3cd788c59d1418ff8384a98275368e08620cfee",
       "before": null
+    }
+  },
+  "reviewed_epub_save_delta": {
+    "app/src/main/java/org/example/officeshell/EpubEditor.java": {
+      "after": "a994912f2fc5f7a70b02ed39c673b0d0917c116929858e82384424c1f299e069",
+      "before": "004badfab25420b033b990a475f0e0e40bf732d3b2499b9e880f30933ccb454b"
+    },
+    "app/src/main/java/org/example/officeshell/EpubSession.kt": {
+      "after": "cf260a76d1bd57859be61ee79609031a024b52be2db9f472ef6a1fd05fa1d105",
+      "before": "4a3d4da54fc12a6b35d99e53664a18b826341cfe0996b7c42a7fd351bed76238"
+    },
+    "app/src/test/java/org/example/officeshell/EpubSessionTest.kt": {
+      "after": "e7b6af432edb9b0b78461d1293b3ac628697569ff4e258aa3afcb5f01a757e81",
+      "before": "ce259738a7ca60b7e62c5f3353544ff17f7d7d8228e356416e2d03b8062b0fc2"
+    },
+    "app/src/test/java/org/example/officeshell/recovery/V6RecoveryTest.kt": {
+      "after": "e8c94d61aadfba80b6deb027f68b2e651d7ea44666466cdb0188c48113695f84",
+      "before": "e6757cf8087a36ac662e7dd753175bbd3b89edff06292d8854f1194350848b25"
     }
   },
   "reviewed_radio_delta": {

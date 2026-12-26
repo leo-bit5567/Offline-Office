@@ -691,12 +691,189 @@ public final class EpubPdfUiTest {
         }while(SystemClock.uptimeMillis()<end);
         QaTrace.require(false,last);
     }
+    // One Save Copy action already occurred. A still-foreground editor
+    // does NOT prove that the click was ignored or that a picker was
+    // never dispatched. Observe only fixed source-owned classifications,
+    // never replay a click or emit a raw message/exception/document value.
+    enum EpubPickerState { WORKING, DIRTY, ORIGINAL, SAVED, UNKNOWN }
+    enum EpubPickerMessage { APPLIED, FLUSH_FAILED, EXPORT_REJECTED, DOCUMENT_CHANGED, NO_EXPORT, PROVIDER_FAILED, SAF_NOT_VERIFIED, SAF_REFUSED, SAVED, SAVED_EARLIER, OTHER }
+    enum EpubPickerRecovery { PENDING, CHECKPOINTING, VERIFIED, FAILED, RETAINED, READY, EARLIER, UNKNOWN, AMBIGUOUS }
+    static EpubPickerState epubPickerState(String text){
+        if("Working…".equals(text))return EpubPickerState.WORKING;
+        if("Unsaved changes".equals(text))return EpubPickerState.DIRTY;
+        if("Original unchanged".equals(text))return EpubPickerState.ORIGINAL;
+        if("Verified copy saved".equals(text))return EpubPickerState.SAVED;
+        return EpubPickerState.UNKNOWN;
+    }
+    static EpubPickerMessage epubPickerMessage(String text){
+        if(EPUB_APPLIED_MESSAGE.equals(text))return EpubPickerMessage.APPLIED;
+        if("Private recovery could not be verified. Retry Save copy; original unchanged.".equals(text))return EpubPickerMessage.FLUSH_FAILED;
+        if(text!=null&&text.startsWith("EPUB export rejected: "))return EpubPickerMessage.EXPORT_REJECTED;
+        if("Document changed; choose Save copy again.".equals(text))return EpubPickerMessage.DOCUMENT_CHANGED;
+        if("No verified export for this editor.".equals(text))return EpubPickerMessage.NO_EXPORT;
+        if("Save not verified: provider operation failed. Destination may be partial; original unchanged; working copy retained.".equals(text))return EpubPickerMessage.PROVIDER_FAILED;
+        if("Choose a new file, not the original source.".equals(text)||
+                "Save copy exceeds the supported size limit. Original unchanged; working copy retained.".equals(text)||
+                "Invalid save destination; choose a local document provider.".equals(text))return EpubPickerMessage.SAF_REFUSED;
+        // SafCopyGate.failureMessage builds these finite source-owned EPUB
+        // status combinations; don't classify unknown exception text.
+        for(String detail:new String[]{"Document permission denied or lost; choose a new destination","Destination write failed","Destination readback did not match or could not be completed"})
+            for(String partial:new String[]{"Destination may be partial; ","No write attempted; "})
+                if(("Save not verified: "+detail+". "+partial+"private stage retained for retry until close.").equals(text))return EpubPickerMessage.SAF_NOT_VERIFIED;
+        if(EPUB_SAVED_MESSAGE.equals(text))return EpubPickerMessage.SAVED;
+        if("Saved an earlier verified copy. Newer edits remain in the editor.".equals(text))return EpubPickerMessage.SAVED_EARLIER;
+        return EpubPickerMessage.OTHER;
+    }
+    static QaTrace.Reason epubPickerAppClassification(EpubPickerState state,EpubPickerMessage message,EpubPickerRecovery recovery,boolean progress,boolean saveEnabled){
+        // Exact visible failure is stronger than any inferred state of the
+        // coordinator. All branches remain FAIL reasons, never picker PASS.
+        switch(message){
+            case FLUSH_FAILED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_RECOVERY_FLUSH_FAILED;
+            case EXPORT_REJECTED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_EXPORT_REJECTED;
+            case DOCUMENT_CHANGED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_DOCUMENT_CHANGED;
+            case NO_EXPORT:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_NO_EXPORT;
+            case PROVIDER_FAILED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_PROVIDER_FAILED;
+            case SAF_NOT_VERIFIED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_SAF_NOT_VERIFIED;
+            case SAF_REFUSED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_SAF_REFUSED;
+            case SAVED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_SAVED_WITHOUT_PICKER;
+            case SAVED_EARLIER:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_SAVED_EARLIER;
+            case OTHER:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_OTHER_MESSAGE;
+            default:break;
+        }
+        if(state==EpubPickerState.UNKNOWN)return QaTrace.Reason.EPUB_SAVE_PICKER_APP_STATE_UNKNOWN;
+        if(state==EpubPickerState.WORKING){
+            if(saveEnabled)return QaTrace.Reason.EPUB_SAVE_PICKER_APP_INCONSISTENT;
+            if(progress)return recovery==EpubPickerRecovery.CHECKPOINTING?
+                    QaTrace.Reason.EPUB_SAVE_PICKER_APP_WORKING_CHECKPOINT:QaTrace.Reason.EPUB_SAVE_PICKER_APP_WORKING_PROGRESS;
+            // Source pending state includes saveSnapshot; the label alone
+            // does not identify which pending operation kept it working.
+            return QaTrace.Reason.EPUB_SAVE_PICKER_APP_WORKING_NO_PROGRESS;
+        }
+        if(progress)return QaTrace.Reason.EPUB_SAVE_PICKER_APP_INCONSISTENT;
+        if(state==EpubPickerState.DIRTY){
+            if(!saveEnabled)return QaTrace.Reason.EPUB_SAVE_PICKER_APP_DIRTY_SAVE_DISABLED;
+            switch(recovery){
+                case VERIFIED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_DIRTY_RECOVERY_VERIFIED;
+                case FAILED:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_DIRTY_RECOVERY_FAILED;
+                case PENDING:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_DIRTY_RECOVERY_PENDING;
+                case CHECKPOINTING:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_DIRTY_RECOVERY_CHECKPOINT;
+                default:return QaTrace.Reason.EPUB_SAVE_PICKER_APP_DIRTY_APPLIED;
+            }
+        }
+        return QaTrace.Reason.EPUB_SAVE_PICKER_APP_APPLIED_CLEAN;
+    }
+    private static final class EpubPickerAppSample {
+        final QaTrace.Reason reason;
+        final EpubPickerState state;final EpubPickerMessage message;final EpubPickerRecovery recovery;
+        final boolean progress,saveEnabled;
+        final List<android.graphics.Rect> bounds;
+        EpubPickerAppSample(QaTrace.Reason r,EpubPickerState st,EpubPickerMessage msg,EpubPickerRecovery rec,boolean p,boolean enabled,List<android.graphics.Rect> b){
+            reason=r;state=st;message=msg;recovery=rec;progress=p;saveEnabled=enabled;bounds=b;
+        }
+        static EpubPickerAppSample fail(QaTrace.Reason r){return new EpubPickerAppSample(r,null,null,null,false,false,List.of());}
+        boolean same(EpubPickerAppSample other){
+            return reason==other.reason&&state==other.state&&message==other.message&&recovery==other.recovery&&progress==other.progress&&saveEnabled==other.saveEnabled&&bounds.equals(other.bounds);
+        }
+    }
+    // An exact source-owned OfficeWorkspace tag, positively unique in the
+    // real editor and foreground app, independently of its current text.
+    private EpubNode epubPickerTag(EpubNode editor,String tag){
+        if(editor.object==null)return editor;
+        List<UiObject2> all=device.findObjects(By.pkg(APP).res(tag));
+        List<UiObject2> own=editor.object.findObjects(By.pkg(APP).res(tag));
+        if(all.size()!=1||own.size()!=1||!all.get(0).equals(own.get(0)))
+            return new EpubNode(null,null,all.size()>1||own.size()>1,false);
+        return epubNode(own,false,editor.bounds);
+    }
+    private String epubPickerTagText(EpubNode node){
+        if(node.object==null)return null;
+        // OfficeWorkspace state is one Text; OfficeMessage is a Surface
+        // containing one Text. A duplicate/missing/outside label is not
+        // evidence. No arbitrary text leaves this private classifier.
+        String own=node.object.getText();List<String> children=new ArrayList<>();
+        for(UiObject2 child:node.object.findObjects(By.pkg(APP).clazz("android.widget.TextView"))){
+            if(!epubInside(child.getVisibleBounds(),node.bounds))continue;
+            String text=child.getText();if(text!=null&&!text.isEmpty())children.add(text);
+        }
+        if(children.size()>1)return null;
+        if(own!=null&&!own.isEmpty())return children.isEmpty()||own.equals(children.get(0))?own:null;
+        return children.size()==1?children.get(0):null;
+    }
+    private static final String[] EPUB_RECOVERY_LABELS={"Private recovery pending","Saving private recovery…","Private recovery verified",
+            "Recovery failed; editing remains open. Save a copy or retry.","Private recovery retained",
+            "Private recovery ready","Recovered an earlier valid generation"};
+    private static final EpubPickerRecovery[] EPUB_RECOVERY_VALUES={EpubPickerRecovery.PENDING,EpubPickerRecovery.CHECKPOINTING,EpubPickerRecovery.VERIFIED,
+            EpubPickerRecovery.FAILED,EpubPickerRecovery.RETAINED,EpubPickerRecovery.READY,EpubPickerRecovery.EARLIER};
+    private static final java.util.regex.Pattern EPUB_RECOVERY_PATTERN=java.util.regex.Pattern.compile(
+            Arrays.stream(EPUB_RECOVERY_LABELS).map(java.util.regex.Pattern::quote).collect(java.util.stream.Collectors.joining("|","^(?:",")$")));
+    private EpubPickerRecovery epubPickerRecovery(EpubNode editor){
+        // One exact finite selector reduces delay before the next real
+        // foreground observation; no broad hierarchy dump or raw export.
+        EpubNode n=epubNode(editor.object.findObjects(By.pkg(APP).text(EPUB_RECOVERY_PATTERN)),false,editor.bounds);
+        if(n.ambiguous)return EpubPickerRecovery.AMBIGUOUS;
+        if(n.object==null)return EpubPickerRecovery.UNKNOWN;
+        String text=n.object.getText();
+        for(int i=0;i<EPUB_RECOVERY_LABELS.length;i++)if(EPUB_RECOVERY_LABELS[i].equals(text))return EPUB_RECOVERY_VALUES[i];
+        return EpubPickerRecovery.UNKNOWN;
+    }
+    private EpubPickerAppSample epubPickerAppObserve(){
+        if(!APP.equals(device.getCurrentPackageName()))return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_FOREGROUND_CHANGED);
+        EpubNode editor=epubRoot(EPUB_EDITOR);
+        if(editor.object==null){
+            if(editor.ambiguous)return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_ROOT_AMBIGUOUS);
+            if(epubRoot(EPUB_HOME).object!=null)return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_HOME_SURFACE);
+            return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_ROOT_MISSING);
+        }
+        EpubNode title=epubPickerTag(editor,"document_name");
+        if(title.object==null||!"book.epub".equals(epubPickerTagText(title)))return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_DOCUMENT_IDENTITY);
+        EpubNode stateTag=epubPickerTag(editor,"editor_save_state");
+        EpubNode messageTag=epubPickerTag(editor,"editor_message");
+        String stateText=epubPickerTagText(stateTag),messageText=epubPickerTagText(messageTag);
+        if(stateText==null)return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_STATE_UNAVAILABLE);
+        if(messageText==null)return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_MESSAGE_UNAVAILABLE);
+        EpubPickerState state=epubPickerState(stateText);
+        EpubPickerMessage message=epubPickerMessage(messageText);
+        UiObject2 save=pdfSaveTag(editor.object,"editor_save_copy","Save copy");
+        if(save==null)return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_SAVE_CONTROL);
+        boolean saveEnabled=save.isEnabled();
+        if(saveEnabled&&!save.isClickable())return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_SAVE_CONTROL);
+        List<UiObject2> progressNodes=device.findObjects(By.pkg(APP).res("editor_progress"));
+        boolean progress=!progressNodes.isEmpty();EpubNode progressTag=progress?epubPickerTag(editor,"editor_progress"):EpubNode.missing();
+        if(progress&&progressTag.object==null)return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_PROGRESS_UNAVAILABLE);
+        EpubPickerRecovery recovery=epubPickerRecovery(editor);
+        if(recovery==EpubPickerRecovery.AMBIGUOUS)return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_RECOVERY_AMBIGUOUS);
+        if(!APP.equals(device.getCurrentPackageName()))return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_FOREGROUND_CHANGED);
+        List<android.graphics.Rect> bounds=new ArrayList<>(List.of(editor.bounds,title.bounds,stateTag.bounds,messageTag.bounds,new android.graphics.Rect(save.getVisibleBounds())));
+        if(progress)bounds.add(progressTag.bounds);
+        return new EpubPickerAppSample(epubPickerAppClassification(state,message,recovery,progress,saveEnabled),state,message,recovery,progress,saveEnabled,bounds);
+    }
+    private EpubPickerAppSample epubPickerAppRead(){
+        try{return epubPickerAppObserve();}
+        catch(StaleObjectException stale){return EpubPickerAppSample.fail(QaTrace.Reason.EPUB_SAVE_PICKER_APP_OBSERVATION_STALE);}
+    }
     private String epubSavePickerForeground(){
-        long end=SystemClock.uptimeMillis()+WAIT;QaTrace.Reason last=QaTrace.Reason.EPUB_SAVE_PICKER_FOREIGN;
+        long start=SystemClock.uptimeMillis(),end=start+WAIT;QaTrace.Reason last=QaTrace.Reason.EPUB_SAVE_PICKER_FOREIGN;
         do{
             String pkg=device.getCurrentPackageName();
-            if(pkg!=null&&PDF_PICKER_PACKAGES.contains(pkg))return pkg;
-            last=APP.equals(pkg)?QaTrace.Reason.EPUB_SAVE_PICKER_APP:QaTrace.Reason.EPUB_SAVE_PICKER_FOREIGN;
+            if(SystemClock.uptimeMillis()<end&&pkg!=null&&PDF_PICKER_PACKAGES.contains(pkg))return pkg;
+            if(APP.equals(pkg)){
+                // Give the normal picker transition the original lightweight
+                // foreground polling path first; only investigate a remaining
+                // app after 1.5 seconds, inside the SAME absolute timeout.
+                if(SystemClock.uptimeMillis()-start<1500){last=QaTrace.Reason.EPUB_SAVE_PICKER_APP;SystemClock.sleep(150);continue;}
+                last=QaTrace.Reason.EPUB_SAVE_PICKER_APP_OBSERVATION_CHANGED;
+                EpubPickerAppSample first=epubPickerAppRead();
+                if(SystemClock.uptimeMillis()<end){
+                    SystemClock.sleep(150);
+                    String freshPkg=device.getCurrentPackageName();
+                    if(SystemClock.uptimeMillis()<end&&freshPkg!=null&&PDF_PICKER_PACKAGES.contains(freshPkg))return freshPkg;
+                    if(APP.equals(freshPkg)){
+                        EpubPickerAppSample fresh=epubPickerAppRead();
+                        last=first.same(fresh)&&APP.equals(device.getCurrentPackageName())?
+                                fresh.reason:QaTrace.Reason.EPUB_SAVE_PICKER_APP_OBSERVATION_CHANGED;
+                    }else last=QaTrace.Reason.EPUB_SAVE_PICKER_APP_FOREGROUND_CHANGED;
+                }
+            }else last=QaTrace.Reason.EPUB_SAVE_PICKER_FOREIGN;
             SystemClock.sleep(150);
         }while(SystemClock.uptimeMillis()<end);
         QaTrace.require(false,last);return null;
