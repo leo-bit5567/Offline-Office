@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "reviewed_commit": "9f0a8eb9eba4e54b297b8d52b2683d720eed7abb",
-  "review_lock_sha256": "7184de62826b595c65168f17593c4e2f2624237fde2b3dfa60d349bb7929b452",
+  "reviewed_commit": "9bf9f83db3cf93f44cc8c54c278167f077091609",
+  "review_lock_sha256": "6b0f688bb9dd9f0a263e6d5b3b8e1339efc169a48a89e868817a91d891e6bba5",
   "acknowledgment": "SYNTHETIC-QA-ONLY-FREE-RUNNER",
   "cohort": "XLSX"
 }
