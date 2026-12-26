@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Native-lane-only, exact 166 public JVM test identities; integrated lane remains 117."""
+"""Native-lane-only, exact 172 public JVM test identities; integrated lane remains 117."""
 import hashlib,json,sys,xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASELINE_SHA256='1eb346ec0a785a2412b332e11a0c74c47da60da9d784a11cec17965096ebe2bb'
-NATIVE_SHA256='d779ac03e47978adf453a2731914e660c12ef3159db539ceb293e3597fecc185'
+NATIVE_SHA256='11f9c9d709cd039f0fd25e41552d69ae692368430655f9f6cce57eab8c50e8f0'
 RECOVERY_ADDITIONS={
     ('org.example.officeshell.recovery.NativeRecoveryIndexTest','invalidEpubPreflightCannotConsumeQuotaOrDiscardExistingRecovery'),
     ('org.example.officeshell.recovery.TabSessionManagerTest','startupWaitsForOwnerWithoutForcingDirtySessionOrLosingVerifiedBytes'),
@@ -70,7 +70,15 @@ NATIVE_REGRESSION_ADDITIONS={
     ('org.example.officeshell.EpubTextToolbarPolicyTest', 'invalidLayoutInputRefused'),
     ('org.example.officeshell.EpubTextToolbarPolicyTest', 'normalPaneKeepsReplaceTextCommandsTogether'),
 }
-ADDITIONS=RECOVERY_ADDITIONS|EPUB_SAVE_ADDITIONS|XLSX_PHASE_ADDITIONS|XLSX_SURFACE_ADDITIONS|XLSX_ZERO_HEIGHT_ADDITIONS|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS|NATIVE_REGRESSION_ADDITIONS
+NOTEBOOK_ADAPTIVE_ADDITIONS={
+    ('org.example.officeshell.notebook.NotebookAdaptiveLayoutTest', 'actualComposePaperFitsLandscapeAndInsetConstraintsWithAspectRounding'),
+    ('org.example.officeshell.notebook.NotebookAdaptiveLayoutTest', 'actualComposePortraitAspectAlgorithmStillUsesNaturalFiniteSlot'),
+    ('org.example.officeshell.notebook.NotebookAdaptiveLayoutTest', 'committedOnbVectorsRemainNormalizedAcrossMeasuredPaperResize'),
+    ('org.example.officeshell.notebook.NotebookAdaptiveLayoutTest', 'sideRailKeepsIndependentWorkspaceWithinRealContentBounds'),
+    ('org.example.officeshell.notebook.NotebookAdaptiveLayoutTest', 'sideRailRequiresBoundedWideShortMeasuredWindow'),
+    ('org.example.officeshell.notebook.NotebookAdaptiveLayoutTest', 'tinyImeConstraintsRetainRailButDoNotOwnAnInkCanvas'),
+}
+ADDITIONS=RECOVERY_ADDITIONS|EPUB_SAVE_ADDITIONS|XLSX_PHASE_ADDITIONS|XLSX_SURFACE_ADDITIONS|XLSX_ZERO_HEIGHT_ADDITIONS|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS|NATIVE_REGRESSION_ADDITIONS|NOTEBOOK_ADAPTIVE_ADDITIONS
 def need(ok):
     if not ok:raise ValueError('Native JVM test gate failed')
 def pinned_inventory(path,digest):
@@ -90,7 +98,7 @@ def pinned_inventory(path,digest):
 def inventory(baseline,native):
     old,old_omitted=pinned_inventory(baseline,BASELINE_SHA256)
     expected,omitted=pinned_inventory(native,NATIVE_SHA256)
-    need(len(old)==117 and len(RECOVERY_ADDITIONS)==3 and len(EPUB_SAVE_ADDITIONS)==5 and len(XLSX_PHASE_ADDITIONS)==3 and len(XLSX_SURFACE_ADDITIONS)==3 and len(XLSX_ZERO_HEIGHT_ADDITIONS)==3 and len(SUPPLEMENTAL_ADDITIONS)==21 and len(XLSX_STRUCTURAL_ADDITIONS)==4 and len(NATIVE_REGRESSION_ADDITIONS)==7 and len(ADDITIONS)==49 and not old&ADDITIONS and not old_omitted&ADDITIONS)
+    need(len(old)==117 and len(RECOVERY_ADDITIONS)==3 and len(EPUB_SAVE_ADDITIONS)==5 and len(XLSX_PHASE_ADDITIONS)==3 and len(XLSX_SURFACE_ADDITIONS)==3 and len(XLSX_ZERO_HEIGHT_ADDITIONS)==3 and len(SUPPLEMENTAL_ADDITIONS)==21 and len(XLSX_STRUCTURAL_ADDITIONS)==4 and len(NATIVE_REGRESSION_ADDITIONS)==7 and len(NOTEBOOK_ADAPTIVE_ADDITIONS)==6 and len(ADDITIONS)==55 and not old&ADDITIONS and not old_omitted&ADDITIONS)
     previous=old|RECOVERY_ADDITIONS
     need(len(previous)==120)
     prior=previous|EPUB_SAVE_ADDITIONS
@@ -100,7 +108,7 @@ def inventory(baseline,native):
     surface=phase|XLSX_SURFACE_ADDITIONS
     need(len(surface)==131)
     chain=surface|XLSX_ZERO_HEIGHT_ADDITIONS
-    need(len(chain)==134 and len(surface|SUPPLEMENTAL_ADDITIONS)==152 and len(chain|SUPPLEMENTAL_ADDITIONS)==155 and len(chain|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS)==159 and len(expected)==166 and expected==chain|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS|NATIVE_REGRESSION_ADDITIONS and omitted==old_omitted)
+    need(len(chain)==134 and len(surface|SUPPLEMENTAL_ADDITIONS)==152 and len(chain|SUPPLEMENTAL_ADDITIONS)==155 and len(chain|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS)==159 and len(chain|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS|NATIVE_REGRESSION_ADDITIONS)==166 and len(expected)==172 and expected==chain|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS|NATIVE_REGRESSION_ADDITIONS|NOTEBOOK_ADAPTIVE_ADDITIONS and omitted==old_omitted)
     return expected
 
 def verify(directory,baseline,native):

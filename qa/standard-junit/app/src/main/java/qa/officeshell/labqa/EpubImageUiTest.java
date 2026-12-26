@@ -34,14 +34,203 @@ import static qa.officeshell.labqa.EpubImageQaTrace.Stage.*;
  private Node await(Supplier<Node> locate,long ms){long end=SystemClock.elapsedRealtime()+ms;Node last=null;do{try{Node n=locate.get();if(n!=null){if(same(n,last))return n;last=n;}else last=null;}catch(StaleObjectException stale){last=null;}SystemClock.sleep(150);}while(SystemClock.elapsedRealtime()<end);throw new AssertionError("UI_WITNESS");}
  private Node scrollPane(){Node r=root();if(r==null)return null;ArrayList<UiObject2> options=new ArrayList<>();for(UiObject2 o:r.o.findObjects(By.pkg(APP).scrollable(true))){Rect b=o.getVisibleBounds();if(!r.b.contains(b)||b.width()<=r.b.width()/2||b.height()<100||!o.isEnabled())continue;boolean nested=false,reached=false;int depth=0;for(UiObject2 p=o.getParent();p!=null&&depth++<32;p=p.getParent()){if("office_editor".equals(p.getResourceName())){reached=true;break;}if(p.isScrollable())nested=true;}if(reached&&!nested)options.add(o);}return unique(options,r.b,false);}
  private Node reveal(Supplier<Node> locate){long end=SystemClock.elapsedRealtime()+45000;for(Direction dir:new Direction[]{Direction.DOWN,Direction.UP})for(int i=0;i<9;i++){try{return await(locate,Math.min(1200,Math.max(1,end-SystemClock.elapsedRealtime())));}catch(AssertionError absent){if(SystemClock.elapsedRealtime()>=end)throw absent;}Node pane=await(this::scrollPane,Math.min(2500,Math.max(1,end-SystemClock.elapsedRealtime())));Node fresh=scrollPane();require(same(pane,fresh));if(!fresh.o.scroll(dir,.32f))break;SystemClock.sleep(150);}return await(locate,Math.max(1,end-SystemClock.elapsedRealtime()));}
+ // Only the fixture image and paired action use this stricter reveal path.
+ // Generic text reveal and all existing final node/pixel/action/export checks stay unchanged.
+ private static final String IMAGE_INSTRUCTION="Replace with a PNG of the same dimensions and color type.";
+ private static final long IMAGE_REVEAL_MS=45000;
+ private static final int IMAGE_REVEAL_MOVES=9;
+ private static EpubImageRevealPolicy.Box box(Rect b){return new EpubImageRevealPolicy.Box(b.left,b.top,b.right,b.bottom);}
+ private static BySelector knownImageMarker(EpubImageRevealPolicy.Marker marker){
+  return switch(marker){
+   case CHAPTER->By.text("OEBPS/one.xhtml");
+   case HEADING->By.text("Chapter one");
+   case EDIT->By.text("EPUB-EDIT-ME-001");
+   case ARABIC->By.text("اللغة العربية — اختبار");
+   case IMAGE->By.desc(ALT);
+   case CAPTION->By.text(ALT);
+   case INSTRUCTION->By.text(IMAGE_INSTRUCTION);
+   case ACTION->By.desc(ACTION);
+  };
+ }
+ private static void imageDeadline(long end){require(SystemClock.elapsedRealtime()<end);}
+ private static boolean boundedImageAttr(String value){return value==null||value.length()<=256;}
+ private static final class ImageProofNode{
+  final Node node;final int display,sourceHash;final boolean enabled,clickable,scrollable,focused,selected;
+  ImageProofNode(Node node){
+   require(node!=null&&APP.equals(node.pkg)&&node.clazz!=null&&boundedImageAttr(node.clazz)&&boundedImageAttr(node.res)&&boundedImageAttr(node.desc)&&boundedImageAttr(node.text));
+   this.node=node;UiObject2 o=node.o;display=o.getDisplayId();sourceHash=o.hashCode();enabled=o.isEnabled();clickable=o.isClickable();scrollable=o.isScrollable();focused=o.isFocused();selected=o.isSelected();
+  }
+ }
+ private boolean sameImageProjection(ImageProofNode a,ImageProofNode b,boolean bounds){
+  if(a==null||b==null||a.node.o==b.node.o)return false;
+  Node x=a.node,y=b.node;
+  // UiObject2.equals in pinned 2.3.0 refreshes distinct underlying
+  // AccessibilityNodeInfos and compares their source/window IDs. No reflection.
+  return x.o.equals(y.o)&&(!bounds||x.b.equals(y.b))&&a.display==b.display&&a.sourceHash==b.sourceHash&&a.enabled==b.enabled&&a.clickable==b.clickable&&a.scrollable==b.scrollable&&a.focused==b.focused&&a.selected==b.selected&&
+   Objects.equals(x.pkg,y.pkg)&&Objects.equals(x.clazz,y.clazz)&&Objects.equals(x.res,y.res)&&Objects.equals(x.desc,y.desc)&&Objects.equals(x.text,y.text);
+ }
+ private boolean ownedImagePath(ImageProofNode owner,ImageProofNode child){
+  if(owner==null||child==null||owner.display!=child.display||!APP.equals(owner.node.pkg)||!APP.equals(child.node.pkg)||!owner.node.b.contains(child.node.b)||owner.node.o.equals(child.node.o))return false;
+  int depth=0;
+  for(UiObject2 p=child.node.o.getParent();p!=null&&depth++<32;p=p.getParent()){
+   if(!APP.equals(p.getApplicationPackage())||p.getDisplayId()!=owner.display)return false;
+   if(owner.node.o.equals(p))return true;
+   if(p.isScrollable())return false;
+  }
+  return false;
+ }
+ private static final class ImageScope{
+  final ImageProofNode root,name,pane;final Rect screen;
+  ImageScope(ImageProofNode root,ImageProofNode name,ImageProofNode pane,Rect screen){this.root=root;this.name=name;this.pane=pane;this.screen=new Rect(screen);}
+ }
+ private ImageScope imageScope(long end){
+  imageDeadline(end);require(APP.equals(device.getCurrentPackageName()));
+  Node r=root();require(r!=null);
+  Rect display=screen();require(display.contains(r.b));
+  List<UiObject2> global=device.findObjects(By.pkg(APP).res("document_name").text(document));
+  Node title=unique(r.o.findObjects(By.pkg(APP).res("document_name").text(document)),r.b,false);
+  require(global.size()==1&&title!=null);
+  ImageProofNode name=new ImageProofNode(title),globalName=new ImageProofNode(new Node(global.get(0))),ownedRoot=new ImageProofNode(r);
+  require(sameImageProjection(name,globalName,true));
+  imageDeadline(end);
+  Node p=scrollPane();require(p!=null);
+  ImageProofNode pane=new ImageProofNode(p);
+  require(ownedImagePath(ownedRoot,name)&&ownedImagePath(ownedRoot,pane)&&pane.enabled&&pane.scrollable&&APP.equals(device.getCurrentPackageName()));
+  imageDeadline(end);return new ImageScope(ownedRoot,name,pane,display);
+ }
+ private boolean sameImageScope(ImageScope a,ImageScope b){return a!=null&&b!=null&&a.screen.equals(b.screen)&&sameImageProjection(a.root,b.root,true)&&sameImageProjection(a.name,b.name,true)&&sameImageProjection(a.pane,b.pane,true);}
+ private static final class ImageCapture{
+  final ImageScope scope;final EnumMap<EpubImageRevealPolicy.Marker,ImageProofNode> markers;final Map<EpubImageRevealPolicy.Marker,EpubImageRevealPolicy.Box> geometry;final ImageProofNode target;
+  ImageCapture(ImageScope scope,EnumMap<EpubImageRevealPolicy.Marker,ImageProofNode> markers,ImageProofNode target){
+   this.scope=scope;this.markers=markers;this.target=target;EnumMap<EpubImageRevealPolicy.Marker,EpubImageRevealPolicy.Box> geo=new EnumMap<>(EpubImageRevealPolicy.Marker.class);
+   markers.forEach((key,value)->geo.put(key,box(value.node.b)));geometry=Collections.unmodifiableMap(geo);
+  }
+ }
+ private ImageProofNode ownedImageMarker(ImageScope scope,EpubImageRevealPolicy.Marker key,long end){
+  imageDeadline(end);
+  // Exact selector only: global and scoped must agree uniquely.
+  List<UiObject2> all=device.findObjects(knownImageMarker(key)),owned=scope.pane.node.o.findObjects(knownImageMarker(key));
+  require(all.size()<=1&&owned.size()<=1&&all.size()==owned.size());
+  if(all.isEmpty())return null;
+  ImageProofNode current=new ImageProofNode(new Node(owned.get(0))),global=new ImageProofNode(new Node(all.get(0)));
+  require(sameImageProjection(current,global,true)&&ownedImagePath(scope.pane,current)&&current.node.b.width()>0&&current.node.b.height()>0&&current.enabled);
+  if(key==EpubImageRevealPolicy.Marker.ACTION)require(current.clickable);
+  imageDeadline(end);return current;
+ }
+ private ImageCapture imageCapture(boolean paired,long end){
+  ImageScope scope=imageScope(end);EnumMap<EpubImageRevealPolicy.Marker,ImageProofNode> markers=new EnumMap<>(EpubImageRevealPolicy.Marker.class);
+  for(EpubImageRevealPolicy.Marker key:EpubImageRevealPolicy.Marker.values()){
+   ImageProofNode current=ownedImageMarker(scope,key,end);
+   if(current==null)continue;
+   // Hash equality is only a refusal (possible collision/duplicate),
+   // never identity acceptance. Fresh hashCode refresh also refuses stale.
+   for(ImageProofNode previous:markers.values())require(previous.node.o.hashCode()==previous.sourceHash&&current.node.o.hashCode()==current.sourceHash&&previous.sourceHash!=current.sourceHash);
+   markers.put(key,current);
+  }
+  imageDeadline(end);
+  // Use the original exact image/paired gate, not a substitute locator.
+  Node found=paired?pairedAction():image();ImageProofNode target=null;
+  if(found!=null){
+   target=new ImageProofNode(found);
+   EpubImageRevealPolicy.Marker targetKey=paired?EpubImageRevealPolicy.Marker.ACTION:EpubImageRevealPolicy.Marker.IMAGE;
+   require(sameImageProjection(markers.get(targetKey),target,true)&&ownedImagePath(scope.pane,target));
+   ImageProofNode image=markers.get(EpubImageRevealPolicy.Marker.IMAGE);
+   require(image!=null&&EpubImageQaPixels.full(image.node.b));
+   if(paired)require(target.enabled&&target.clickable&&target.node.b.top>=image.node.b.bottom);
+  }
+  require(sameImageScope(scope,imageScope(end)));
+  ImageCapture capture=new ImageCapture(scope,markers,target);
+  require(EpubImageRevealPolicy.valid(box(scope.pane.node.b),capture.geometry));
+  imageDeadline(end);return capture;
+ }
+ private boolean sameImageCapture(ImageCapture a,ImageCapture b){
+  if(a==null||b==null||!sameImageScope(a.scope,b.scope)||!a.markers.keySet().equals(b.markers.keySet())||!a.geometry.equals(b.geometry))return false;
+  for(EpubImageRevealPolicy.Marker key:a.markers.keySet())if(!sameImageProjection(a.markers.get(key),b.markers.get(key),true))return false;
+  return a.target==null&&b.target==null||sameImageProjection(a.target,b.target,true);
+ }
+ private ImageCapture stableImageCapture(boolean paired,long end){
+  ImageCapture a=imageCapture(paired,end);SystemClock.sleep(150);ImageCapture b=imageCapture(paired,end);
+  require(sameImageCapture(a,b));imageDeadline(end);return b;
+ }
+ private ImageCapture revealOwnedImage(boolean paired){
+  long end=SystemClock.elapsedRealtime()+IMAGE_REVEAL_MS;
+  ImageCapture before=stableImageCapture(paired,end);if(before.target!=null)return before;
+  EpubImageRevealPolicy.Move move=EpubImageRevealPolicy.direction(box(before.scope.pane.node.b),before.geometry,paired);
+  require(move!=null);
+  Direction direction=move==EpubImageRevealPolicy.Move.DOWN?Direction.DOWN:Direction.UP;
+  for(int step=0;step<IMAGE_REVEAL_MOVES;step++){
+   // No action after an uncertain or stale observation. Never reverse.
+   ImageCapture fresh=imageCapture(paired,end);require(sameImageCapture(before,fresh)&&fresh.target==null&&APP.equals(device.getCurrentPackageName()));
+   imageDeadline(end);boolean reported=fresh.scope.pane.node.o.scroll(direction,.32f); // exactly one .32 gesture in pinned UiAutomator
+   imageDeadline(end);ImageCapture after=stableImageCapture(paired,end);
+   require(sameImageScope(fresh.scope,after.scope));
+   if(after.target!=null)return after; // Existing strict target positively reacquired in this exact owned scope.
+   EnumSet<EpubImageRevealPolicy.Marker> common=EnumSet.noneOf(EpubImageRevealPolicy.Marker.class);
+   for(EpubImageRevealPolicy.Marker key:fresh.markers.keySet())if(after.markers.containsKey(key)){
+    require(sameImageProjection(fresh.markers.get(key),after.markers.get(key),false));common.add(key);
+   }
+   require(EpubImageRevealPolicy.progressed(box(fresh.scope.pane.node.b),fresh.geometry,after.geometry,common,move,reported));
+   require(EpubImageRevealPolicy.direction(box(after.scope.pane.node.b),after.geometry,paired)==move);
+   before=after;
+  }
+  require(false);return null;
+ }
+ private static final class BoundImage{
+  final ImageScope scope;final ImageProofNode image,target;
+  BoundImage(ImageScope scope,ImageProofNode image,ImageProofNode target){this.scope=scope;this.image=image;this.target=target;}
+ }
+ /** Bind the accepted reveal to every actual later screenshot and click.
+  * No await may select a new rooted editor/pane/image/action with the
+  * same text. A fresh strict target and original exact source/window
+  * identities must agree, before and after each pixel observation. */
+ private BoundImage boundImage(ImageCapture proof,boolean paired,long end){
+  require(proof!=null&&proof.target!=null);
+  ImageScope scope=imageScope(end);require(sameImageScope(proof.scope,scope));
+  ImageProofNode markerImage=ownedImageMarker(scope,EpubImageRevealPolicy.Marker.IMAGE,end);
+  ImageProofNode exactImage=new ImageProofNode(image());
+  require(sameImageProjection(proof.markers.get(EpubImageRevealPolicy.Marker.IMAGE),markerImage,true)&&sameImageProjection(markerImage,exactImage,true)&&ownedImagePath(scope.pane,exactImage)&&EpubImageQaPixels.full(exactImage.node.b));
+  ImageProofNode target=exactImage;
+  if(paired){
+   ImageProofNode markerAction=ownedImageMarker(scope,EpubImageRevealPolicy.Marker.ACTION,end);
+   target=new ImageProofNode(pairedAction());
+   require(sameImageProjection(proof.markers.get(EpubImageRevealPolicy.Marker.ACTION),markerAction,true)&&sameImageProjection(markerAction,target,true)&&ownedImagePath(scope.pane,target)&&target.enabled&&target.clickable&&target.node.b.top>=exactImage.node.b.bottom);
+  }
+  require(sameImageProjection(proof.target,target,true)&&sameImageScope(scope,imageScope(end)));
+  imageDeadline(end);return new BoundImage(scope,exactImage,target);
+ }
  private void visibleOriginal()throws Exception{trace.stage(ORIGINAL_VISIBLE);reveal(()->editor(By.text("Fixture Book"),false));reveal(()->editor(By.text("OEBPS/one.xhtml"),false));reveal(()->editor(By.text("Chapter one"),false));reveal(()->editor(By.text("EPUB-EDIT-ME-001"),false));reveal(()->editor(By.text("اللغة العربية — اختبار"),false));trace.stage(ORIGINAL_PIXELS);pixels(originalImage,replacement);}
  private Node image(){Node n=editor(By.desc(ALT),false);return n!=null&&EpubImageQaPixels.full(n.b)?n:null;}
  private void screenshot(Node a,Bitmap expected,Bitmap forbidden,Node scope){Bitmap shot=instr.getUiAutomation().takeScreenshot();try{Node b=image(),r=root();require(same(a,b)&&same(scope,r)&&EpubImageQaPixels.matches(shot,a.b,expected)&&!EpubImageQaPixels.matches(shot,a.b,forbidden));}finally{if(shot!=null)shot.recycle();}}
- private void pixels(Bitmap expected,Bitmap forbidden){reveal(this::image);Node a=await(this::image,3000),r=root();require(r!=null);for(int i=0;i<2;i++){require(same(a,image())&&same(r,root()));screenshot(a,expected,forbidden,r);}}
+ private void pixels(Bitmap expected,Bitmap forbidden){
+  ImageCapture proof=revealOwnedImage(false);long end=SystemClock.elapsedRealtime()+IMAGE_REVEAL_MS;
+  for(int i=0;i<2;i++)EpubImageRevealPolicy.boundScreenshot(()->boundImage(proof,false,end),at->{
+   Node a=at.image.node,r=at.scope.root.node;
+   require(same(a,image())&&same(r,root()));
+   BoundImage immediate=boundImage(proof,false,end);imageDeadline(end);
+   screenshot(immediate.image.node,expected,forbidden,immediate.scope.root.node);
+  });
+ }
  private Node action(){Node n=editor(By.desc(ACTION),true);return n!=null&&("Replace image".equals(n.o.getText())||n.o.findObjects(By.pkg(APP).text("Replace image")).size()==1)?n:null;}
  private boolean descendant(Node p,Node n){if(p==null||n==null||!p.b.contains(n.b))return false;int depth=0;for(UiObject2 q=n.o.getParent();q!=null&&depth++<32;q=q.getParent())if(p.o.equals(q))return true;return false;}
  private Node pairedAction(){Node i=image(),a=action(),pane=scrollPane();if(i==null||a==null||pane==null||!descendant(pane,i)||!descendant(pane,a)||Rect.intersects(i.b,a.b)||a.b.top<i.b.bottom)return null;return a;}
- private void clickImageAction(){reveal(this::pairedAction);Node a=await(this::pairedAction,3000),i=image(),r=root(),p=scrollPane();require(i!=null&&r!=null&&p!=null);for(int n=0;n<2;n++){require(same(a,pairedAction())&&same(i,image())&&same(r,root())&&same(p,scrollPane()));screenshot(i,originalImage,replacement,r);require(same(a,pairedAction())&&same(p,scrollPane()));}Node fresh=pairedAction();require(same(a,fresh)&&same(i,image())&&same(r,root())&&same(p,scrollPane())&&fresh.o.isClickable()&&fresh.o.isEnabled());fresh.o.click();}
+ private void clickImageAction(){
+  ImageCapture proof=revealOwnedImage(true);long end=SystemClock.elapsedRealtime()+IMAGE_REVEAL_MS;
+  for(int n=0;n<2;n++)EpubImageRevealPolicy.boundScreenshot(()->boundImage(proof,true,end),at->{
+   Node a=at.target.node,i=at.image.node,r=at.scope.root.node,p=at.scope.pane.node;
+   require(same(a,pairedAction())&&same(i,image())&&same(r,root())&&same(p,scrollPane()));
+   BoundImage immediate=boundImage(proof,true,end);imageDeadline(end);
+   screenshot(immediate.image.node,originalImage,replacement,immediate.scope.root.node);require(same(a,pairedAction())&&same(p,scrollPane()));
+  });
+  EpubImageRevealPolicy.boundClick(()->{
+   BoundImage at=boundImage(proof,true,end);
+   Node fresh=at.target.node,i=at.image.node,r=at.scope.root.node,p=at.scope.pane.node;
+   require(same(fresh,pairedAction())&&same(i,image())&&same(r,root())&&same(p,scrollPane())&&fresh.o.isClickable()&&fresh.o.isEnabled());
+   return boundImage(proof,true,end); // immediately bind again after all old pre-action checks
+  },at->{
+   Node fresh=at.target.node;require(APP.equals(device.getCurrentPackageName())&&fresh.o.isClickable()&&fresh.o.isEnabled());
+   imageDeadline(end);fresh.o.click(); // only this freshly bound exact action
+  });
+ }
  private void clickOne(Supplier<Node> locate){Node before=await(locate,45000);Node fresh=locate.get();require(same(before,fresh)&&fresh.o.isEnabled()&&fresh.o.isClickable());fresh.o.click();} // Never replay an uncertain action.
  private String pickerForeground(){long end=SystemClock.elapsedRealtime()+45000;while(SystemClock.elapsedRealtime()<end){String pkg=device.getCurrentPackageName();if(PICKERS.contains(pkg)){SystemClock.sleep(150);if(pkg.equals(device.getCurrentPackageName()))return pkg;}SystemClock.sleep(150);}throw new AssertionError("PICKER_FOREGROUND");}
  private Node pickerContainer(String pkg,String id){if(!pkg.equals(device.getCurrentPackageName()))return null;ArrayList<UiObject2> options=new ArrayList<>();for(String ns:PICKERS)options.addAll(device.findObjects(By.pkg(pkg).res(ns,id)));return unique(options,screen(),false);}

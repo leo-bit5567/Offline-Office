@@ -141,7 +141,7 @@ qa_bounded(){ shift
 }
 """
             script=(HERE/"run-native-public-qa.sh").read_text().split("PHASE=native_runtime\n",1)[1]
-            env=dict(os.environ,COHORT=cohort,NATIVE_CLASS=klass,NATIVE_TOTAL="2",NATIVE_CAP="900",WORK=str(work),LOG=str(work/"log"),ADB="/fake/adb",APP_SHA="a"*64,APP_SIGNER="b"*64,FAKE_RC="124" if mode=="timeout" else "0",PY=sys.executable,NATIVE_FIXTURES=str(FORMAT/"format-fixtures"),EP_IMAGE_FIXTURES=str(fixtures),FIXTURE=str(FORMAT/"office-rich.docx"),ORIGINAL_SHA=a.ORIGINAL,PASSED_JVM={"old-inventory":"131","chain-inventory":"134","supplemental-inventory":"152","prior155-inventory":"155","prior159-inventory":"159"}.get(mode,"166"),PASSED_NATIVE="0",NATIVE_INDEPENDENT="not_run",STATUS="FAILED",GIVEN=str(out),PYTHONDONTWRITEBYTECODE="1")
+            env=dict(os.environ,COHORT=cohort,NATIVE_CLASS=klass,NATIVE_TOTAL="2",NATIVE_CAP="900",WORK=str(work),LOG=str(work/"log"),ADB="/fake/adb",APP_SHA="a"*64,APP_SIGNER="b"*64,FAKE_RC="124" if mode=="timeout" else "0",PY=sys.executable,NATIVE_FIXTURES=str(FORMAT/"format-fixtures"),EP_IMAGE_FIXTURES=str(fixtures),FIXTURE=str(FORMAT/"office-rich.docx"),ORIGINAL_SHA=a.ORIGINAL,PASSED_JVM={"old-inventory":"131","chain-inventory":"134","supplemental-inventory":"152","prior155-inventory":"155","prior159-inventory":"159","prior166-inventory":"166"}.get(mode,"172"),PASSED_NATIVE="0",NATIVE_INDEPENDENT="not_run",STATUS="FAILED",GIVEN=str(out),PYTHONDONTWRITEBYTECODE="1")
             p=subprocess.run(["bash","-c",prefix+"PHASE=native_runtime\n"+script+'\nprintf "%s:%s:%s\\n" "$STATUS" "$PASSED_NATIVE" "$NATIVE_INDEPENDENT"'],cwd=d,env=env,capture_output=True,text=True,timeout=330 if cohort=="EPUB_IMAGE" else 90)
             calls=(work/"calls").read_text().splitlines()
             self.assertEqual(calls.count("instrument"),1)
@@ -153,7 +153,7 @@ qa_bounded(){ shift
                 self.assertIn("PASS:2:host_"+("geometry_verified" if cohort=="NOTEBOOK_GEOMETRY" else "epub_image_verified"),p.stdout)
             else:
                 self.assertNotEqual(p.returncode,0);self.assertNotIn("PASS:",p.stdout)
-                if mode in {"old-inventory","chain-inventory","supplemental-inventory","prior155-inventory","prior159-inventory"}:
+                if mode in {"old-inventory","chain-inventory","supplemental-inventory","prior155-inventory","prior159-inventory","prior166-inventory"}:
                     self.assertEqual(p.returncode,1)
                     self.assertEqual(set(calls[1:]),{x.name for x in out.iterdir()})
                     self.assertEqual(len(calls),1+len(list(out.iterdir())))
@@ -161,9 +161,9 @@ qa_bounded(){ shift
                     if cohort=="EPUB_IMAGE":self.assertIn("EPUB_IMAGE_HOST_GATE_OK",log)
                     else:self.assertEqual(log.count("Independent synthetic notebook geometry: PASS"),2)
     def test_geometry_runner(self):
-        for mode in ("valid","bad-output","missing","bad-trace","timeout","old-inventory","chain-inventory","supplemental-inventory","prior155-inventory","prior159-inventory"):
+        for mode in ("valid","bad-output","missing","bad-trace","timeout","old-inventory","chain-inventory","supplemental-inventory","prior155-inventory","prior159-inventory","prior166-inventory"):
             with self.subTest(mode=mode):self.run_tail("NOTEBOOK_GEOMETRY",mode)
     def test_epub_runner(self):
-        for mode in ("valid","bad-output","missing","bad-trace","timeout","old-inventory","chain-inventory","supplemental-inventory","prior155-inventory","prior159-inventory"):
+        for mode in ("valid","bad-output","missing","bad-trace","timeout","old-inventory","chain-inventory","supplemental-inventory","prior155-inventory","prior159-inventory","prior166-inventory"):
             with self.subTest(mode=mode):self.run_tail("EPUB_IMAGE",mode)
 if __name__=="__main__":unittest.main()

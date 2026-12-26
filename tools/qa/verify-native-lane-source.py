@@ -250,6 +250,28 @@ NATIVE166_RUNNER_DELTA={
 NATIVE166_SEAL_CONTROL_DELTA={
     'tools/qa/test-native-lane.py': {'before': 'c798099477eaa35e1abbe318bf86592363fed7bdd0bc1610fa2997393649a2fb', 'after': 'f8fc1db6b2c389324583fc7198ccb81231b40b7655733fcbda2682516152e9c2'},
 }
+NOTEBOOK_ADAPTIVE_PRODUCT_DELTA={
+    'app/src/main/java/org/example/officeshell/notebook/NotebookAdaptiveLayout.kt': {'before': None, 'after': '5e958c80d887438a9b2801f0fdd18fc18c499f9ee2e795fe9c8145e10be7c172'},
+    'app/src/main/java/org/example/officeshell/notebook/NotebookPanel.kt': {'before': '26bc0bd6eca94c2f123924e872fbc2756ed7d530df4a991727202c8cffd26dcb', 'after': '9ccba032a67e06300a7ab0e85fa339c0fe4c96fed9bb85888ea749452d0ab2d1'},
+    'app/src/test/java/org/example/officeshell/notebook/NotebookAdaptiveLayoutTest.kt': {'before': None, 'after': '314e9d95216b509eac923e6a096d5d6a72a5ed4411068dc0aebcc1f432a4b441'},
+}
+EPUB_IMAGE_REVEAL_QA_DELTA={
+    'host-test/EpubImageRevealPolicyTest.java': {'before': None, 'after': '3893ba79283ad1faf3a447b0c5726f4433f8ee1293b0411ee0581c7fc745103b'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageRevealPolicy.java': {'before': None, 'after': '7f3886ff5c1fbdb6cce746149d401a5e17965fa71b8555345f8c998d5cf49e73'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java': {'before': '77963453f896aea5d6fb1b60f5a1b12e232fedbc22aad6927ab582a350e01816', 'after': 'e0b85bec80a042eed382a597027297af39cd06c16388b3855e9a76cfccdc266f'},
+}
+NATIVE172_RUNNER_DELTA={
+    'tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json': {'before': 'd779ac03e47978adf453a2731914e660c12ef3159db539ceb293e3597fecc185', 'after': '11f9c9d709cd039f0fd25e41552d69ae692368430655f9f6cce57eab8c50e8f0'},
+    'tools/qa/run-native-public-qa.sh': {'before': 'e49cd92b05a091b9987a5b41d010bfc1837d5783d6befbedec9fbe6b7502eaaf', 'after': '263b9e3499083954e1a98fbd2451e69023d709fe2810d89d4be59a646ce461ad'},
+    'tools/qa/test-native-lane.py': {'before': 'f8fc1db6b2c389324583fc7198ccb81231b40b7655733fcbda2682516152e9c2', 'after': '5fba6c62820435e5a655e713f051579b13a037283922b733017fe5db3d852add'},
+    'tools/qa/test-native-supplemental.py': {'before': '4a4c85fffd6a3f0697f04dae91c81aa83441aa8ee1eb49ccb41becb9f3eb0fd0', 'after': 'a424b451796e2cc1a3a7349f4347996afcda55aad1c0a9381931a7fe74c25f84'},
+    'tools/qa/test-xlsx-lane.py': {'before': '6e8b5dd2c19a8d9dcbbd1481da2a7ab88c426d5c9b982068dd9e0a682772c59f', 'after': '1a45414ec56c93e2d4eca2fd688eb54a9ca9c850320097dec005d277727c9162'},
+    'tools/qa/test-xlsx-structural.py': {'before': '6ec678e8766cc05d2755a33ad54c462df6deb8cf2e6f4580eebfb14e967d58c2', 'after': '5b12138205837531a2edd401de905380f4b930f0ff9f1839c70c0dfd43257643'},
+    'tools/qa/verify-native-jvm-results.py': {'before': '67c69896dbea2c243a617d84f9e8bfd5b885194af954358730aeef74c063ca56', 'after': '0a7250bd8c635698e77df9f2f6146c0641027dbca70502355243c367d58f25b6'},
+}
+NATIVE172_SEAL_CONTROL_DELTA={
+    'tools/qa/test-native-lane.py': {'before': '5fba6c62820435e5a655e713f051579b13a037283922b733017fe5db3d852add', 'after': 'b5bc93d612f2f5f6110e32bf30d3ffde7cf05b155e5cd049319cfa35af80d2e3'},
+}
 FIXED_LANE_ADDITIONS={
     'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
     '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
@@ -274,7 +296,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','reviewed_native_regression_product_delta','reviewed_native_regression_qa_delta','reviewed_notebook_canvas_resource_delta','reviewed_native166_runner_delta','reviewed_native166_seal_control_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','reviewed_native_regression_product_delta','reviewed_native_regression_qa_delta','reviewed_notebook_canvas_resource_delta','reviewed_native166_runner_delta','reviewed_native166_seal_control_delta','reviewed_notebook_adaptive_product_delta','reviewed_epub_image_reveal_qa_delta','reviewed_native172_runner_delta','reviewed_native172_seal_control_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -457,6 +479,23 @@ def validate(lock,m):
             need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml') and entry['before']==expected.get(path))
             need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
             expected[path]=entry['after']
+    # Native-only exact adaptive notebook product and owned EPUB image
+    # reveal QA, followed by the exact native172 inventory/runner controls.
+    # No XLSX navigation/provider source, asset, workflow, or offline gate
+    # change; original mandatory native acceptance remains pinned.
+    adaptive=m['reviewed_notebook_adaptive_product_delta'];need(type(adaptive) is dict and adaptive==NOTEBOOK_ADAPTIVE_PRODUCT_DELTA)
+    reveal=m['reviewed_epub_image_reveal_qa_delta'];need(type(reveal) is dict and reveal==EPUB_IMAGE_REVEAL_QA_DELTA)
+    native172_runner=m['reviewed_native172_runner_delta'];need(type(native172_runner) is dict and native172_runner==NATIVE172_RUNNER_DELTA)
+    native172_control=m['reviewed_native172_seal_control_delta'];need(type(native172_control) is dict and native172_control==NATIVE172_SEAL_CONTROL_DELTA)
+    need(not set(adaptive)&set(reveal) and not set(adaptive|reveal)&set(native172_runner|native172_control))
+    need(set(native172_control)=={'tools/qa/test-native-lane.py'})
+    need(native172_runner['tools/qa/test-native-lane.py']['before']==native166_control['tools/qa/test-native-lane.py']['after'])
+    need(native172_control['tools/qa/test-native-lane.py']['before']==native172_runner['tools/qa/test-native-lane.py']['after'])
+    for layer in (adaptive,reveal,native172_runner,native172_control):
+        for path,entry in layer.items():
+            need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml','tools/qa/verify-notebook-canvas-resource.py','tools/qa/synthetic-avd-postboot.py') and entry['before']==expected.get(path))
+            need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
+            expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).
     # A tracked self-reference would be impossible; all other source paths must match exactly.
@@ -467,7 +506,7 @@ def validate(lock,m):
     observation_product={k:observation[k] for k in ['app/src/main/java/org/example/officeshell/DocxEditor.kt', 'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt', 'app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt']}
     need(set(observation_product)==set(phase_product))
     chain_product={k:chain[k] for k in phase_product};need(set(chain_product)==set(phase_product))
-    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow|structural_product|structural_workflow|regression_product
+    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow|structural_product|structural_workflow|regression_product|adaptive
     need(not set(RECOVERY_DELTA)&set(EPUB_SAVE_DELTA))
     need(all(actual[k]==(product[k]['after'] if k in product else v) for k,v in old.items() if k.startswith(('app/','gradle/','native/','.github/workflows/')) or k in ('build.gradle.kts','settings.gradle.kts','gradle.properties')))
     return True

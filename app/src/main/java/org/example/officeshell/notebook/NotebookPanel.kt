@@ -8,11 +8,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
@@ -123,15 +126,18 @@ internal fun NotebookEditor(
         dismissButton={TextButton(onClick={confirmLeave=false}){Text("Stay")}})
     BackHandler(enabled=true) { leave() }
     val ready=!busy
-    Column(modifier.fillMaxSize().padding(12.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick={leave()},enabled=!busy) { Text("Library") }
-            TextButton(onClick={export.launch("Notebook.onb")},enabled=ready){Text("Save copy")}
+    val controls: @Composable (Boolean) -> Unit = { sideRail ->
+        // Keep the rail's reachable hit layout at least 48dp even under a
+        // smaller theme minimum. Portrait retains the existing default modifier.
+        val touchTarget=if(sideRail)Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp) else Modifier
+        NotebookControlRow(sideRail,4.dp) {
+            TextButton(modifier=touchTarget,onClick={leave()},enabled=!busy) { Text("Library") }
+            TextButton(modifier=touchTarget,onClick={export.launch("Notebook.onb")},enabled=ready){Text("Save copy")}
         }
         Text(status, style=MaterialTheme.typography.labelMedium)
-        if(dirty) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            TextButton(onClick={writer.submit(book)},enabled=!busy){Text("Retry save")}
-            TextButton(enabled=!busy,onClick={
+        if(dirty) NotebookControlRow(sideRail) {
+            TextButton(modifier=touchTarget,onClick={writer.submit(book)},enabled=!busy){Text("Retry save")}
+            TextButton(modifier=touchTarget,enabled=!busy,onClick={
                 val snapshot=book;busy=true
                 writer.task {
                     try {
@@ -143,35 +149,40 @@ internal fun NotebookEditor(
         }
         OutlinedTextField(book.title,{v->if(v.toByteArray().size<=1024)mutate{it.edit(it.book.copy(title=v))}},
             enabled=ready,label={Text("Notebook title")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick={pageIndex--},enabled=ready&&pageIndex>0){Text("Previous")}
+        NotebookControlRow(sideRail,4.dp) {
+            TextButton(modifier=touchTarget,onClick={pageIndex--},enabled=ready&&pageIndex>0){Text("Previous")}
             Text("Page ${pageIndex+1} / ${book.pages.size}",modifier=Modifier.padding(top=14.dp))
-            TextButton(onClick={pageIndex++},enabled=ready&&pageIndex<book.pages.lastIndex){Text("Next")}
-            TextButton(onClick={mutate{it.addPage()};pageIndex=book.pages.lastIndex},enabled=ready&&book.pages.size<NotebookCodec.MAX_PAGES){Text("Add")}
-            TextButton(onClick={confirmDelete=true},enabled=ready&&book.pages.size>1){Text("Remove")}
+            TextButton(modifier=touchTarget,onClick={pageIndex++},enabled=ready&&pageIndex<book.pages.lastIndex){Text("Next")}
+            TextButton(modifier=touchTarget,onClick={mutate{it.addPage()};pageIndex=book.pages.lastIndex},enabled=ready&&book.pages.size<NotebookCodec.MAX_PAGES){Text("Add")}
+            TextButton(modifier=touchTarget,onClick={confirmDelete=true},enabled=ready&&book.pages.size>1){Text("Remove")}
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick={mutate{it.undo()}},enabled=ready&&session.canUndo){Text("Undo")}
-            TextButton(onClick={mutate{it.redo()}},enabled=ready&&session.canRedo){Text("Redo")}
-            FilterChip(selected=!erasing,onClick={erasing=false},label={Text("Pen")})
-            FilterChip(selected=erasing,onClick={erasing=true},label={Text("Eraser")})
-            TextButton(onClick={editText=!editText},enabled=ready){Text(if(editText)"Ink" else "Text")}
+        NotebookControlRow(sideRail,4.dp) {
+            TextButton(modifier=touchTarget,onClick={mutate{it.undo()}},enabled=ready&&session.canUndo){Text("Undo")}
+            TextButton(modifier=touchTarget,onClick={mutate{it.redo()}},enabled=ready&&session.canRedo){Text("Redo")}
+            FilterChip(modifier=touchTarget,selected=!erasing,onClick={erasing=false},label={Text("Pen")})
+            FilterChip(modifier=touchTarget,selected=erasing,onClick={erasing=true},label={Text("Eraser")})
+            TextButton(modifier=touchTarget,onClick={editText=!editText},enabled=ready){Text(if(editText)"Ink" else "Text")}
         }
-        if(editText) {
-            OutlinedTextField(book.pages[pageIndex].note,{v->
-                if(v.toByteArray().size<=NotebookCodec.MAX_TEXT_BYTES) mutate { it.page(pageIndex,it.book.pages[pageIndex].copy(note=v)) }
-            },label={Text("Page notes")},enabled=ready,modifier=Modifier.fillMaxWidth().weight(1f))
-        }else{
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected=fingerInk,onClick={fingerInk=!fingerInk},label={Text(if(fingerInk)"Touch ink" else "Stylus only")})
-                FilterChip(selected=penWidth>.01f,onClick={penWidth=if(penWidth>.01f).006f else .015f},label={Text("Wide pen")})
-                FilterChip(selected=pen==0xff3366cc.toInt(),onClick={pen=if(pen==0xff3366cc.toInt())0xff172335.toInt() else 0xff3366cc.toInt()},label={Text("Blue")})
+        if(!editText) {
+            NotebookControlRow(sideRail,4.dp) {
+                FilterChip(modifier=touchTarget,selected=fingerInk,onClick={fingerInk=!fingerInk},label={Text(if(fingerInk)"Touch ink" else "Stylus only")})
+                FilterChip(modifier=touchTarget,selected=penWidth>.01f,onClick={penWidth=if(penWidth>.01f).006f else .015f},label={Text("Wide pen")})
+                FilterChip(modifier=touchTarget,selected=pen==0xff3366cc.toInt(),onClick={pen=if(pen==0xff3366cc.toInt())0xff172335.toInt() else 0xff3366cc.toInt()},label={Text("Blue")})
             }
-            val visiblePage=pageIndex
-            val visiblePageSnapshot=book.pages[visiblePage]
-            fun samePage()=!busy&&pageIndex==visiblePage&&session.book.pages.getOrNull(visiblePage)===visiblePageSnapshot
             if(erasing)Text("Erase whole strokes",style=MaterialTheme.typography.labelSmall)
-            Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){
+        }
+    }
+    val notes: @Composable (Modifier) -> Unit = { area ->
+        OutlinedTextField(book.pages[pageIndex].note,{v->
+            if(v.toByteArray().size<=NotebookCodec.MAX_TEXT_BYTES) mutate { it.page(pageIndex,it.book.pages[pageIndex].copy(note=v)) }
+        },label={Text("Page notes")},enabled=ready,modifier=area)
+    }
+    val paper: @Composable (Modifier,Boolean) -> Unit = { area, inkUsable ->
+        val visiblePage=pageIndex
+        val visiblePageSnapshot=book.pages[visiblePage]
+        fun samePage()=!busy&&pageIndex==visiblePage&&session.book.pages.getOrNull(visiblePage)===visiblePageSnapshot
+        Box(area,contentAlignment=Alignment.Center){
+            if(inkUsable) {
                 AndroidView(factory={InkView(it).apply { contentDescription="Editable handwriting canvas" }},
                     modifier=Modifier.aspectRatio(NotebookGeometry.ASPECT),update={v->
                         v.updatePage(visiblePage,visiblePageSnapshot);v.setInputEnabled(ready)
@@ -184,7 +195,59 @@ internal fun NotebookEditor(
                             }catch(e:Exception){failure=e.message?:"Eraser edit cannot be applied"}
                         }
                     })
+            } else Text("Expand the notebook area to draw",style=MaterialTheme.typography.bodyMedium)
+        }
+    }
+
+    // Preserve the title/notes compositions (and their text state) if the IME or window
+    // changes the arrangement. Ink is deliberately not moved between parent branches:
+    // leaving its slot detaches the native view and cancels any in-flight gesture.
+    val moveControls=remember {
+        movableContentOf<Boolean, @Composable (Boolean) -> Unit> { side, block -> block(side) }
+    }
+    val moveNotes=remember {
+        movableContentOf<Modifier, @Composable (Modifier) -> Unit> { area, block -> block(area) }
+    }
+    // MainActivity's modifier already places systemBarsPadding/imePadding before
+    // this measured content. No display size, density or orientation override.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val side=NotebookAdaptiveLayout.sideRail(maxWidth.value,maxHeight.value)
+        val measuredWidth=constraints.maxWidth
+        val measuredHeight=constraints.maxHeight
+        val direction=LocalLayoutDirection.current
+        // A window or start-direction change can move a centered paper without
+        // changing its width/height. Recreate only the ink view for that measured
+        // placement change, so the existing detach hook cancels any old pointer.
+        if(side!=null) {
+            Row(Modifier.fillMaxSize().padding(NotebookAdaptiveLayout.PADDING_DP.dp),
+                horizontalArrangement=Arrangement.spacedBy(NotebookAdaptiveLayout.GAP_DP.dp)) {
+                Column(Modifier.width(side.widthDp.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    moveControls(true,controls)
+                }
+                val area=Modifier.weight(1f).fillMaxHeight()
+                if(editText)moveNotes(area,notes)
+                else key(measuredWidth,measuredHeight,direction,true) { paper(area,side.inkUsable) }
+            }
+        }else {
+            Column(Modifier.fillMaxSize().padding(NotebookAdaptiveLayout.PADDING_DP.dp)) {
+                moveControls(false,controls)
+                val area=Modifier.fillMaxWidth().weight(1f)
+                if(editText)moveNotes(area,notes)
+                else key(measuredWidth,measuredHeight,direction,false) { paper(area,true) }
             }
         }
+    }
+}
+
+/** Wide-short controls wrap in a vertically scrollable rail, never in the ink box.
+ * Portrait and narrow viewports retain their original horizontal rows. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotebookControlRow(sideRail:Boolean, spacing:Dp=0.dp, content:@Composable ()->Unit) {
+    if(sideRail) {
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(spacing)) { content() }
+    } else {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement=Arrangement.spacedBy(spacing)) { content() }
     }
 }

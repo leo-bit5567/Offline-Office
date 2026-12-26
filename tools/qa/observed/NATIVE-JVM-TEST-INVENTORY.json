@@ -433,6 +433,30 @@
       "timeoutIncludesBothWaitsAndCannotReset"
     ],
     [
+      "org.example.officeshell.notebook.NotebookAdaptiveLayoutTest",
+      "actualComposePaperFitsLandscapeAndInsetConstraintsWithAspectRounding"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookAdaptiveLayoutTest",
+      "actualComposePortraitAspectAlgorithmStillUsesNaturalFiniteSlot"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookAdaptiveLayoutTest",
+      "committedOnbVectorsRemainNormalizedAcrossMeasuredPaperResize"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookAdaptiveLayoutTest",
+      "sideRailKeepsIndependentWorkspaceWithinRealContentBounds"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookAdaptiveLayoutTest",
+      "sideRailRequiresBoundedWideShortMeasuredWindow"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookAdaptiveLayoutTest",
+      "tinyImeConstraintsRetainRailButDoNotOwnAnInkCanvas"
+    ],
+    [
       "org.example.officeshell.notebook.NotebookGeometryTest",
       "comparisonBudgetRefusesWithoutPartialModelMutation"
     ],
