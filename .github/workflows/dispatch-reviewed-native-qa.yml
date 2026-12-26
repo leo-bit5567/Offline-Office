@@ -31,10 +31,11 @@ jobs:
           LAUNCH_REF = "refs/heads/qa/native-launch-gate"
           TARGET_BRANCH = "qa/native-runtime"
           WORKFLOW_PATH = ".github/workflows/native-synthetic-qa.yml"
-          WORKFLOW_SHA256 = "4cf2ea47a3578965b8c9238c41cd74afa79cdac4df66ae1f90f7941582c12763"
+          WORKFLOW_SHA256 = "a69b2d6fa19fcfa978a92ad69ad20f75027145e42517e2fbf018a541c20a5876"
           LEGACY_COHORTS = ("NOTEBOOK", "FORMAT")
           XLSX_COHORT = ("XLSX",)
           MILESTONE_COHORTS = ("NOTEBOOK", "FORMAT", "NOTEBOOK_GEOMETRY", "EPUB_IMAGE")
+          STRUCTURAL_COHORT = ("XLSX_STRUCTURAL",)
           MILESTONE_WINDOW = 100
           MILESTONE_RESERVE = 45
           REQUEST_PATH = ".github/qa/native-launch-request.json"
@@ -176,6 +177,9 @@ jobs:
               elif request["schema"] == 3:
                   need(set(request) == base, "invalid_request")
                   cohorts = MILESTONE_COHORTS
+              elif request["schema"] == 4:
+                  need(set(request) == base, "invalid_request")
+                  cohorts = STRUCTURAL_COHORT
               else:
                   raise Refusal("invalid_request")
               allowed_ack = ("NO", ACK) if previous else (ACK,)
@@ -186,7 +190,7 @@ jobs:
               return cohorts
 
           def prior_runs(wid, target, cohorts, *, get=None):
-              need(cohorts in (LEGACY_COHORTS, XLSX_COHORT, MILESTONE_COHORTS), "invalid_cohorts")
+              need(cohorts in (LEGACY_COHORTS, XLSX_COHORT, MILESTONE_COHORTS, STRUCTURAL_COHORT), "invalid_cohorts")
               read = api if get is None else get
               params = urllib.parse.urlencode({"head_sha": target, "event": "workflow_dispatch",
                                                 "branch": TARGET_BRANCH, "per_page": 100})
@@ -205,7 +209,7 @@ jobs:
                        "ambiguous_run_identity")
                   matches = [c for c in cohorts if row.get("display_title") == f"Native synthetic QA / {c} / {target}"]
                   need(len(matches) == 1 and matches[0] not in found, "ambiguous_cohort")
-                  if cohorts == MILESTONE_COHORTS:
+                  if cohorts in (MILESTONE_COHORTS, STRUCTURAL_COHORT):
                       need(type(row.get("workflow_id")) is int, "milestone_prior_workflow_id_type")
                       status = row.get("status")
                       conclusion = row.get("conclusion")
@@ -276,9 +280,10 @@ jobs:
                   signal.setitimer(signal.ITIMER_REAL, 0)
                   signal.signal(signal.SIGALRM, old_handler)
 
-          def launch_milestone(target, lock_sha, launch_sha, started):
+          def launch_milestone(target, lock_sha, launch_sha, started, cohorts=MILESTONE_COHORTS):
+              need(cohorts in (MILESTONE_COHORTS, STRUCTURAL_COHORT), "invalid_cohorts")
               deadline = started + MILESTONE_WINDOW
-              states = {c: ("NOT_ATTEMPTED", None) for c in MILESTONE_COHORTS}
+              states = {c: ("NOT_ATTEMPTED", None) for c in cohorts}
               outcome = "PARTIAL_OR_REFUSED"
               def get(path):
                   return milestone_call(deadline, path)
@@ -290,10 +295,10 @@ jobs:
                   # Git trees, never a branch ref or mutable API run inventory.
                   snapshot = {}
                   wid = review(target, lock_sha, get=get, trees={}, snapshot=snapshot)
-                  found = prior_runs(wid, target, MILESTONE_COHORTS, get=get)
+                  found = prior_runs(wid, target, cohorts, get=get)
                   for cohort, rid in found.items():
                       states[cohort] = ("ALREADY_OBSERVED", rid)
-                  for cohort in MILESTONE_COHORTS:
+                  for cohort in cohorts:
                       if cohort in found:
                           continue
                       reserve()
@@ -303,7 +308,7 @@ jobs:
                       need(type(workflow.get("id")) is int and workflow["id"] == wid
                            and workflow.get("path") == WORKFLOW_PATH and workflow.get("state") == "active",
                            "workflow_changed")
-                      before = prior_runs(wid, target, MILESTONE_COHORTS, get=get)
+                      before = prior_runs(wid, target, cohorts, get=get)
                       need(before == found, "milestone_prior_inventory_changed")
                       # Match the legacy final target-head observation immediately
                       # before the one POST; the runtime also checks exact SHA.
@@ -328,7 +333,7 @@ jobs:
                           if attempt:
                               need(deadline - time.monotonic() > 2, "milestone_budget")
                               time.sleep(2)
-                          visible = prior_runs(wid, target, MILESTONE_COHORTS, get=get)
+                          visible = prior_runs(wid, target, cohorts, get=get)
                           need(all(visible.get(c) == rid for c, rid in found.items())
                                and set(visible) <= set(found) | {cohort}, "milestone_prior_inventory_changed")
                           if cohort in visible:
@@ -338,12 +343,12 @@ jobs:
                               break
                       else:
                           raise Refusal("milestone_dispatch_unconfirmed_no_retry")
-                  need(set(found) == set(MILESTONE_COHORTS), "milestone_partial")
-                  outcome = "ALL_FOUR_RUN_IDS_CONFIRMED"
+                  need(set(found) == set(cohorts), "milestone_partial")
+                  outcome = "ALL_FOUR_RUN_IDS_CONFIRMED" if cohorts == MILESTONE_COHORTS else "STRUCTURAL_RUN_ID_CONFIRMED"
               finally:
                   # Fixed vocabulary, exact positive IDs only; unattempted cohorts are
                   # never omitted, and an accepted/queued run is not an Android PASS.
-                  for cohort in MILESTONE_COHORTS:
+                  for cohort in cohorts:
                       status, rid = states[cohort]
                       print(f"MILESTONE_COHORT: {cohort} {status}" + (f" run {rid}" if rid is not None else ""), flush=True)
                   print(f"MILESTONE_LAUNCH: {outcome}", flush=True)
@@ -390,6 +395,9 @@ jobs:
               need(previous["reviewed_commit"] != target, "repeat_or_invalid_previous_request")
               if cohorts == MILESTONE_COHORTS:
                   launch_milestone(target, lock_sha, launch_sha, started)
+                  return
+              if cohorts == STRUCTURAL_COHORT:
+                  launch_milestone(target, lock_sha, launch_sha, started, cohorts=STRUCTURAL_COHORT)
                   return
               wid = review(target, lock_sha)
               # Exactly the legacy pair or the independent XLSX-only cohort.
