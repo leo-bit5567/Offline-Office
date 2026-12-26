@@ -26,6 +26,24 @@ class Gate(unittest.TestCase):
         partial=m.diagnose(failure().split('INSTRUMENTATION_STATUS_CODE: -2')[0],1,K);m.validate_summary(partial,K);self.assertNotEqual(partial['result'],'PASS')
         for value in ('GATE_NOW_MATCHES:READY:ORIGINAL:ABSENT:READY:PRESENT:PRESENT:PRESENT:PRESENT','ROOT_ABSENT:HOME_OPEN_ERROR:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE'):
             report=m.diagnose(failure(extra=value),1,K);m.validate_summary(report,K);self.assertEqual(report['result'],'TEST_FAILURE');self.assertEqual(report['passed'],0)
+    def test_exact_phase_timeout_values_failure_only_and_source_mapping(self):
+        messages={
+            "TIMEOUT_LOADING_MODULE":"The XLSX editor did not finish starting. Retry or open another file. Your original is unchanged.",
+            "TIMEOUT_OPENING_DOCUMENT":"The XLSX workbook did not finish opening. Retry or open another file. Your original is unchanged.",
+            "TIMEOUT_WAITING_FOR_SURFACE":"The XLSX grid did not become ready in time. Retry or open another file. Your original is unchanged.",
+        }
+        product=(HERE.parents[1]/'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt').read_text()
+        ui=(HERE.parents[1]/'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java').read_text()
+        for enum,label in messages.items():
+            self.assertIn('WebEditorPhase.'+enum.removeprefix('TIMEOUT_')+'->"'+label+'"',product)
+            self.assertIn('Map.entry("'+label+'",ReadyMessage.'+enum+')',ui)
+            wire=W.replace('TIMEOUT',enum);report=m.diagnose(failure(extra=wire),1,K);m.validate_summary(report,K)
+            self.assertEqual(report['passed'],0);self.assertEqual(report['result'],'TEST_FAILURE');self.assertIn('message='+enum,m.public_report(report,K))
+            self.assertEqual(m.diagnose(failure('XLSX_REOPEN_READY',extra=wire),1,K)['protocol'],'INVALID')
+            raw=full(K).replace(trace(K,N,'PASS','COMPLETE'),trace(K,N,'PASS','COMPLETE',extra=wire),1)
+            self.assertEqual(m.diagnose(raw,1,K)['protocol'],'INVALID')
+        for forged in ('TIMEOUT_READY','TIMEOUT_FAILED','TIMEOUT_CLOSED','TIMEOUT_LOADING_MODULE extra'):
+            self.assertEqual(m.diagnose(failure(extra=W.replace('TIMEOUT',forged)),1,K)['protocol'],'INVALID')
     def test_invalid_payloads_and_wrong_stages(self):
         for payload in ('',W+':EXTRA',W.replace('TIMEOUT','private message'),W.replace('MESSAGE_LABEL','ROOT_ABSENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','ABSENT:PRESENT:PRESENT'),W.replace('TIMEOUT','abc 123'),W.replace('ORIGINAL:ABSENT','ORIGINAL:PRESENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','DISABLED:UNAVAILABLE:UNAVAILABLE'),W.removesuffix('DISABLED')+'NOT_SELECTED',W+'\nINSTRUMENTATION_STATUS: office_xlsx_ready_witness='+W):
             report=m.diagnose(failure(extra=payload),1,K);self.assertEqual(report['protocol'],'INVALID');self.assertNotIn(KEY,report)

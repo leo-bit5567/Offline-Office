@@ -12,7 +12,7 @@ if len(sys.argv)!=3:raise SystemExit('usage: test-native-lane.py VERIFIED_GENERA
 GENERATED=Path(sys.argv.pop(1)).absolute(); NF=Path(sys.argv.pop(1)).absolute(); m=json.loads((HERE/'native-lane-source-preimages.json').read_text())
 
 def lock():
-    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_epub_save_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d.update({k:v['after'] for k,v in m['reviewed_xlsx_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_diagnostic_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_breadcrumb_delta'].items()});d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
+    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_epub_save_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d.update({k:v['after'] for k,v in m['reviewed_xlsx_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_diagnostic_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_breadcrumb_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_phase_timeout_delta'].items()});d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
     return {'source_sha256':d,'tools':copy.deepcopy(m['baseline_tools']),'outputs':copy.deepcopy(m['baseline_outputs'])}
 class Source(unittest.TestCase):
     def test_exact(self):self.assertTrue(lane.validate(lock(),m))
@@ -142,6 +142,21 @@ class Source(unittest.TestCase):
             with self.assertRaises(ValueError):lane.validate(x,bad)
         bad=copy.deepcopy(m);x=lock();del bad[revision]
         with self.assertRaises(ValueError):lane.validate(x,bad)
+    def test_xlsx_phase_timeout_exact_revision_only(self):
+        revision='reviewed_xlsx_phase_timeout_delta'
+        self.assertEqual(len(m[revision]),11)
+        for key,entry in m[revision].items():
+            for side in ('before','after'):
+                bad=copy.deepcopy(m);x=lock();bad[revision][key][side]='0'*64
+                if side=='after':x['source_sha256'][key]='0'*64
+                with self.assertRaises(ValueError):lane.validate(x,bad)
+            bad=copy.deepcopy(m);x=lock();del bad[revision][key];x['source_sha256'][key]=entry['before']
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        for key in ('extra.txt','.github/workflows/native-synthetic-qa.yml','tools/qa/run-public-qa.sh','app/src/main/AndroidManifest.xml',next(iter(m['reviewed_recovery_delta'])),next(iter(m['reviewed_epub_save_delta'])),next(iter(m['reviewed_radio_delta']))):
+            bad=copy.deepcopy(m);x=lock();bad[revision][key]={'before':x['source_sha256'].get(key),'after':'0'*64};x['source_sha256'][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        bad=copy.deepcopy(m);x=lock();del bad[revision]
+        with self.assertRaises(ValueError):lane.validate(x,bad)
 class Jvm(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
@@ -151,25 +166,29 @@ class Jvm(unittest.TestCase):
         suite=ET.Element('testsuite',dict(tests=str(len(cases)),failures='0',errors='0',skipped='0')|attributes)
         for c,n in cases:ET.SubElement(suite,'testcase',classname=c,name=n)
         ET.ElementTree(suite).write(self.xml);return suite
-    def test_exact_125_preserves_120_and_legacy_117_exclusions(self):
+    def test_exact_128_preserves_125_120_and_legacy_117_exclusions(self):
         baseline=json.loads(self.baseline.read_bytes());native=json.loads(self.native.read_bytes())
-        self.assertEqual(len(baseline['expected']),117);self.assertEqual(len(native['expected']),125)
+        self.assertEqual(len(baseline['expected']),117);self.assertEqual(len(native['expected']),128)
         self.assertEqual({tuple(x) for x in native['expected']}-{tuple(x) for x in baseline['expected']},jvm.ADDITIONS)
-        self.assertEqual(len(jvm.RECOVERY_ADDITIONS),3);self.assertEqual(len(jvm.EPUB_SAVE_ADDITIONS),5)
-        previous={tuple(x) for x in native['expected']}-jvm.EPUB_SAVE_ADDITIONS
+        self.assertEqual(len(jvm.RECOVERY_ADDITIONS),3);self.assertEqual(len(jvm.EPUB_SAVE_ADDITIONS),5);self.assertEqual(len(jvm.XLSX_PHASE_ADDITIONS),3)
+        prior={tuple(x) for x in native['expected']}-jvm.XLSX_PHASE_ADDITIONS
+        self.assertEqual(prior,{tuple(x) for x in baseline['expected']}|jvm.RECOVERY_ADDITIONS|jvm.EPUB_SAVE_ADDITIONS)
+        prior_bytes=(json.dumps({'expected':[list(x) for x in sorted(prior)],'omitted_browser_fixture_tests':native['omitted_browser_fixture_tests']},indent=2)+'\n').encode()
+        self.assertEqual(hashlib.sha256(prior_bytes).hexdigest(),'942e8dbf64d913aeacaa86937110821b386374c3e93b4405ffb85ae3cf6293a9')
+        previous=prior-jvm.EPUB_SAVE_ADDITIONS
         self.assertEqual(previous,{tuple(x) for x in baseline['expected']}|jvm.RECOVERY_ADDITIONS)
         previous_bytes=(json.dumps({'expected':[list(x) for x in sorted(previous)],'omitted_browser_fixture_tests':native['omitted_browser_fixture_tests']},indent=2)+'\n').encode()
         self.assertEqual(hashlib.sha256(previous_bytes).hexdigest(),'08dbf895a173dabcfe8af678192f8048b5190c9fda2fdd450e5024a26cc4ec1c')
         self.assertEqual(baseline['omitted_browser_fixture_tests'],native['omitted_browser_fixture_tests']);self.assertEqual(len(baseline['omitted_browser_fixture_tests']),2)
-        self.write_cases(self.expected);self.assertEqual(jvm.verify(self.root,self.baseline,self.native),125)
+        self.write_cases(self.expected);self.assertEqual(jvm.verify(self.root,self.baseline,self.native),128)
     def test_wrong_inventory_names_and_counts_refused(self):
         for rows in (self.expected[:-1],self.expected+[("extra","case")],self.expected[:-1]+[("substituted","case")],self.expected[:-1]+self.expected[:1]):
             self.write_cases(rows)
             with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
-        for rows in ([x for x in self.expected if x not in jvm.EPUB_SAVE_ADDITIONS],[x for x in self.expected if x not in jvm.ADDITIONS]):
+        for rows in ([x for x in self.expected if x not in jvm.XLSX_PHASE_ADDITIONS],[x for x in self.expected if x not in jvm.EPUB_SAVE_ADDITIONS],[x for x in self.expected if x not in jvm.ADDITIONS]):
             self.write_cases(rows)
             with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
-        for wrong in ('117','120'):
+        for wrong in ('117','120','125'):
             self.write_cases(self.expected,tests=wrong)
             with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
         self.write_cases(self.expected,skipped='1')
@@ -221,7 +240,7 @@ class Static(unittest.TestCase):
     def test_shell(self):
         p=HERE/'run-native-public-qa.sh';subprocess.run(['bash','-n',str(p)],check=True);s=p.read_text()
         self.assertEqual(s.count(' shell am instrument '),1);self.assertEqual(s.count('-avd office-synthetic -accel on'),1)
-        for text in ('refs/heads/qa/native-runtime','verify-native-lane-source.py','verify-native-runner-assets.py','preflight.py" review','--dependency-verification=strict','check-provider-sdk-licenses.py','qa-work-deadline.sh','host_export_verified','onb_in_device_verified','verify-epub-pdf-results.py','PASSED_JVM" == 125','PASSED_JVM=125','/ 125 (2 browser-fixture tests outside scope)','verify-native-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json','verify-apk-assets.py','synthetic-avd-postboot.py','qa_bounded "$NATIVE_CAP"','QA_CLEANUP1'):self.assertIn(text,s)
+        for text in ('refs/heads/qa/native-runtime','verify-native-lane-source.py','verify-native-runner-assets.py','preflight.py" review','--dependency-verification=strict','check-provider-sdk-licenses.py','qa-work-deadline.sh','host_export_verified','onb_in_device_verified','verify-epub-pdf-results.py','PASSED_JVM" == 128','PASSED_JVM=128','/ 128 (2 browser-fixture tests outside scope)','verify-native-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json','verify-apk-assets.py','synthetic-avd-postboot.py','qa_bounded "$NATIVE_CAP"','QA_CLEANUP1'):self.assertIn(text,s)
         for text in ('run_runtime docx','run_runtime saf','settings put','sdkmanager --licenses','--dependency-verification=off','refs/heads/qa/integrated-runtime'):self.assertNotIn(text,s)
 class RunnerTail(unittest.TestCase):
     """Exercise actual native runtime tail with fake adb and real parser; never launch a device."""
@@ -233,7 +252,7 @@ class RunnerTail(unittest.TestCase):
         raw=''
         for n,seq in v.SEQUENCES[k].items():raw+=bundle({'class':k,'test':n},1)+trace(n,'BEGIN',seq[0])+''.join(trace(n,'STAGE',s) for s in seq[1:])+trace(n,'PASS',seq[-1])+bundle({'class':k,'test':n},0)
         return k,raw+f'OK ({len(v.SEQUENCES[k])} tests)\nINSTRUMENTATION_CODE: -1\n'
-    def run_tail(self,cohort,rc=0,broken=False,jvm_count=125):
+    def run_tail(self,cohort,rc=0,broken=False,jvm_count=128):
         k,raw=self.raw(cohort)
         if broken:raw=raw.replace('office_event=PASS','office_event=UNKNOWN',1)
         with tempfile.TemporaryDirectory() as td:
@@ -256,7 +275,7 @@ qa_bounded(){ shift; if [[ "$1" == /fake/adb ]];then
         p=self.run_tail('NOTEBOOK');self.assertEqual(p.returncode,0);self.assertEqual(p.stdout.strip(),'PASS:2:onb_in_device_verified')
         # Fake trace verifies wrapper wiring only, NOT notebook or Android behavior.
     def test_prior_jvm_count_cannot_pass_even_with_valid_native_trace(self):
-        for jvm_count in (120,117,0):
+        for jvm_count in (125,120,117,0):
             p=self.run_tail('NOTEBOOK',jvm_count=jvm_count);self.assertNotEqual(p.returncode,0);self.assertNotIn('PASS:',p.stdout)
     def test_nonzero_and_bad_trace(self):
         for rc,broken in ((124,False),(1,False),(0,True)):

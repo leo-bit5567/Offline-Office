@@ -118,7 +118,7 @@ public final class XlsxUiTest {
         MESSAGE_ABSENT,MESSAGE_AMBIGUOUS,MESSAGE_SCOPE,MESSAGE_GEOMETRY,MESSAGE_LABEL,
         GATE_NOW_MATCHES,STALE,UNAVAILABLE,LIMIT }
     enum ReadyMessage { READY,OPENING_LOCAL,MODULE_LOADING,DOCUMENT_OPENING,SURFACE_PREPARING,
-        OPEN_FAILED,OPEN_EVAL,TIMEOUT,MODULE_ERROR,RENDERER_GONE,STAGED_READ,ASSET_MISSING,
+        OPEN_FAILED,OPEN_EVAL,TIMEOUT,TIMEOUT_LOADING_MODULE,TIMEOUT_OPENING_DOCUMENT,TIMEOUT_WAITING_FOR_SURFACE,MODULE_ERROR,RENDERER_GONE,STAGED_READ,ASSET_MISSING,
         LOCAL_LOAD,LOCAL_HTTP,STAGED_MISSING,WEBVIEW_SETUP,WEBVIEW_TOO_OLD,OTHER,AMBIGUOUS,UNAVAILABLE,
         HOME_OPEN_ERROR,HOME_RECOVERY_ERROR,HOME_TABS_ERROR,HOME_SOURCE_REFUSED,HOME_OTHER,HOME_AMBIGUOUS }
     enum ReadySaveState { ORIGINAL,WORKING,DIRTY,VERIFIED_COPY,OTHER,AMBIGUOUS,UNAVAILABLE }
@@ -161,6 +161,9 @@ public final class XlsxUiTest {
         Map.entry("This XLSX could not be opened safely. Try another local file or retry.",ReadyMessage.OPEN_FAILED),
         Map.entry("Could not start the local document reader. Retry opening the file.",ReadyMessage.OPEN_EVAL),
         Map.entry("The XLSX editor did not finish loading. Retry or open another file.",ReadyMessage.TIMEOUT),
+        Map.entry("The XLSX editor did not finish starting. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_LOADING_MODULE),
+        Map.entry("The XLSX workbook did not finish opening. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_OPENING_DOCUMENT),
+        Map.entry("The XLSX grid did not become ready in time. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_WAITING_FOR_SURFACE),
         Map.entry("Could not initialize the XLSX editor. Retry or open another file.",ReadyMessage.MODULE_ERROR),
         Map.entry("The editor stopped unexpectedly. Retry to reopen your unchanged original.",ReadyMessage.RENDERER_GONE),
         Map.entry("The local file could not be read. Retry opening it.",ReadyMessage.STAGED_READ),

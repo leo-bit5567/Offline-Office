@@ -297,6 +297,18 @@
       "requiresDistinctPhases"
     ],
     [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "startupTimeoutDescriptionDoesNotAdvanceOrReopenProtocol"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "startupTimeoutLabelsPreserveOtherFormats"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "xlsxStartupTimeoutLabelsIdentifyNativePhases"
+    ],
+    [
       "org.example.officeshell.WebLocalResourcePolicyTest",
       "classificationNeverLeaksPath"
     ],

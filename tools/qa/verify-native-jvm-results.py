@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Native-lane-only, exact 125 public JVM test identities; integrated lane remains 117."""
+"""Native-lane-only, exact 128 public JVM test identities; integrated lane remains 117."""
 import hashlib,json,sys,xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASELINE_SHA256='1eb346ec0a785a2412b332e11a0c74c47da60da9d784a11cec17965096ebe2bb'
-NATIVE_SHA256='942e8dbf64d913aeacaa86937110821b386374c3e93b4405ffb85ae3cf6293a9'
+NATIVE_SHA256='d5329d61e15ae5bfb87444faaccec76fd8266e350cf8385bd13b6941e322867f'
 RECOVERY_ADDITIONS={
     ('org.example.officeshell.recovery.NativeRecoveryIndexTest','invalidEpubPreflightCannotConsumeQuotaOrDiscardExistingRecovery'),
     ('org.example.officeshell.recovery.TabSessionManagerTest','startupWaitsForOwnerWithoutForcingDirtySessionOrLosingVerifiedBytes'),
@@ -17,7 +17,12 @@ EPUB_SAVE_ADDITIONS={
     ('org.example.officeshell.EpubSessionTest', 'verifiedPrivateCopyRegeneratesAfterCacheEviction'),
     ('org.example.officeshell.recovery.V6RecoveryTest', 'actualEpubApplyFlushVerifiedCopyAndReopenThroughCoordinator'),
 }
-ADDITIONS=RECOVERY_ADDITIONS|EPUB_SAVE_ADDITIONS
+XLSX_PHASE_ADDITIONS={
+    ('org.example.officeshell.WebEditorProtocolTest', 'startupTimeoutDescriptionDoesNotAdvanceOrReopenProtocol'),
+    ('org.example.officeshell.WebEditorProtocolTest', 'startupTimeoutLabelsPreserveOtherFormats'),
+    ('org.example.officeshell.WebEditorProtocolTest', 'xlsxStartupTimeoutLabelsIdentifyNativePhases'),
+}
+ADDITIONS=RECOVERY_ADDITIONS|EPUB_SAVE_ADDITIONS|XLSX_PHASE_ADDITIONS
 def need(ok):
     if not ok:raise ValueError('Native JVM test gate failed')
 def pinned_inventory(path,digest):
@@ -37,9 +42,11 @@ def pinned_inventory(path,digest):
 def inventory(baseline,native):
     old,old_omitted=pinned_inventory(baseline,BASELINE_SHA256)
     expected,omitted=pinned_inventory(native,NATIVE_SHA256)
-    need(len(old)==117 and len(RECOVERY_ADDITIONS)==3 and len(EPUB_SAVE_ADDITIONS)==5 and len(ADDITIONS)==8 and not old&ADDITIONS and not old_omitted&ADDITIONS)
+    need(len(old)==117 and len(RECOVERY_ADDITIONS)==3 and len(EPUB_SAVE_ADDITIONS)==5 and len(XLSX_PHASE_ADDITIONS)==3 and len(ADDITIONS)==11 and not old&ADDITIONS and not old_omitted&ADDITIONS)
     previous=old|RECOVERY_ADDITIONS
-    need(len(previous)==120 and len(expected)==125 and expected==previous|EPUB_SAVE_ADDITIONS and omitted==old_omitted)
+    need(len(previous)==120)
+    prior=previous|EPUB_SAVE_ADDITIONS
+    need(len(prior)==125 and len(expected)==128 and expected==prior|XLSX_PHASE_ADDITIONS and omitted==old_omitted)
     return expected
 
 def verify(directory,baseline,native):

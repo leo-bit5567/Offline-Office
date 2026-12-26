@@ -74,7 +74,7 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
             if(result=="true"&&protocol.surfaceVisible())update("${kind.label} ready. Save a separate copy when finished.") else view.postDelayed({probeSurface()},250)
         }
     }
-    fun startDeadline(){view.postDelayed({if(live()&&!ready&&phase!=WebEditorPhase.FAILED)fail("TIMEOUT","The ${kind.label} editor did not finish loading. Retry or open another file.")},30_000)}
+    fun startDeadline(){view.postDelayed({if(live()&&!ready&&phase!=WebEditorPhase.FAILED)fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))},30_000)}
     fun requestSave(){if(snapshotId!=null){status("Finishing a local recovery checkpoint. Please wait a moment.");return};if(!ready||awaitingSave||!live())return;awaitingSave=true;val generation=++saveGeneration;val id=UUID.randomUUID().toString();saveId=id;view.postDelayed({if(live()&&awaitingSave&&generation==saveGeneration){awaitingSave=false;saveId=null;status("Save timed out. Your document is still open; retry Save copy.");Log.w(TAG,"${kind.label} save timeout")}},30_000)
         view.evaluateJavascript("(function(){Promise.resolve().then(()=>window.OfficeDoc.save('$id')).catch(()=>window.AndroidDocChannel.postMessage(JSON.stringify({type:'saveFailed',requestId:'$id'})));return true;})()") { ack -> if(live()&&awaitingSave&&ack!="true")saveFailed(id) }
     }
