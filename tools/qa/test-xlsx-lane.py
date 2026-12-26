@@ -70,14 +70,14 @@ qa_bounded(){ shift; if [[ "$1" == /fake/adb ]];then
   return 0;fi
  return 9;fi; "$@"; }
 '''
-        for mode in ('valid','bad-output','missing-output','extra-output','bad-trace','timeout','old-jvm','prior-jvm','phase-jvm','surface-jvm','wrong-source'):
+        for mode in ('valid','bad-output','missing-output','extra-output','bad-trace','timeout','old-jvm','prior-jvm','phase-jvm','surface-jvm','chain-jvm','supplemental-jvm','wrong-source'):
             with self.subTest(mode=mode),tempfile.TemporaryDirectory() as td:
                 d=pathlib.Path(td);work=d/'work';work.mkdir();tools=d/'tools'/'qa';tools.mkdir(parents=True)
                 for name in ('verify-instrumentation.py','verify-native-runner-assets.py','verify-xlsx-results.py'):shutil.copyfile(HERE/name,tools/name)
                 source=d/'xlsx-fixtures';preparer.prepare(SOURCE,source)
                 if mode=='wrong-source':(source/'complex.xlsx').write_bytes(b'wrong')
                 (work/'fake-raw').write_text(raw.replace('office_event=PASS','office_event=UNKNOWN',1) if mode=='bad-trace' else raw)
-                env=dict(os.environ,COHORT='XLSX',NATIVE_CLASS=k,NATIVE_TOTAL='1',NATIVE_CAP='900',APP_SHA='a'*64,APP_SIGNER='b'*64,WORK=str(work),LOG=str(work/'log'),ADB='/fake/adb',FAKE_RC='124' if mode=='timeout' else '0',PY=sys.executable,XLSX_FIXTURES=str(source),FIXTURE=str(DOCX),ORIGINAL_SHA=assets.ORIGINAL,PASSED_JVM='120' if mode=='old-jvm' else '125' if mode=='prior-jvm' else '128' if mode=='phase-jvm' else '131' if mode=='surface-jvm' else '134',PASSED_NATIVE='0',NATIVE_INDEPENDENT='not_run',STATUS='FAILED',MODE=mode,REAL_OUTPUT=str(OUTPUT),PYTHONDONTWRITEBYTECODE='1')
+                env=dict(os.environ,COHORT='XLSX',NATIVE_CLASS=k,NATIVE_TOTAL='1',NATIVE_CAP='900',APP_SHA='a'*64,APP_SIGNER='b'*64,WORK=str(work),LOG=str(work/'log'),ADB='/fake/adb',FAKE_RC='124' if mode=='timeout' else '0',PY=sys.executable,XLSX_FIXTURES=str(source),FIXTURE=str(DOCX),ORIGINAL_SHA=assets.ORIGINAL,PASSED_JVM='120' if mode=='old-jvm' else '125' if mode=='prior-jvm' else '128' if mode=='phase-jvm' else '131' if mode=='surface-jvm' else '134' if mode=='chain-jvm' else '152' if mode=='supplemental-jvm' else '155',PASSED_NATIVE='0',NATIVE_INDEPENDENT='not_run',STATUS='FAILED',MODE=mode,REAL_OUTPUT=str(OUTPUT),PYTHONDONTWRITEBYTECODE='1')
                 p=subprocess.run(['bash','-c',prefix+tail+'\nprintf "%s:%s:%s\\n" "$STATUS" "$PASSED_NATIVE" "$NATIVE_INDEPENDENT"'],cwd=d,env=env,capture_output=True,text=True,timeout=30)
                 if mode=='valid':self.assertEqual(p.returncode,0,(p.stdout,p.stderr,(work/'log').read_text()));self.assertEqual(p.stdout.strip(),'PASS:1:host_export_verified')
                 else:self.assertNotEqual(p.returncode,0);self.assertNotIn('PASS:',p.stdout)

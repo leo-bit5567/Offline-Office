@@ -1,12 +1,7 @@
 package org.example.officeshell.notebook
 
-import android.content.Context
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
-import android.view.MotionEvent
-import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,96 +10,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 import java.util.concurrent.Executors
-
-/** Native stylus view, one pointer owns the stroke. */
-private class InkView(context: Context) : View(context) {
-    var strokes: List<InkStroke> = emptyList(); set(v) { field = v; invalidate() }
-    var pen = 0xff172335.toInt()
-    var penWidth = 0.006f
-    var erasing = false
-    var fingerInk = true
-    var onStroke: (InkStroke) -> Unit = {}
-    var onErase: (InkPoint) -> Unit = {}
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND }
-    private var active = -1
-    private var activePoints = ArrayList<InkPoint>()
-    private var activePen = pen
-    private var activeWidth = penWidth
-    private var activeEraser = false
-    private fun point(x: Float, y: Float, pressure: Float) = InkPoint(
-        (x / width.coerceAtLeast(1)).coerceIn(0f,1f),
-        (y / height.coerceAtLeast(1)).coerceIn(0f,1f),
-        (if (pressure.isFinite()) pressure else .5f).coerceIn(0f,1f))
-    private fun append(p: InkPoint) {
-        if (activePoints.size < NotebookCodec.MAX_STROKE_POINTS && activePoints.lastOrNull()!=p) activePoints.add(p)
-    }
-    private fun start(e: MotionEvent, index: Int): Boolean {
-        val tool = e.getToolType(index)
-        if (!fingerInk && tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_ERASER) return false
-        active = e.getPointerId(index); activePoints = ArrayList()
-        activePen=pen; activeWidth=penWidth; activeEraser=erasing || tool==MotionEvent.TOOL_TYPE_ERASER
-        append(point(e.getX(index), e.getY(index), e.getPressure(index)))
-        parent?.requestDisallowInterceptTouchEvent(true)
-        invalidate(); return true
-    }
-    private fun finish() {
-        val result = activePoints.toList()
-        active=-1;activePoints.clear()
-        if (activeEraser) result.lastOrNull()?.let(onErase)
-        else if(result.isNotEmpty()) onStroke(InkStroke(activePen,activeWidth,result))
-        parent?.requestDisallowInterceptTouchEvent(false); invalidate()
-    }
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if(!isEnabled)return false
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { if (!start(event,0)) return false }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                val i=event.actionIndex
-                if(event.getToolType(i)==MotionEvent.TOOL_TYPE_STYLUS &&
-                    event.findPointerIndex(active).let { it>=0 && event.getToolType(it)==MotionEvent.TOOL_TYPE_FINGER }) {
-                    activePoints.clear(); start(event,i)
-                }
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val i=event.findPointerIndex(active); if(i<0) return true
-                for(h in 0 until event.historySize) append(point(event.getHistoricalX(i,h),event.getHistoricalY(i,h),event.getHistoricalPressure(i,h)))
-                append(point(event.getX(i),event.getY(i),event.getPressure(i)));invalidate()
-            }
-            MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> {
-                val i=event.actionIndex
-                if(event.getPointerId(i)==active) {
-                    append(point(event.getX(i),event.getY(i),event.getPressure(i)));finish();performClick()
-                }
-            }
-            MotionEvent.ACTION_CANCEL -> { active=-1;activePoints.clear();invalidate();parent?.requestDisallowInterceptTouchEvent(false) }
-        }
-        return true
-    }
-    override fun performClick(): Boolean { super.performClick(); return true }
-    private fun render(canvas: AndroidCanvas, stroke: InkStroke) {
-        val pts=stroke.points; if(pts.isEmpty())return
-        paint.color=stroke.color
-        val base=stroke.width*minOf(width,height)
-        fun w(p: Float) = (base*(.35f+.65f*p)).coerceAtLeast(.5f)
-        if(pts.size==1){ paint.style=Paint.Style.FILL; canvas.drawCircle(pts[0].x*width, pts[0].y*height,w(pts[0].pressure)/2f,paint);return }
-        paint.style=Paint.Style.STROKE
-        for(i in 1 until pts.size) {
-            val a=pts[i-1];val b=pts[i];paint.strokeWidth=w((a.pressure+b.pressure)/2)
-            canvas.drawLine(a.x*width,a.y*height,b.x*width,b.y*height,paint)
-        }
-    }
-    override fun onDraw(canvas: AndroidCanvas) {
-        canvas.drawColor(0xfffaf8f3.toInt())
-        for(s in strokes)render(canvas,s)
-        if(!activeEraser && activePoints.isNotEmpty())render(canvas,InkStroke(activePen,activeWidth,activePoints))
-    }
-}
 
 /** Serialized background writer; pending edits coalesced, close does not cancel saves. */
 private class JournalWriter(private val save: (Notebook)->Unit, private val report:(Notebook, String?) -> Unit) {
@@ -255,16 +167,24 @@ internal fun NotebookEditor(
                 FilterChip(selected=penWidth>.01f,onClick={penWidth=if(penWidth>.01f).006f else .015f},label={Text("Wide pen")})
                 FilterChip(selected=pen==0xff3366cc.toInt(),onClick={pen=if(pen==0xff3366cc.toInt())0xff172335.toInt() else 0xff3366cc.toInt()},label={Text("Blue")})
             }
-            AndroidView(factory={InkView(it).apply { contentDescription="Editable handwriting canvas" }},
-                modifier=Modifier.fillMaxWidth().weight(1f),update={v->
-                    v.isEnabled=ready;v.strokes=book.pages[pageIndex].strokes;v.pen=pen;v.penWidth=penWidth;v.fingerInk=fingerInk;v.erasing=erasing
-                    v.onStroke={s->if(ready)mutate { it.page(pageIndex,it.book.pages[pageIndex].let{p->p.copy(strokes=p.strokes+s)}) }}
-                    v.onErase={p->if(ready)mutate { s->
-                        val page=s.book.pages[pageIndex]
-                        val index=page.strokes.indexOfLast { stroke -> stroke.points.any { q -> val x=p.x-q.x;val y=p.y-q.y; x*x+y*y<.0016f } }
-                        if(index>=0)s.page(pageIndex,page.copy(strokes=page.strokes.toMutableList().apply{removeAt(index)}))
-                    }}
-                })
+            val visiblePage=pageIndex
+            val visiblePageSnapshot=book.pages[visiblePage]
+            fun samePage()=!busy&&pageIndex==visiblePage&&session.book.pages.getOrNull(visiblePage)===visiblePageSnapshot
+            if(erasing)Text("Erase whole strokes",style=MaterialTheme.typography.labelSmall)
+            Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){
+                AndroidView(factory={InkView(it).apply { contentDescription="Editable handwriting canvas" }},
+                    modifier=Modifier.aspectRatio(NotebookGeometry.ASPECT),update={v->
+                        v.updatePage(visiblePage,visiblePageSnapshot);v.setInputEnabled(ready)
+                        v.pen=pen;v.penWidth=penWidth;v.fingerInk=fingerInk;v.erasing=erasing
+                        v.onFailure={failure=it}
+                        v.onStroke={s->if(samePage())mutate{it.page(visiblePage,it.book.pages[visiblePage].let{p->p.copy(strokes=p.strokes+s)})}}
+                        v.onErase={path->
+                            if(samePage())try{
+                                if(session.erase(visiblePage,visiblePageSnapshot,path))publish()
+                            }catch(e:Exception){failure=e.message?:"Eraser edit cannot be applied"}
+                        }
+                    })
+            }
         }
     }
 }

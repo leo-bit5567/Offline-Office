@@ -119,6 +119,73 @@ XLSX_DOCUMENT_ROOT_OUTPUT_DELTA={
 XLSX_SHORT_HEIGHT_OUTPUT_DELTA={
     'sheet/assets/index-BtshtH98.css': {'after': '325e55e62e4560e79563b1fd9947bc6341f9565f5c9e51cb3371f87c8efdca89', 'before': '73549232f665e8652417442bac4b544489ea4d73614b075a57bd0a14009b8c56'},
  }
+SUPPLEMENTAL_PRODUCT_DELTA={
+    'app/src/main/java/org/example/officeshell/EpubEditor.java': {'before': 'a994912f2fc5f7a70b02ed39c673b0d0917c116929858e82384424c1f299e069', 'after': 'b6f1ea31e72e72920af3203d53578f58bb9a5a3f1903d85c1f4203f8654a78dd'},
+    'app/src/main/java/org/example/officeshell/EpubImageAndroid.kt': {'before': None, 'after': '2daca216a254c1941b9febf19d4209d812d8e4e35a15adae572e266b85e82d09'},
+    'app/src/main/java/org/example/officeshell/EpubImagePolicy.kt': {'before': None, 'after': '2320ea6e308629878c8fd8c1c7ccc6363987917e743ae46e396bdeeddddb9727'},
+    'app/src/main/java/org/example/officeshell/EpubPanel.kt': {'before': '360131a0299d2619ffa94d956d96ea5bd4218b778c06b14456b92b57b2f3ee0b', 'after': '1f1692fb72d05704e49f4857770e54b9371d843e0d431659d3c19cb4780b106a'},
+    'app/src/main/java/org/example/officeshell/EpubPng.java': {'before': None, 'after': '4b39207ad08f3184f62b8f3dcf63ad3977e19527b08b2d0a8161cb6348a04689'},
+    'app/src/main/java/org/example/officeshell/EpubSession.kt': {'before': 'cf260a76d1bd57859be61ee79609031a024b52be2db9f472ef6a1fd05fa1d105', 'after': 'c5127cb55a2efded9d154f283b9aba22255a0cdc20c485ef5ef591e618c2fdb1'},
+    'app/src/main/java/org/example/officeshell/MainActivity.kt': {'before': '46c982a5066b108cb8febbdef651cc298423205dd01de58969b915ebf34466f9', 'after': 'b2ad252b22a45eb4f3789030bdaefbdd553a71db5b9fe8971d9f8741b649b58a'},
+    'app/src/main/java/org/example/officeshell/notebook/Notebook.kt': {'before': '6232b92289876a31d820042d24b583f8266a2d34e21a7108c2616d4c0982f340', 'after': '33acc28003250573aed8cf30674892637b59f2efbcc156138eac6005baf48654'},
+    'app/src/main/java/org/example/officeshell/notebook/NotebookGeometry.kt': {'before': None, 'after': '529b2292b49b14f3eb9c0ac9029ae84cf130239ddd3c3ab0ce26c90819908857'},
+    'app/src/main/java/org/example/officeshell/notebook/NotebookInkView.kt': {'before': None, 'after': '1b08c6c4dfa8c1b4af19c100be7c731e583b884626db64850dd4de547ac03e66'},
+    'app/src/main/java/org/example/officeshell/notebook/NotebookLibraryPanel.kt': {'before': '708d2e6f3937b30958ec04f9a726842d6c126ba7dd388cb1a080a8c467fa0a4f', 'after': '793cc79b21d44d74fbca674e7cf6a3eb89f26148a70de96d9c3ef91eec8c7a27'},
+    'app/src/main/java/org/example/officeshell/notebook/NotebookPanel.kt': {'before': '43bab95f0218a011c26a1120b8e5d1d4a7b2e804e7eb0968024e61d5081f16f6', 'after': '26bc0bd6eca94c2f123924e872fbc2756ed7d530df4a991727202c8cffd26dcb'},
+    'app/src/test/java/org/example/officeshell/EpubImageUiModelTest.kt': {'before': None, 'after': 'b39ea8171f77f4053adbf9de2a2b3a4fa221ea70a252e445e1d9713619f2dac9'},
+    'app/src/test/java/org/example/officeshell/EpubImageUiPolicyTest.kt': {'before': None, 'after': '23b652e8a8ad29f73d438301d131dd3d6b4a66fa45cdf388c1d95826ec78a736'},
+    'app/src/test/java/org/example/officeshell/notebook/NotebookGeometryTest.kt': {'before': None, 'after': 'c9581fb8f557100949e05506be0021c3ce90f6eec43086e002ab41f915940c29'},
+    'host-test/EPUB-PNG-HOST.md': {'before': None, 'after': '023ba76c3777292861ef0d1b10e482efff3c9ca3254493eb4325b13006d577ad'},
+    'host-test/EPUB-PNG-UI-HOST.md': {'before': None, 'after': 'b71fddd0e301ca8a7f2a6bf9253eb8c0a3c84b34e493970f8ca5cc1fe3baf7ea'},
+    'host-test/EpubImageUiActualHost.kt': {'before': None, 'after': 'b7301ab48b1a8c3ecccac4693dc2aedfe777c7c453ab86e0d1eb89ce0d6de4d3'},
+    'host-test/EpubPngHostCheck.kt': {'before': None, 'after': '8a1ed45a2ffabb8adf87bcfd9e3522494fb3b478e8c8d08f3d376d331e21d932'},
+    'host-test/EpubPngHostCheck.py': {'before': None, 'after': '463ae1b9c066b91d6dd2f6ca578f48feda9412acbfc77b6f832bf981c9d79d9c'},
+}
+SUPPLEMENTAL_QA_DELTA={
+    'docs/QA-NOTEBOOK-GEOMETRY-ANDROID.md': {'before': None, 'after': 'e0928d0a47deb384c5cf57d49989590beba2f5c9117b408b12c620daa950afbd'},
+    'host-test/EPUB-IMAGE-ANDROID-QA.md': {'before': None, 'after': '2406a07ce8fab676a5b058a36078279384322f67108214cd68aba5b02e1ac222'},
+    'host-test/EpubImageAndroidGate.py': {'before': None, 'after': 'b01a37efa3c1a278ce739ef51a5c33e86c610be4c26fd392f9b9abcd6cb04672'},
+    'host-test/EpubImageAndroidGateTest.py': {'before': None, 'after': 'c57f0f2602a035a2cd214fd1f179e6c4a19e6542a24d782feb76d847c5322e0d'},
+    'host-test/EpubImageAndroidRefusalHost.kt': {'before': None, 'after': '63ab17a55bc651c7061eec3141c8200173094d582cb0c832ca821416d8f23e92'},
+    'host-test/EpubImageQaPolicyTest.java': {'before': None, 'after': 'b50157d98cbaebd7440488b9c97285e45cf42a822b0f17cf5800941ed7bea00f'},
+    'qa/standard-junit/app/src/main/AndroidManifest.xml': {'before': '07cb29e507e0d4176fedd1af6613018e2a6a7409caafd5256920e43727084eb0', 'after': 'd9385ce2f146527c454e50a5d16b5d6247f95cc16ae938fd1dc1e809c44d7cc6'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageDelivery.java': {'before': None, 'after': 'c5f6df1db810aab7978137a5ec6a4c794528afb2e58dc5f022435c5f84c4aae8'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImagePixelPolicy.java': {'before': None, 'after': 'cb0be82d8be96ad19bd4bd89b2bc999916a2f73a2ef92ddaf0e955408c2885f6'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageQaActivity.java': {'before': None, 'after': '541e8725faae853dc7e5d5151d441a0c978943d66ed12850fbb7520f11b3b91b'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageQaControl.java': {'before': None, 'after': 'b37d35e426e54c3dc8893e00347b9ea65008f99e74a35b93ecd5e86a6e40683c'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageQaLaunch.java': {'before': None, 'after': 'a0c701d0b17369e11b7fe9cba67c9173d9522f44c8b77be505f8244b4ea849df'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageQaPixels.java': {'before': None, 'after': 'de20ae444fcc156e2ba916ef63102e14d9108c8d2413410a579bce7013163d1b'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageQaProvider.java': {'before': None, 'after': 'e0d0a5c787f7b042adbc82b216dffcd563a8b789d0ad41164cd330a88df44bea'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageQaTrace.java': {'before': None, 'after': 'ca13ece7e0494d465a331b070c67aeef6c923bb9630312524bee8948ebb7fadd'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageRootPolicy.java': {'before': None, 'after': 'dad0bdfe480e042c77e339733824c31def8a5ce7aef5caa23aaf6e034232854a'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java': {'before': None, 'after': '77963453f896aea5d6fb1b60f5a1b12e232fedbc22aad6927ab582a350e01816'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookGeometryIndependent.java': {'before': None, 'after': '14f81613fd22e3dd0f7caaaa5fc01bf6d562b8aeecd46968ed8c948c27e560e0'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookGeometryUiTest.java': {'before': None, 'after': 'd063c4cf7cc8cc931801a83cdfd07fec6c5a3c3a843530a31f66e8a7c5c2e0e5'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookUiTest.java': {'before': '68a53e105e49df72d555493a12e317d31eb742ce5a24011eedf2a35aa2651926', 'after': '2f6101926a5c51a95e61e950071ef9c8e5aac60dbc3ec0b2192d12a72876f549'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java': {'before': '87117fdcd134d07ca75b53725ed7e79f999962f296a35c1a2e8b4c05bf1294cf', 'after': '52a429817c8c034b467e6d8b6dab78cba109e9d9aa1b1c01911e043b620ccfff'},
+    'tools/qa/NotebookGeometryIndependentTest.java': {'before': None, 'after': '2eb0495f571fd255daa4d965b84eb8dab41726b43b9c6be4b7ead3d6b304cff5'},
+    'tools/qa/test-verify-notebook-geometry.py': {'before': None, 'after': '40dcf7f63846335825bfd05d20b12c34720fe7bc0ab8b49f661aa47fabda072f'},
+    'tools/qa/verify-notebook-geometry.py': {'before': None, 'after': '915c865c38587d2be512c938bde8e3d8a9898d56867003294006f7b65c1e3730'},
+}
+SUPPLEMENTAL_RUNNER_DELTA={
+    'tools/qa/fetch-epubcheck-qa.py': {'before': None, 'after': '0dfb9e39632ccb656842c17819c5d27ffc39c99970b4ad845986037a8f37f2fa'},
+    'tools/qa/observed/EPUBCHECK-QA-RECEIPT.json': {'before': None, 'after': '3a247b0819f4183b5d0b9cb29077ef4833649ad3c75738268d812e83fb36572f'},
+    'tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json': {'before': 'c89566a45d2d53ba5409b43c09ddd092e4a9e09c7efad1ee66281e1b8f35bf5c', 'after': '3ee648b1eac8084f3d3c4e4e2ad05283898139822a6f2a715d6855dd1ce64b96'},
+    'tools/qa/run-native-public-qa.sh': {'before': '28bb3b1045068c91ebe61d6fe889585dab11de4d0786a1ab32c405cb7e30708e', 'after': '1e44f617504a2309aa4a9dfab7ee171ff3782cdb565b6520b17349e8c5b83ba7'},
+    'tools/qa/test-native-lane.py': {'before': 'bbe5d4991804e2bd40908eda83306568809df96c68458ece2244ce971619e298', 'after': 'e80f7c9e22c0f9eeda4a45def2076c6b4397562b7fcbef0c4569f7d7f88f455a'},
+    'tools/qa/test-native-supplemental.py': {'before': None, 'after': 'b49f871ed0bd52276834c53478609db510e3168a9967b89393c3e03e23518649'},
+    'tools/qa/test-xlsx-lane.py': {'before': 'db176842a061021f2430010f70e9c9f63f0867e458fac36b30f432971eaa7280', 'after': '951607b81ecb72009895667bdb1127b097b13b3d57b35538a82989461afeca93'},
+    'tools/qa/verify-epub-image-instrumentation.py': {'before': None, 'after': 'cb4bd3dbd937c4195ef93be937f3322b63a571da4fcc6ede80a508112dce0b52'},
+    'tools/qa/verify-instrumentation.py': {'before': '14b9da7164ce3a281e224960ef8cd3ff537f35c4197f0de0f5e4dba17556c3d2', 'after': '7f1ea70a00c50e8304e0e63a365d4bfbae99fef2e79fcc9d6dfe4079b2bae3b5'},
+    'tools/qa/verify-native-jvm-results.py': {'before': '80000f89de6c1447c6077111d1a18bc1fb300fa8a2db58370509a982814c4ef9', 'after': 'b51c22ea426fbda17f9853c73b0be8870efe86e1840aa1f59a007b776a369c37'},
+    'tools/qa/verify-native-runner-assets.py': {'before': '05b3b6ad1510b8b78b720b279bfe8a7e3bc01eda321958df5da1e8e44938d972', 'after': 'f4ede52a045b8b61990a51f8d8ecb546470674a6bc87b8c3c54edce21473e748'},
+}
+SUPPLEMENTAL_WORKFLOW_DELTA={
+    '.github/workflows/native-synthetic-qa.yml': {'before': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4', 'after': '4cf2ea47a3578965b8c9238c41cd74afa79cdac4df66ae1f90f7941582c12763'},
+}
+SUPPLEMENTAL_SEAL_CONTROL_DELTA={
+    'tools/qa/test-native-lane.py': {'before': 'e80f7c9e22c0f9eeda4a45def2076c6b4397562b7fcbef0c4569f7d7f88f455a', 'after': '5c3325bc6d94a101fdb4b51c318b8ebbee83e0538eea3c48f6796a2698adec97'},
+}
 FIXED_LANE_ADDITIONS={
     'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
     '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
@@ -143,7 +210,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -272,6 +339,24 @@ def validate(lock,m):
         need(path in expected and entry['before']==expected[path])
         need((path in short and entry['before']==short[path]['after']) or (path=='tools/qa/test-native-lane.py' and entry['before']==chain[path]['after']))
         expected[path]=entry['after']
+    # Exact milestone product/QA, rebased runner, one independently approved
+    # workflow registration and a separate host-only test fixture amendment.
+    # Prior chain and every tool/output receipt remain immutable.
+    supplemental_product=m['reviewed_supplemental_product_delta'];need(type(supplemental_product) is dict and supplemental_product==SUPPLEMENTAL_PRODUCT_DELTA)
+    supplemental_qa=m['reviewed_supplemental_qa_delta'];need(type(supplemental_qa) is dict and supplemental_qa==SUPPLEMENTAL_QA_DELTA)
+    supplemental_runner=m['reviewed_supplemental_runner_delta'];need(type(supplemental_runner) is dict and supplemental_runner==SUPPLEMENTAL_RUNNER_DELTA)
+    supplemental_workflow=m['reviewed_supplemental_workflow_delta'];need(type(supplemental_workflow) is dict and supplemental_workflow==SUPPLEMENTAL_WORKFLOW_DELTA)
+    supplemental_seal_control=m['reviewed_supplemental_seal_control_delta'];need(type(supplemental_seal_control) is dict and supplemental_seal_control==SUPPLEMENTAL_SEAL_CONTROL_DELTA)
+    need(not set(supplemental_product)&set(supplemental_qa))
+    need(not set(supplemental_product|supplemental_qa)&set(supplemental_runner))
+    need(set(supplemental_workflow)=={'.github/workflows/native-synthetic-qa.yml'})
+    need(set(supplemental_seal_control)=={'tools/qa/test-native-lane.py'})
+    need(supplemental_seal_control['tools/qa/test-native-lane.py']['before']==supplemental_runner['tools/qa/test-native-lane.py']['after'])
+    for layer in (supplemental_product,supplemental_qa,supplemental_runner,supplemental_workflow,supplemental_seal_control):
+        for path,entry in layer.items():
+            need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json') and entry['before']==expected.get(path))
+            need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
+            expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).
     # A tracked self-reference would be impossible; all other source paths must match exactly.
@@ -282,7 +367,7 @@ def validate(lock,m):
     observation_product={k:observation[k] for k in ['app/src/main/java/org/example/officeshell/DocxEditor.kt', 'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt', 'app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt']}
     need(set(observation_product)==set(phase_product))
     chain_product={k:chain[k] for k in phase_product};need(set(chain_product)==set(phase_product))
-    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product
+    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow
     need(not set(RECOVERY_DELTA)&set(EPUB_SAVE_DELTA))
     need(all(actual[k]==(product[k]['after'] if k in product else v) for k,v in old.items() if k.startswith(('app/','gradle/','native/','.github/workflows/')) or k in ('build.gradle.kts','settings.gradle.kts','gradle.properties')))
     return True

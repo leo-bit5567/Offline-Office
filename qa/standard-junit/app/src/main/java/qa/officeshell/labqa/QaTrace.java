@@ -12,7 +12,7 @@ import java.util.Set;
 /** Fixed, small diagnostic vocabulary carried in standard instrumentation status bundles.
  * No exception messages, user data, file paths, URLs, hashes, screenshots or hierarchy text. */
 final class QaTrace extends TestWatcher {
-    enum Group { DOCX, SAF, NOTEBOOK, FORMAT, XLSX }
+    enum Group { DOCX, SAF, NOTEBOOK, FORMAT, XLSX, NOTEBOOK_GEOMETRY }
     enum Stage {
         CASE_START, SETUP_CONTEXT, SETUP_EVIDENCE, IDENTITY_PACKAGE, IDENTITY_PERMISSIONS,
         IDENTITY_APK, IDENTITY_SIGNER, IDENTITY_WEBVIEW, RESOLVE_EXACT, RESOLVE_GENERIC,
@@ -24,7 +24,7 @@ final class QaTrace extends TestWatcher {
         SAF_GRANT_PRESENT, SAF_POSITIVE_READ, SAF_CREATE_OUTPUT, SAF_SET_FAULT, SAF_COPY,
         SAF_GRANT_STILL_PRESENT, SAF_OUTPUT_CHECK, SAF_REVOKE, SAF_RETRY_MODE, SAF_RETRY_CREATE,
         SAF_RETRY_COPY, SAF_RETRY_VERIFY, SAF_REFUSE_ORIGINAL, SAF_REFUSE_FILE, BODY_COMPLETE,
-        NATIVE_CONTROL, NATIVE_HOME, NB_CREATE, NB_STROKE, NB_UNDO_REDO_ERASE, NB_PAGES_NOTE, NB_REOPEN, NB_EXPORT, NB_EXPORT_CONTROL, NB_EXPORT_OPEN, NB_EXPORT_PICKER_ROOT, NB_EXPORT_FILENAME, NB_EXPORT_PICKER_SAVE, NB_EXPORT_STATUS, NB_EXPORT_OUTPUT, NB_EXPORT_GRANTS, NB_EXPORT_READ, NB_EXPORT_VERIFY, NB_IMPORT, NB_EDIT_COPY, NB_EXPORT_COPY, NB_SOURCE_UNCHANGED,
+        NATIVE_CONTROL, NATIVE_HOME, NB_GEOMETRY_DRAW, NB_GEOMETRY_EDGE, NB_GEOMETRY_OUTSIDE, NB_GEOMETRY_NOOP, NB_GEOMETRY_UNDO, NB_GEOMETRY_REDO, NB_GEOMETRY_ROTATION, NB_GEOMETRY_EVIDENCE, NB_CREATE, NB_STROKE, NB_UNDO_REDO_ERASE, NB_PAGES_NOTE, NB_REOPEN, NB_EXPORT, NB_EXPORT_CONTROL, NB_EXPORT_OPEN, NB_EXPORT_PICKER_ROOT, NB_EXPORT_FILENAME, NB_EXPORT_PICKER_SAVE, NB_EXPORT_STATUS, NB_EXPORT_OUTPUT, NB_EXPORT_GRANTS, NB_EXPORT_READ, NB_EXPORT_VERIFY, NB_IMPORT, NB_EDIT_COPY, NB_EXPORT_COPY, NB_SOURCE_UNCHANGED,
         FORMAT_LAUNCH, FORMAT_VISIBLE, FORMAT_EDIT, FORMAT_NATIVE_VERIFY, FORMAT_SAVE, FORMAT_SOURCE_UNCHANGED, FORMAT_VERIFY, FORMAT_REOPEN, FORMAT_EVIDENCE, FORMAT_REFUSAL_ONE, FORMAT_REFUSAL_TWO,
         EPUB_VISIBLE_TITLE, EPUB_VISIBLE_OLD, EPUB_VISIBLE_RTL,
         EPUB_CHAPTER_ONE_MENU, EPUB_CHAPTER_TWO_SELECT, EPUB_CHAPTER_TWO_VISIBLE, EPUB_CHAPTER_TWO_MENU, EPUB_CHAPTER_ONE_SELECT, EPUB_CHAPTER_ONE_VISIBLE,
@@ -153,6 +153,7 @@ final class QaTrace extends TestWatcher {
     private static final Set<String> DOCX=Set.of("a_standardRunnerDiscoveryAndExactIdentity","b_exactGenericResolver","c_actualGrantedDocxVisibleEditSaveReopen");
     private static final Set<String> SAF=Set.of("exactFixtureGrantNegativeThenPositive","grantedWriteRefusalDoesNotVerifyOrModifyOriginal","readbackMismatchAndNondeletableOutputNeverVerify","revokedDestinationRefusedBeforeWrite","sameStagedBytesRetryInNewGrantedOutput","originalAndFileUriRefusedBeforeAnyWrite");
     private static final Set<String> NOTEBOOK=Set.of("actualHandwritingUndoRedoErasePagesReopenAndExport","actualImportedEditableCopyKeepsOriginalAndExportsNew");
+    private static final Set<String> NOTEBOOK_GEOMETRY=Set.of("actualContinuousWholeStrokeEraseAndExport","actualCommittedGeometryAcrossOrientation");
     private static final Set<String> FORMAT=Set.of("actualEpub3RtlReadEditSaveCopyReopen","actualEpub2AndDrmRefused","actualSupportedPdfPreviewEditVerifySaveCopyReopen","actualUnsupportedRotatedPdfReadOnlyPreview","actualFakePdfRefused");
     private static final Set<String> XLSX=Set.of("actualXlsxNumericArabicRecalculateSaveCopyReopen");
     private final Group group;
@@ -172,7 +173,7 @@ final class QaTrace extends TestWatcher {
     }
     @Override protected void starting(Description description){
         method=description.getMethodName();
-        if(!(group==Group.DOCX?DOCX:group==Group.SAF?SAF:group==Group.NOTEBOOK?NOTEBOOK:group==Group.FORMAT?FORMAT:XLSX).contains(method))throw new AssertionError("Unexpected QA test method");
+        if(!(group==Group.DOCX?DOCX:group==Group.SAF?SAF:group==Group.NOTEBOOK?NOTEBOOK:group==Group.NOTEBOOK_GEOMETRY?NOTEBOOK_GEOMETRY:group==Group.FORMAT?FORMAT:XLSX).contains(method))throw new AssertionError("Unexpected QA test method");
         active=true;readyWitness=null;current=Stage.CASE_START;send("BEGIN",Reason.NONE);
     }
     void stage(Stage stage){

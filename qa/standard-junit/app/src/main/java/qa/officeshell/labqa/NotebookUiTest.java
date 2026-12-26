@@ -27,7 +27,9 @@ public final class NotebookUiTest {
     private static final long WAIT=30000;
     private static final String NOTE="QA page note العربية",EDITED="QA imported note جديد";
     private Context app;private UiDevice device;private File root;private QaNativeLaunch nativeLaunch;
-    @Rule public final QaTrace trace=new QaTrace(QaTrace.Group.NOTEBOOK);
+    @Rule public final QaTrace trace;
+    public NotebookUiTest(){this(new QaTrace(QaTrace.Group.NOTEBOOK));}
+    NotebookUiTest(QaTrace dedicatedTrace){this.trace=Objects.requireNonNull(dedicatedTrace);}
 
     static final class Saved {
         final long generation;final byte[] bytes;final NotebookIndependent.Book book;
@@ -191,7 +193,7 @@ public final class NotebookUiTest {
                     absent.state,absent.state,absent.state,absent.state,absent.state),absent,absent);
         }
     }
-    private void awaitNotebookHome(){
+    void awaitNotebookHome(){
         final long end=SystemClock.uptimeMillis()+WAIT;
         boolean attempted=false,freshChanged=false;
         QaNotebookHomePolicy.Observation last=observeNotebookHome().policy;
@@ -237,7 +239,7 @@ public final class NotebookUiTest {
         do{UiObject2 o=device.findObject(By.pkg(APP).text(label));if(o!=null&&o.isEnabled()&&o.getVisibleBounds().width()>0)return o;SystemClock.sleep(150);}while(SystemClock.uptimeMillis()<end);
         throw new AssertionError("Expected enabled control: "+label);
     }
-    private UiObject2 inRow(String label,String anchor){
+    UiObject2 inRow(String label,String anchor){
         UiObject2 o=device.findObject(By.pkg(APP).text(label));
         if(o!=null&&o.getVisibleBounds().width()>0)return o;
         UiObject2 parent=device.findObject(By.pkg(APP).text(anchor));
@@ -272,7 +274,7 @@ public final class NotebookUiTest {
         do{Set<String> after=bookIds();after.removeAll(before);if(after.size()==1)return after.iterator().next();assertTrue("Unexpected multiple created notebooks",after.size()<2);SystemClock.sleep(100);}while(SystemClock.uptimeMillis()<end);
         throw new AssertionError("No new local notebook generation directory");
     }
-    private String create(String title)throws Exception{
+    String create(String title)throws Exception{
         Set<String> before=bookIds();
         long end=SystemClock.uptimeMillis()+WAIT;boolean clicked=false;
         while(SystemClock.uptimeMillis()<end){
@@ -297,7 +299,7 @@ public final class NotebookUiTest {
         awaitSaved(id,0,b->b.title.equals(title)&&b.pages.size()==1&&b.pages.get(0).strokes.isEmpty());
         return id;
     }
-    private Saved latest(String id)throws IOException{
+    Saved latest(String id)throws IOException{
         if(!id.matches("book-[0-9a-f-]{36}"))throw new IOException("Unknown test-owned notebook");
         File storage=new File(root,id);File[] files=storage.listFiles();
         if(java.nio.file.Files.isSymbolicLink(storage.toPath())||files==null||files.length>100)throw new IOException("Bad test-owned directory");
@@ -309,7 +311,7 @@ public final class NotebookUiTest {
         if(latest==null)throw new IOException("No committed generation");
         try(InputStream in=new FileInputStream(latest)){return new Saved(max,NotebookIndependent.read(in));}
     }
-    private Saved awaitSaved(String id,long beyond,Predicate<NotebookIndependent.Book> predicate)throws Exception{
+    Saved awaitSaved(String id,long beyond,Predicate<NotebookIndependent.Book> predicate)throws Exception{
         long end=SystemClock.uptimeMillis()+WAIT;
         do{
             Saved s=null;
@@ -341,10 +343,10 @@ public final class NotebookUiTest {
         text("Page notes");
         fieldText(1,2,value);
     }
-    private void library(){
+    void library(){
         text("Library").click();enabled("New notebook");
     }
-    private void openFromLibrary(String title){
+    void openFromLibrary(String title){
         UiObject2 parent=text(title);
         UiObject2 open=null;
         for(int i=0;i<6&&parent!=null;i++,parent=parent.getParent()){
@@ -361,7 +363,7 @@ public final class NotebookUiTest {
     private Set<String> outputs(){
         ArrayList<String> ids=control("list-notebook-outputs",null).getStringArrayList("ids");assertNotNull(ids);return new HashSet<>(ids);
     }
-    private byte[] output(String id)throws IOException{
+    byte[] output(String id)throws IOException{
         Uri u=Uri.withAppendedPath(Uri.withAppendedPath(ControlProvider.BASE,"notebook-output"),id);
         try(InputStream in=app.getContentResolver().openInputStream(u)){assertNotNull(in);return NotebookIndependent.read(in);}
     }
@@ -508,7 +510,7 @@ public final class NotebookUiTest {
         pickerTap(pkg,selected,drawerUsed);
         return pkg;
     }
-    private Export export(Saved expected,String name)throws Exception{
+    Export export(Saved expected,String name)throws Exception{
         trace.stage(NB_EXPORT_CONTROL);Set<String> before=outputs();
         trace.stage(NB_EXPORT_OPEN);freshExportControl(APP,By.pkg(APP).text("Save copy"),WAIT,CONTROL_MISSING).click();
         trace.stage(NB_EXPORT_PICKER_ROOT);String pkg=pickerRoot();

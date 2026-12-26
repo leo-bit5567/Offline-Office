@@ -46,6 +46,29 @@ def verify_exports(root):
     want={'epub-output.epub','pdf-output.pdf'}
     items=list(root.iterdir());need({p.name for p in items}==want and len(items)==2)
     for p in items:need(p.is_file() and not p.is_symlink() and p.stat().st_nlink==1 and 0<p.stat().st_size<=(4*1024*1024 if p.suffix=='.epub' else 16*1024*1024))
+EPUB_IMAGE_PIN={"book.epub":"97ec7ffff15c83367acadcf4f371549d82958830108a8d7319c1a6b04070cf12","refusal-book.epub":"97ec7ffff15c83367acadcf4f371549d82958830108a8d7319c1a6b04070cf12","replacement.png":"74d686c04b75f2fd44c2ff3f29edc5dde69c81d7d35516d4e1d3f78db4ffaa96","wrong-dimensions.png":"2e9b06dc65a4dec84a3eb3124553ec93ca27c78221e64ab2177d0f1412cfcb20"}
+def exact_files(root,names,cap):
+    need(root.is_dir() and not root.is_symlink() and not any(p.is_symlink() for p in root.parents))
+    items=list(root.iterdir());need(len(items)==len(names) and {p.name for p in items}==set(names))
+    for p in items:need(p.is_file() and not p.is_symlink() and p.stat().st_nlink==1 and 0<p.stat().st_size<=cap)
+    return items
+def verify_epub_image_fixture(root):
+    for p in exact_files(root,EPUB_IMAGE_PIN,4*1024*1024):
+        need(hashlib.sha256(p.read_bytes()).hexdigest()==EPUB_IMAGE_PIN[p.name])
+def verify_epub_image_apk(apk):
+    need(apk.is_file() and not apk.is_symlink() and 0<apk.stat().st_size<=64*1024*1024)
+    want={'assets/office-rich.docx':ORIGINAL,**{'assets/epub-image-fixtures/'+k:v for k,v in EPUB_IMAGE_PIN.items()}};got={}
+    with zipfile.ZipFile(apk) as z:
+        info=z.infolist();need(len(info)<=20000 and len({x.filename for x in info})==len(info))
+        for item in info:
+            n=item.filename
+            if not n.startswith('assets/'):continue
+            kind=stat.S_IFMT(item.external_attr>>16)
+            if item.is_dir():need(kind in (0,stat.S_IFDIR) and n in ('assets/','assets/epub-image-fixtures/') and item.file_size==0);continue
+            need(kind in (0,stat.S_IFREG) and n in want and 0<item.file_size<=4*1024*1024)
+            with z.open(item) as f:raw=f.read(4*1024*1024+1)
+            need(len(raw)==item.file_size);got[n]=hashlib.sha256(raw).hexdigest()
+    need(got==want)
 if __name__=='__main__':
     try:
         need(__debug__)
@@ -54,6 +77,10 @@ if __name__=='__main__':
         elif len(sys.argv)==3 and sys.argv[1]=='xlsx-apk':verify(Path(sys.argv[2]),Path(__file__).parent,True)
         elif len(sys.argv)==3 and sys.argv[1]=='xlsx-fixture':verify_xlsx_fixture(Path(sys.argv[2]))
         elif len(sys.argv)==3 and sys.argv[1]=='xlsx-export':verify_xlsx_export(Path(sys.argv[2]))
+        elif len(sys.argv)==3 and sys.argv[1]=='epub-image-fixture':verify_epub_image_fixture(Path(sys.argv[2]))
+        elif len(sys.argv)==3 and sys.argv[1]=='epub-image-apk':verify_epub_image_apk(Path(sys.argv[2]))
+        elif len(sys.argv)==3 and sys.argv[1]=='epub-image-exports':exact_files(Path(sys.argv[2]),{'epub-image-output.epub','epub-image-refusal-output.epub'},4*1024*1024)
+        elif len(sys.argv)==3 and sys.argv[1]=='geometry-exports':exact_files(Path(sys.argv[2]),{'notebook-geometry-original.onb','notebook-geometry-erased.onb','notebook-geometry-rotation-before.onb','notebook-geometry-rotation.onb'},16*1024*1024)
         else:need(False)
     except (OSError,ValueError,TypeError,KeyError,zipfile.BadZipFile,RuntimeError):sys.exit('Native runner asset or export inventory verification refused')
     print('Native synthetic inventory verified')

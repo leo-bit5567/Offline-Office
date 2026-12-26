@@ -1,0 +1,10 @@
+package org.example.officeshell
+import org.example.officeshell.recovery.*
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+private fun <T> await(call:((Result<T>)->Unit)->Unit):T{val latch=CountDownLatch(1);val result=AtomicReference<Result<T>>();call{result.set(it);latch.countDown()};check(latch.await(10,TimeUnit.SECONDS));return checkNotNull(result.get()).getOrThrow()}
+fun main(args:Array<String>){val source=File(args[0]);val original=source.readBytes();val wrong=File(args[1]).readBytes();val root=File(args[2]);check(root.mkdir());val index=NativeRecoveryIndex(File(root,"index"));val opened=index.start("refusal-book.epub",NativeRecoveryIndex.Kind.EPUB,"content://synthetic/refusal",original);EpubSession.load(opened.restored.bytes.inputStream(),File(root,"working")).use{book->val coord=RecoveryCoordinator(opened.session,{it()},{done->done(runCatching{book.export()})},{},10,30,30000,1000);try{val key=book.imageUiSnapshot("OEBPS/one.xhtml").eligible.single();val owner=Any();val ticket=EpubImagePickTicket(owner,coord,opened.entry.id,0,key);check(ticket.start(owner,coord,opened.entry.id,0));var dirty=0;val refused=runCatching{book.replacePngForUi(key,wrong,{ticket.workerActive()},{dirty++;coord.changed()},commitOwner={ticket.committed()})}.exceptionOrNull();check(refused is IllegalArgumentException&&dirty==0&&ticket.workerActive());ticket.cancel();check(book.imageUiSnapshot("OEBPS/one.xhtml").eligible.single()==key);val restored=await<RecoveryStore.Restored>{coord.flush(it)};check(!restored.differsFromOriginal&&restored.bytes.contentEquals(original));val out=File(root,"epub-image-refusal-output.epub");await<Unit>{done->coord.exportVerified({b->Files.write(out.toPath(),b,StandardOpenOption.CREATE_NEW)},{out.inputStream()},done)};check(out.readBytes().contentEquals(original));check(source.readBytes().contentEquals(original));await<Unit>{coord.park(it)};println("ACTUAL_HOST_WRONG_SIZE_REFUSED_EXACT_CLEAN_COPY") }catch(t:Throwable){coord.releaseAfterHostDestroyed();throw t}}}

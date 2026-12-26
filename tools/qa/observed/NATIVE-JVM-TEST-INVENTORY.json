@@ -81,6 +81,46 @@
       "utf8RoundTrip"
     ],
     [
+      "org.example.officeshell.EpubImageUiModelTest",
+      "actualChapterPreviewBytesAndOrdinaryEligibilityPreserveText"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiModelTest",
+      "actualUiCommitSignalsExistingRecoveryAndVerifiedNewCopy"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiModelTest",
+      "callbackFailureRollsBackModelAndRetainedExport"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiModelTest",
+      "closedOrStalePreviewCannotMutateOrSignalDirty"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiModelTest",
+      "expiredDuringVerifiedModelEditRollsBackAndDoesNotSignalDirty"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiPolicyTest",
+      "boundedPngStreamClosesAndRefusesStallsOrOversize"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiPolicyTest",
+      "cancelledOrOrphanedPickerCannotStartOrCommit"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiPolicyTest",
+      "exactLocalDocumentPngAndReadGrantRequired"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiPolicyTest",
+      "exactOwnerRecoveryTabRevisionAndSinglePickerResult"
+    ],
+    [
+      "org.example.officeshell.EpubImageUiPolicyTest",
+      "strictBitmapDimensionsAndAggregateAllocation"
+    ],
+    [
       "org.example.officeshell.EpubSessionTest",
       "actualOpenEditExportAndRtl"
     ],
@@ -347,6 +387,50 @@
     [
       "org.example.officeshell.WebLocalResourcePolicyTest",
       "requiredLoads"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "comparisonBudgetRefusesWithoutPartialModelMutation"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "continuousSparseGestureHitsStrokeSegmentsAndKeepsPaintOrder"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "damagedNewEraserGenerationRecoversPriorVerifiedVectors"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "eraserColdReloadUndoRedoAndDistinctExportImportRetainOriginal"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "gutterIsRejectedAndOnlyTerminalSegmentClipsAtPaperBoundary"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "independentlyEncodedLegacyOnb1RemainsExact"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "noHitAndRefusalsNeverCreateUndoOrMutate"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "stableCanonicalAspectAcrossResizeRotationAndThumbnail"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "stalePageIdentityCannotEraseReplacementAtSameIndex"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "tapAndDegenerateSegmentsAndLogicalAspectMetric"
+    ],
+    [
+      "org.example.officeshell.notebook.NotebookGeometryTest",
+      "terminalClippedEraserPathCannotEraseAlongGutter"
     ],
     [
       "org.example.officeshell.notebook.NotebookLibraryTest",

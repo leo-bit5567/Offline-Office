@@ -1,4 +1,5 @@
 package org.example.officeshell
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -6,6 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
@@ -13,14 +17,36 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-@Composable fun EpubPanel(book:EpubSession,modifier:Modifier,busy:Boolean,onBusy:(Boolean)->Unit,onMessage:(String)->Unit,onDirty:()->Unit={}) {
- val scope=rememberCoroutineScope();var snap by remember(book){mutableStateOf<EpubSession.Snapshot?>(null)};var selected by remember(book){mutableStateOf<String?>(null)}
+@Composable internal fun EpubPanel(book:EpubSession,modifier:Modifier,busy:Boolean,onBusy:(Boolean)->Unit,onMessage:(String)->Unit,onDirty:()->Unit={},imageRefresh:Long=0L,onReplaceImage:(EpubImageSelection)->Unit={}) {
+ val scope=rememberCoroutineScope();var snap by remember(book){mutableStateOf<EpubRenderedChapter?>(null)};var selected by remember(book){mutableStateOf<String?>(null)}
  var op by remember(book){mutableStateOf("Replace text")};var a by remember(book){mutableStateOf("")};var b by remember(book){mutableStateOf("")};var c by remember(book){mutableStateOf("")};var d by remember(book){mutableStateOf("")};var rtl by remember(book){mutableStateOf(false)};var selectMenu by remember{mutableStateOf(false)};var opMenu by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf(false)};var authoring by remember(book){mutableStateOf(false)};var loadError by remember(book){mutableStateOf<String?>(null)}
- suspend fun refresh(p:String?){val next=withContext(Dispatchers.IO){book.snapshot(p)};snap=next;selected=next.selected}
- LaunchedEffect(book){onBusy(true);try{refresh(null);loadError=null;onMessage("EPUB3 opened. Local text preview; images shown as alt labels. Export only a new copy.")}catch(e:Exception){loadError="EPUB preview failed: ${e.message.orEmpty().take(180)}";onMessage(loadError.orEmpty())}finally{onBusy(false)}}
- fun apply(){scope.launch{onBusy(true);try{val next=withContext(Dispatchers.IO){book.edit(op,selected,a,b,c,d,rtl)};snap=next;selected=next.selected;onDirty();onMessage("Edit applied in private session. Save copy to keep it.")}catch(e:Exception){onMessage("Edit rejected; working book unchanged: ${e.message.orEmpty().take(180)}")}finally{onBusy(false)}}}
- val v=snap
- if(v==null){
+ fun fallback(base:EpubSession.Snapshot)=EpubRenderedChapter(base,base.blocks.map{(t,dir)->EpubRenderedBlock(t,dir)},true)
+ suspend fun refresh(p:String?){
+  val next=withContext(Dispatchers.IO){
+   val view=book.imageUiSnapshot(p)
+   try{EpubImageRenderer.render(view)}catch(_:Exception){fallback(view.base)}catch(_:OutOfMemoryError){fallback(view.base)}
+  }
+  snap=next;selected=next.base.selected
+ }
+ LaunchedEffect(book){onBusy(true);try{refresh(null);loadError=null;onMessage("EPUB3 opened. Local chapter preview; supported PNG images shown. Export only a new copy.")}catch(e:Exception){loadError="EPUB preview failed: ${e.message.orEmpty().take(180)}";onMessage(loadError.orEmpty())}finally{onBusy(false)}}
+ var lastImageRefresh by remember(book){mutableLongStateOf(imageRefresh)}
+ LaunchedEffect(book,imageRefresh){
+  if(lastImageRefresh!=imageRefresh){
+   lastImageRefresh=imageRefresh
+   onBusy(true)
+   try{refresh(selected)}catch(_:Exception){snap=null;loadError="Image edit applied; preview unavailable. Retry preview."}
+   finally{onBusy(false)}
+  }
+ }
+ fun apply(){scope.launch{onBusy(true);try{
+  val next=withContext(Dispatchers.IO){book.edit(op,selected,a,b,c,d,rtl)}
+  snap=fallback(next);selected=next.selected;onDirty()
+  // Rich preview failure after a committed text edit is not an edit refusal.
+  try{refresh(selected)}catch(_:Exception){/* keep the verified text preview */}
+  onMessage("Edit applied in private session. Save copy to keep it.")
+ }catch(e:Exception){onMessage("Edit rejected; working book unchanged: ${e.message.orEmpty().take(180)}")}finally{onBusy(false)}}}
+ val rendered=snap
+ if(rendered==null){
    Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
      Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
        if(loadError==null){CircularProgressIndicator();Text("Opening EPUB…")}
@@ -28,12 +54,13 @@ import kotlinx.coroutines.withContext
      }
    };return
  }
+ val v=rendered.base
  LazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(8.dp)) {
  item {
   Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()){
    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
     Text(v.title,style=MaterialTheme.typography.headlineSmall)
-    Text("Local chapter text · images shown as labels",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Local chapter text · verified PNG preview",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
      FilterChip(selected=!authoring,onClick={authoring=false},label={Text("Read")},enabled=!busy)
      FilterChip(selected=authoring,onClick={authoring=true},label={Text("Edit book")},enabled=!busy)
@@ -42,7 +69,24 @@ import kotlinx.coroutines.withContext
   }
  }
  item { Box { FilledTonalButton(onClick={selectMenu=true},enabled=!busy){Text(selected?:"Choose chapter",maxLines=1,overflow=TextOverflow.Ellipsis)}; DropdownMenu(expanded=selectMenu,onDismissRequest={selectMenu=false}){for(p in v.chapters)DropdownMenuItem(text={Text(p)},onClick={selectMenu=false;scope.launch{onBusy(true);try{refresh(p)}catch(e:Exception){onMessage(e.message.orEmpty())}finally{onBusy(false)}}})} } }
- if(!authoring) items(v.blocks){(t,dir)->Text(t,Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=2.dp),style=MaterialTheme.typography.bodyLarge.copy(textDirection=when(dir){"rtl"->TextDirection.Rtl;"ltr"->TextDirection.Ltr;else->TextDirection.Content}),textAlign=if(dir=="rtl")TextAlign.End else TextAlign.Start)}
+ if(!authoring&&rendered.richUnavailable) item{Text("Image preview unavailable; showing local text.",style=MaterialTheme.typography.bodySmall)}
+ if(!authoring) items(rendered.blocks){block->
+  val dir=block.direction;val bitmap=block.bitmap
+  if(bitmap!=null){
+   Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Image(bitmap.asImageBitmap(),contentDescription=block.text,modifier=Modifier.fillMaxWidth().heightIn(max=360.dp))
+    Text(block.text,style=MaterialTheme.typography.bodySmall)
+    block.selection?.let{selection->
+     Text("Replace with a PNG of the same dimensions and color type.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     OutlinedButton(onClick={onReplaceImage(selection)},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)
+       .semantics{contentDescription="Replace image: ${block.text}"}){Text("Replace image")}
+    }
+   }
+  }else{
+   Text(if(block.imageError)"Image preview unavailable: ${block.text}" else block.text,Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=2.dp),
+    style=MaterialTheme.typography.bodyLarge.copy(textDirection=when(dir){"rtl"->TextDirection.Rtl;"ltr"->TextDirection.Ltr;else->TextDirection.Content}),textAlign=if(dir=="rtl")TextAlign.End else TextAlign.Start)
+  }
+ }
  if(authoring) item { HorizontalDivider();Text("Authoring",style=MaterialTheme.typography.titleMedium);Box { OutlinedButton(onClick={opMenu=true},enabled=!busy){Text(op)};DropdownMenu(expanded=opMenu,onDismissRequest={opMenu=false}){for(option in listOf("Replace text","Rename resource","Add chapter","Remove chapter","Book title","Replace CSS"))DropdownMenuItem(text={Text(option)},onClick={op=option;opMenu=false;a="";b="";c="";d=""})}} }
  if(authoring) item { Column(verticalArrangement=Arrangement.spacedBy(10.dp)) { when(op){
  "Replace text"->{OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("Exact existing text")},enabled=!busy);OutlinedTextField(b,{b=it},Modifier.fillMaxWidth(),label={Text("Replacement")},enabled=!busy)}

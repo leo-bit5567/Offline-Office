@@ -103,5 +103,245 @@ public final class EpubEditor {
  public String stylesheet(String p)throws Exception{req(p.endsWith(".css")&&files.containsKey(p),"Not a stylesheet");return s(files.get(p));}
  public List<String[]> preview(String chapter)throws Exception{req(chapters().contains(chapter),"Not a chapter");Document d=get(chapter);List<String[]> out=new ArrayList<>();walkPreview(one(d,X,"body"),out);return out;}
  private static void walkPreview(Element e,List<String[]> out){String tag=e.getLocalName();if(tag.equals("img")){out.add(new String[]{"[Image: "+e.getAttribute("alt")+"]","auto"});return;}if(Set.of("h1","h2","h3","h4","h5","h6","p","li","blockquote","pre","td","th").contains(tag)){String dir="auto";for(Node n=e;n instanceof Element;n=n.getParentNode()){String d=((Element)n).getAttribute("dir");if(d.equals("rtl")||d.equals("ltr")){dir=d;break;}}String text=e.getTextContent();if(!text.trim().isEmpty())out.add(new String[]{text,dir});return;}for(Node n=e.getFirstChild();n!=null;n=n.getNextSibling()){if(n instanceof Element)walkPreview((Element)n,out);else if(n.getNodeType()==Node.TEXT_NODE&&!n.getNodeValue().trim().isEmpty())out.add(new String[]{n.getNodeValue(),"auto"});}}
+ /** Host-proven typed chapter preview API, separate from the existing text UI.
+  * Only strictly validated PNG bytes are exposed; unsupported images stay labels.
+  * Every accessor returns its own copy, so preview cannot mutate package contents. */
+ public static final class PreviewBlock {
+  public final String text,direction,resourcePath,sha256;public final int width,height;
+  private final byte[] png;
+  private PreviewBlock(String text,String direction,String resourcePath,String digest,int width,int height,byte[] png){
+   this.text=text;this.direction=direction;this.resourcePath=resourcePath;this.sha256=digest;this.width=width;this.height=height;this.png=png==null?null:png.clone();
+  }
+  public byte[] png(){return png==null?null:png.clone();}
+ }
+ private static String inheritedDirection(Element e){for(Node n=e;n instanceof Element;n=n.getParentNode()){String d=((Element)n).getAttribute("dir");if(d.equals("rtl")||d.equals("ltr"))return d;}return "auto";}
+ private Map<String,String> resourceTypes()throws Exception{
+  Map<String,String> result=new HashMap<>();for(Element e:all(get(opf),O,"item"))result.put(resolve(opf,e.getAttribute("href")),e.getAttribute("media-type"));return result;
+ }
+ private static final class RichBudget {int nodes,characters,encoded,pixels,attempts;}
+ public List<PreviewBlock> richPreview(String chapter)throws Exception{
+  req(chapters().contains(chapter),"Not a chapter");List<PreviewBlock> result=new ArrayList<>();
+  walkRich(one(get(chapter),X,"body"),chapter,resourceTypes(),result,new RichBudget(),0);return List.copyOf(result);
+ }
+ private void walkRich(Node node,String chapter,Map<String,String> types,List<PreviewBlock> out,RichBudget budget,int depth)throws Exception{
+  req(depth<=64&&++budget.nodes<=4096&&out.size()<512,"Rich preview budget");
+  if(node instanceof Element){
+   Element e=(Element)node;
+   if("img".equals(e.getLocalName())){
+    String alt=e.getAttribute("alt");req(alt.length()<=8192&&budget.characters<=131072-alt.length(),"Rich preview text budget");budget.characters+=alt.length();
+    String src=e.getAttribute("src"),path=src.isEmpty()||src.contains("#")?null:resolve(chapter,src);
+    byte[] png=path==null||!"image/png".equals(types.get(path))||!path.endsWith(".png")?null:files.get(path);
+    EpubPng decoded=null;
+    // Charge failed attempts too. At most four bounded decodes (each
+    // <=1M pixels) and 2MiB encoded input per chapter preview.
+    if(png!=null&&png.length<=EpubPng.ENCODED_CAP&&budget.attempts<4&&budget.encoded<=2*1024*1024-png.length&&budget.pixels<2*1024*1024){
+     budget.attempts++;budget.encoded+=png.length;
+     try{decoded=EpubPng.decode(png);}catch(IllegalArgumentException unsupported){/* label only */}
+    }
+    if(decoded!=null&&budget.pixels<=2*1024*1024-decoded.width*decoded.height){
+     budget.pixels+=decoded.width*decoded.height;
+     out.add(new PreviewBlock(alt,inheritedDirection(e),path,EpubPng.sha(png),decoded.width,decoded.height,png));
+    }else out.add(new PreviewBlock("[Image: "+alt+"]",inheritedDirection(e),null,null,0,0,null));
+    return;
+   }
+  }else if(node.getNodeType()==Node.TEXT_NODE){
+   String text=node.getNodeValue();if(!text.trim().isEmpty()){
+    req(text.length()<=8192&&budget.characters<=131072-text.length(),"Rich preview text budget");budget.characters+=text.length();
+    out.add(new PreviewBlock(text,node.getParentNode() instanceof Element?inheritedDirection((Element)node.getParentNode()):"auto",null,null,0,0,null));
+   }
+   return;
+  }
+  for(Node child=node.getFirstChild();child!=null;child=child.getNextSibling())walkRich(child,chapter,types,out,budget,depth+1);
+ }
+ // EPUB 3.3 package roles: manifest fallback and media-overlay are
+ // IDREFs; metadata refines is a resource/element URL; legacy OPF cover
+ // metadata and guide can assign cover roles without cover-image.
+ // This is an ordinary-image *authoring* profile only, not a general
+ // package validator. Unknown/special roles stay editable by old methods
+ // where already supported, but cannot authorize replacing this PNG.
+ private static List<Element> roleChildren(Element parent){
+  List<Element> result=new ArrayList<>();for(Node n=parent.getFirstChild();n!=null;n=n.getNextSibling())if(n instanceof Element)result.add((Element)n);else if(n.getNodeType()==Node.TEXT_NODE||n.getNodeType()==Node.CDATA_SECTION_NODE)req(n.getNodeValue().trim().isEmpty(),"Unknown OPF role content");return result;
+ }
+ private static void roleAttrs(Element e,Set<String> allowed,boolean text){
+  NamedNodeMap attrs=e.getAttributes();for(int i=0;i<attrs.getLength();i++){
+   Node a=attrs.item(i);String ns=a.getNamespaceURI();
+   if(XMLConstants.XMLNS_ATTRIBUTE_NS_URI.equals(ns))continue;
+   if(text&&XMLConstants.XML_NS_URI.equals(ns)&&"lang".equals(a.getLocalName()))continue;
+   req(ns==null&&allowed.contains(a.getNodeName()),"Unknown OPF role attribute");
+  }
+ }
+ private static boolean ordinaryId(String id){return id.matches("[A-Za-z_][A-Za-z0-9_.-]{0,127}");}
+ private static boolean roleValueReferences(String value,String id,String path){
+  String v=value.trim();
+  // Check conservative standalone ID and both package-relative/basename
+  // forms in ordinary metadata values. Unknown metadata roles are refused
+  // separately, so arbitrary URI/escaped reference interpretation is not used.
+  return Pattern.compile("(?<![A-Za-z0-9_.-])"+Pattern.quote(id)+"(?![A-Za-z0-9_.-])").matcher(v).find()||
+      v.contains(path)||v.contains(path.substring(path.lastIndexOf('/')+1));
+ }
+ private void requireOrdinaryOpfImageRole(String path)throws Exception{
+  Document doc=get(opf);Element pkg=doc.getDocumentElement(),metadata=one(doc,O,"metadata"),manifest=one(doc,O,"manifest"),spine=one(doc,O,"spine");
+  req("package".equals(pkg.getLocalName())&&roleChildren(pkg).equals(List.of(metadata,manifest,spine)),"Legacy guide or special OPF structure unsupported");
+  roleAttrs(pkg,Set.of("version","unique-identifier","id","dir"),true);
+  roleAttrs(metadata,Set.of("id"),false);roleAttrs(manifest,Set.of("id"),false);roleAttrs(spine,Set.of("id","page-progression-direction"),false);
+  Map<String,Element> items=new LinkedHashMap<>(),ids=new HashMap<>();String target=null;
+  for(Element e:roleChildren(manifest)){
+   req(O.equals(e.getNamespaceURI())&&"item".equals(e.getLocalName())&&roleChildren(e).isEmpty(),"Unknown manifest role");
+   roleAttrs(e,Set.of("id","href","media-type","properties","fallback","media-overlay"),false);
+   String id=e.getAttribute("id");req(ordinaryId(id)&&items.put(id,e)==null,"Invalid manifest role ID");
+   if(resolve(opf,e.getAttribute("href")).equals(path)){
+    req(!e.getAttribute("href").contains("#")&&target==null&&e.getAttribute("properties").trim().isEmpty()&&!e.hasAttribute("fallback")&&!e.hasAttribute("media-overlay"),"Special image resource unsupported");target=id;
+   }
+   String props=e.getAttribute("properties").trim();
+   req(props.isEmpty()||Arrays.stream(props.split("\\s+")).allMatch(x->Set.of("nav","cover-image").contains(x)),"Unknown manifest property role");
+  }
+  req(target!=null,"Not a manifest PNG");
+  var nodes=doc.getElementsByTagName("*");for(int i=0;i<nodes.getLength();i++){
+   Element e=(Element)nodes.item(i);if(e.hasAttribute("id")){
+    String id=e.getAttribute("id");req(ordinaryId(id)&&ids.put(id,e)==null,"Ambiguous OPF role ID");
+   }
+  }
+  String unique=pkg.getAttribute("unique-identifier");Element uniqueElement=ids.get(unique);
+  req(uniqueElement!=null&&uniqueElement.getParentNode()==metadata&&D.equals(uniqueElement.getNamespaceURI())&&"identifier".equals(uniqueElement.getLocalName()),"Unknown package identifier role");
+  for(var entry:items.entrySet()){
+   Element e=entry.getValue();
+   if(e.hasAttribute("fallback")){
+    String ref=e.getAttribute("fallback");req(items.containsKey(ref)&&!ref.equals(target),"Image fallback role unsupported");
+    Set<String> seen=new HashSet<>();String cursor=entry.getKey();
+    while(items.get(cursor).hasAttribute("fallback")){
+     req(seen.add(cursor),"Cyclic fallback role");cursor=items.get(cursor).getAttribute("fallback");req(items.containsKey(cursor),"Malformed fallback role");
+    }
+   }
+   // SMIL/media overlays are outside the original supported format policy.
+   req(!e.hasAttribute("media-overlay"),"Media-overlay role unsupported");
+  }
+  Set<String> spineRefs=new HashSet<>();for(Element e:roleChildren(spine)){
+   req(O.equals(e.getNamespaceURI())&&"itemref".equals(e.getLocalName())&&roleChildren(e).isEmpty(),"Unknown spine role");
+   roleAttrs(e,Set.of("id","idref","linear","properties"),false);
+   String ref=e.getAttribute("idref");req(items.containsKey(ref)&&!ref.equals(target)&&spineRefs.add(ref)&&e.getAttribute("properties").trim().isEmpty(),"Special or repeated spine role unsupported");
+   req(!e.hasAttribute("linear")||Set.of("yes","no").contains(e.getAttribute("linear")),"Malformed spine role");
+  }
+  for(Element e:roleChildren(metadata)){
+   req(e.getElementsByTagName("*").getLength()==0,"Unknown nested metadata role");
+   req(!roleValueReferences(e.getTextContent(),target,path),"Image metadata value role unsupported");
+   if(D.equals(e.getNamespaceURI())){
+    req(Set.of("identifier","title","language","creator","contributor","subject","description","publisher","date","type","format","coverage","rights").contains(e.getLocalName()),"Unknown resource metadata role");
+    roleAttrs(e,Set.of("id","dir"),true);
+   }else{
+    req(O.equals(e.getNamespaceURI())&&"meta".equals(e.getLocalName()),"Unknown metadata role");
+    // Explicit legacy name/content (including name=cover) is unsupported;
+    // modern refines only permits a known ordinary DC metadata element.
+    req(!e.hasAttribute("name")&&!e.hasAttribute("content"),"Legacy metadata role unsupported");
+    roleAttrs(e,Set.of("id","property","refines","scheme","dir"),true);
+    String prop=e.getAttribute("property");
+    if(e.hasAttribute("scheme"))req(Set.of("marc:relators","onix:codelist5","onix:codelist15").contains(e.getAttribute("scheme"))&&!roleValueReferences(e.getAttribute("scheme"),target,path),"Unknown metadata scheme role");
+    if(e.hasAttribute("refines")){
+     String ref=e.getAttribute("refines");req(ref.startsWith("#")&&ordinaryId(ref.substring(1))&&!ref.substring(1).equals(target),"Image or malformed metadata refinement unsupported");
+     Element refined=ids.get(ref.substring(1));req(refined!=null&&refined.getParentNode()==metadata&&D.equals(refined.getNamespaceURI())&&
+       Set.of("role","file-as","display-seq","title-type","alternate-script","identifier-type").contains(prop),"Unknown metadata refinement role");
+    }else req("dcterms:modified".equals(prop)&&!e.hasAttribute("scheme"),"Unknown metadata property role");
+   }
+  }
+ }
+ private static boolean coverSemantics(Element e){
+  for(Node n=e;n instanceof Element;n=n.getParentNode()){
+   String value=((Element)n).getAttributeNS("http://www.idpf.org/2007/ops","type").trim();
+   if(Arrays.asList(value.split("\\s+")).contains("cover"))return true;
+  }
+  return false;
+ }
+ // CSS Images 4 permits strings as URLs inside image-set(), image()
+ // and other image-valued functions; url() scanning alone does not prove
+ // single use. This ordinary PNG authoring profile recognizes ONLY the
+ // existing literal local url() grammar, with token boundaries, and no
+ // other function syntax. Existing CSS validation/editing is unchanged.
+ private static void noOtherCssFunction(String text,int start,int end){
+  for(int i=start;i<end;i++){char c=text.charAt(i);req(c!='('&&c!=')',"Unsupported CSS function in ordinary image authoring");}
+ }
+ private void requireOrdinaryCssImageRole(String css,String selected,String text){
+  checkCss(css,text); // existing escape/comment/remote/malformed-url refusal
+  String basename=selected.substring(selected.lastIndexOf('/')+1);
+  req(!text.toLowerCase(Locale.ROOT).contains(basename.toLowerCase(Locale.ROOT)),"Shared or ambiguous CSS image unsupported");
+  for(int i=0;i<text.length();i++){
+   char c=text.charAt(i);req(!Character.isISOControl(c)||c=='\t'||c=='\r'||c=='\n'||c=='\f',"Malformed CSS reference syntax");
+  }
+  int previous=0;var m=U.matcher(text);
+  while(m.find()){
+   noOtherCssFunction(text,previous,m.start());
+   // Reject matching the url suffix of an unreviewed identifier such as
+   // myurl(), or a nested/quoted/malformed URL token.
+   req(m.start()>0&&":, \t\r\n\f".indexOf(text.charAt(m.start()-1))>=0&&
+       (m.end()==text.length()||";,}! \t\r\n\f".indexOf(text.charAt(m.end()))>=0),"Unsupported CSS URL token");
+   req(!resolve(css,m.group(2)).equals(selected),"Shared CSS image unsupported");previous=m.end();
+  }
+  noOtherCssFunction(text,previous,text.length());
+ }
+ private void requireOrdinaryImageReference(String chapter,String path)throws Exception{
+  req(chapters().contains(chapter)&&safe(path)&&path.endsWith(".png"),"Not a chapter PNG");
+  Map<String,String> types=resourceTypes();req("image/png".equals(types.get(path)),"Not a manifest PNG");
+  requireOrdinaryOpfImageRole(path);
+  // A cover navigation landmark may assign the role to the entire chapter
+  // without any explicit cover-image manifest property.
+  for(Element link:all(get(nav),X,"a"))if(link.hasAttribute("href")&&coverSemantics(link)){
+   String target=resolve(nav,link.getAttribute("href"));
+   req(!target.equals(chapter)&&!target.equals(path),"Cover navigation role unsupported");
+  }
+  int matches=0;
+  for(var item:types.entrySet()){
+   String p=item.getKey(),type=item.getValue();
+   if("application/xhtml+xml".equals(type)){
+    var nodes=get(p).getElementsByTagName("*");
+    for(int i=0;i<nodes.getLength();i++){
+     Element el=(Element)nodes.item(i);var attrs=el.getAttributes();
+     for(int j=0;j<attrs.getLength();j++){
+      Node attr=attrs.item(j);String n=attr.getLocalName(),v=attr.getNodeValue();
+      if(Set.of("src","href","poster").contains(n)&&resolve(p,v).equals(path)){
+       req(p.equals(chapter)&&"img".equals(el.getLocalName())&&"src".equals(attr.getNodeName())&&!v.contains("#")&&!coverSemantics(el),"Shared, indirect or cover image resource unsupported");matches++;
+      }
+     }
+    }
+   }else if("text/css".equals(type)){
+    requireOrdinaryCssImageRole(p,path,s(files.get(p)));
+   }
+  }
+  req(matches==1,"Unique direct chapter image required");
+ }
+ /** Capability for the current verified preview; the edit itself always
+  * repeats all exact selection, role, pixel and package checks. */
+ boolean ordinaryPngEligible(String chapter,String path,String digest){
+  try{
+   requireOrdinaryImageReference(chapter,path);byte[] original=files.get(path);
+   req(EpubPng.sha(original).equals(digest),"Stale image selection"); // preview already decoded under the session lock
+   long expanded=0,names=0;for(var en:files.entrySet()){expanded+=en.getValue().length;names+=en.getKey().length();}
+   return expanded+2*names+512L*files.size()<=3*1024*1024;
+  }catch(Exception refused){return false;}
+ }
+ /** Replace the one explicitly selected local PNG, retaining XHTML and path.
+  * First slice preserves its dimensions and color type; a shared resource,
+  * stale preview digest, same pixels or unsupported PNG is refused atomically. */
+ public List<PreviewBlock> replacePng(String chapter,String path,String expectedSha,byte[] supplied)throws Exception{
+  req(supplied!=null&&supplied.length<=EpubPng.ENCODED_CAP&&expectedSha!=null&&expectedSha.matches("[0-9a-f]{64}"),"Invalid PNG selection");
+  byte[] candidate=supplied.clone();List<PreviewBlock> result=new ArrayList<>();
+  transaction(()->{
+   requireOrdinaryImageReference(chapter,path);byte[] original=files.get(path);req(EpubPng.sha(original).equals(expectedSha),"Stale image selection");
+   EpubPng old=EpubPng.decode(original),next=EpubPng.decode(candidate);
+   req(old.sameGeometry(next)&&!old.samePixels(next),"Image must have same dimensions/type and different pixels");
+   // Restrict this first slice to small packages: preserve headroom for ZIP
+   // metadata and OPF timestamp rewrite. No changes to the existing save path.
+   long expanded=candidate.length;for(var en:files.entrySet())if(!en.getKey().equals(path))expanded+=en.getValue().length;
+   long names=0;for(String name:files.keySet())names+=name.length();
+   req(expanded+2*names+512L*files.size()<=3*1024*1024,"Image authoring package budget");
+   files.put(path,candidate);result.addAll(richPreview(chapter));
+   req(result.stream().filter(x->path.equals(x.resourcePath)&&Arrays.equals(candidate,x.png())).count()==1,"Replacement preview unavailable");
+  });
+  return List.copyOf(result);
+ }
+ /** UI owner guard around the already verified transaction. Roll back
+  * if its picker/session expires or the commit notification fails. */
+ void replacePngForUi(String chapter,String path,String digest,byte[] supplied,java.util.function.BooleanSupplier stillCurrent,java.util.function.BooleanSupplier commitOwner,Runnable changed)throws Exception{
+  var old=new LinkedHashMap<>(files);String oldOpf=opf,oldNav=nav;
+  try{req(stillCurrent.getAsBoolean(),"Image selection expired");replacePng(chapter,path,digest,supplied);req(stillCurrent.getAsBoolean()&&commitOwner.getAsBoolean(),"Image selection expired");changed.run();}
+  catch(Exception|Error refused){files.clear();files.putAll(old);opf=oldOpf;nav=oldNav;throw refused;}
+ }
  public static void main(String[] args)throws Exception{EpubEditor e=new EpubEditor(Paths.get(args[1]));switch(args[0]){case "validate"->System.out.println("PASS package policy: "+e.files.size()+" entries");case "demo"->{e.replaceText("OEBPS/one.xhtml","EPUB-EDIT-ME-001","Edited English — verified");e.replaceText("OEBPS/one.xhtml","اللغة العربية — اختبار","العربية — تعديل محفوظ");e.title("Fixture Book — edited");e.css("OEBPS/style.css","body { margin: 1em; } h1 { color: #172f54; } img { max-width: 100%; }");e.rename("OEBPS/one.xhtml","OEBPS/chapter-one.xhtml");e.rename("OEBPS/style.css","OEBPS/book.css");e.addChapter("OEBPS/three.xhtml","c3","الفصل الثالث","نص عربي جديد — English 123",true);e.removeChapter("OEBPS/two.xhtml");e.save(Paths.get(args[2]));}case "edit"->{e.replaceText(args[3],args[4],args[5]);e.save(Paths.get(args[2]));}case "resources"->{e.css("OEBPS/style.css","body { background-image: url('chart.png'); } img { max-width: 100%; }");e.rename("OEBPS/chart.png","OEBPS/figure.png");e.rename("OEBPS/one.xhtml","OEBPS/chapter-one.xhtml");e.save(Paths.get(args[2]));}case "rollback-test"->{var old=new LinkedHashMap<>(e.files);boolean failed=false;try{e.addChapter("OEBPS/bad.xhtml","c1","Bad","Bad",false);}catch(IllegalArgumentException ex){failed=true;}req(failed&&old.equals(e.files),"Rollback failed");System.out.println("PASS failed chapter insertion rolled back every part");}default->throw new IllegalArgumentException("Unknown operation");}}
 }

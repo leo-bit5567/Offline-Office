@@ -70,6 +70,8 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     var editRevision by remember{mutableLongStateOf(0L)}
     var exportedRevision by remember{mutableLongStateOf(0L)}
     var busy by remember { mutableStateOf(false) }
+    var epubImagePick by remember { mutableStateOf<EpubImagePickTicket?>(null) }
+    var epubImageRefresh by remember { mutableLongStateOf(0L) }
     var message by remember { mutableStateOf("Open a local text, EPUB, DOCX, XLSX or PPTX file.") }
     var confirmDiscard by remember { mutableStateOf(false) }
     var afterDiscard by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -111,6 +113,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     val ownedManager=remember{AtomicReference<TabSessionManager?>(null)}
     DisposableEffect(Unit) { onDispose {
         hostAlive.set(false)
+        epubImagePick?.cancel()
         val mgr=ownedManager.getAndSet(null)
         if(mgr!=null)mgr.releaseAfterHostDestroyed{factoryScope.cancel()}
         // A non-managed PDF or read-only text owns only its own immutable staging.
@@ -156,6 +159,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         if(tabState?.hotId!=null)awaitTab{manager.parkHot(it)}
     }
     fun restoreRecovery(id:String){
+        if(epubImagePick!=null)return
         val manager=tabManager?:return;busy=true
         scope.launch {
             try{awaitTab{manager.activate(id,it)};homeMessage=null}
@@ -165,6 +169,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     }
 
     fun closeCurrent() {
+        epubImagePick?.cancel();epubImagePick=null
         docxController?.close(); docxController=null
         pdfPrepared?.fill(0);pdfPrepared=null;pdfDraftDirty=false
         recoveryCoordinator=null;recoveryLabel=null
@@ -248,6 +253,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         }
     }
     fun open(uri: Uri,mimeHint:String?=null,explicitPicker:Boolean=false) {
+        if(epubImagePick!=null)return
         if(!ImportPolicy.acceptableUri(uri.scheme,uri.authority)){message="Only granted content documents are supported.";if(active==null)homeMessage=message;return}
         busy=true;message="Opening document…"
         scope.launch{
@@ -333,6 +339,58 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
             }finally{busy=false}
         }
     }
+    // Separate read-only image document request. No ticket is persisted
+    // across recreation; an orphaned picker result cannot edit a new session.
+    val imagePicker=rememberLauncherForActivityResult(EpubLocalPngPicker()){uri->
+        val ticket=epubImagePick ?: return@rememberLauncherForActivityResult
+        if(!ticket.waiting())return@rememberLauncherForActivityResult
+        if(uri==null){ticket.cancel();epubImagePick=null;return@rememberLauncherForActivityResult}
+        val owner=active
+        if(!hostAlive.get()||owner==null||owner.session !is EpubSession||uri==owner.source||busy||managerStarting||tabState?.busy==true||saveSnapshot!=null||
+            !ticket.start(owner,recoveryCoordinator,tabState?.hotId,editRevision)){
+            ticket.cancel();epubImagePick=null;message="Image selection expired; original unchanged."
+            return@rememberLauncherForActivityResult
+        }
+        val engine=owner.session
+        val coord=ticket.recovery as RecoveryCoordinator
+        busy=true
+        factoryScope.launch{
+            var supplied:ByteArray?=null
+            try{
+                val bytes=withContext(Dispatchers.IO){readGrantedEpubPng(ctx.applicationContext,uri)}
+                supplied=bytes
+                check(hostAlive.get()&&epubImagePick===ticket&&!managerStarting&&tabState?.busy!=true&&saveSnapshot==null&&ticket.reading(active,recoveryCoordinator,tabState?.hotId,editRevision)){"Image selection expired"}
+                withContext(Dispatchers.IO){
+                    engine.replacePngForUi(ticket.selection,bytes,
+                        stillCurrent={hostAlive.get()&&ticket.workerActive()},
+                        changed={coord.changed()},commitOwner={hostAlive.get()&&ticket.committed()})
+                }
+                // The private model signals recovery in the commit path,
+                // before returning to the UI. Advance the matching host
+                // revision exactly once (do not post a second dirty event).
+                if(hostAlive.get()&&epubImagePick===ticket&&ticket.completed(active,recoveryCoordinator,tabState?.hotId,editRevision)){
+                    editRevision=Math.addExact(editRevision,1L)
+                    epubImageRefresh=Math.addExact(epubImageRefresh,1L)
+                    message="Edit applied in private session. Save copy to keep it."
+                }
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){
+                if(hostAlive.get()&&epubImagePick===ticket)message="Image replacement rejected; choose a valid PNG of the same dimensions and color type. Original unchanged."
+            }finally{
+                supplied?.fill(0)
+                if(epubImagePick===ticket){ticket.cancel();epubImagePick=null;busy=false}
+            }
+        }
+    }
+    fun beginEpubImagePick(book:EpubSession,selection:EpubImageSelection){
+        val owner=active;val coord=recoveryCoordinator;val hot=tabState?.hotId
+        if(!hostAlive.get()||owner==null||owner.session!==book||coord==null||hot==null||busy||managerStarting||
+            tabState?.busy==true||saveSnapshot!=null||epubImagePick!=null||confirmDiscard||pendingRecoveryDelete!=null||notebookOpen)return
+        val ticket=EpubImagePickTicket(owner,coord,hot,editRevision,selection)
+        epubImagePick=ticket
+        try{imagePicker.launch(arrayOf(EpubImagePolicy.MIME))}
+        catch(_:Exception){if(epubImagePick===ticket){ticket.cancel();epubImagePick=null;message="Could not open the PNG picker."}}
+    }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let{u->open(u,explicitPicker=true)} }
     val textSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { saveTo(it) }
     val docxSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DocxPolicy.MIME)) { saveTo(it) }
@@ -374,6 +432,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     val pdf=active?.session as? PdfSession
     val dirty=editRevision>exportedRevision||pdfDraftDirty
     fun choose(close:Boolean=false,types:Array<String> = arrayOf("*/*"),recentUri:Uri?=null,newBlank:Boolean=false) {
+        if(epubImagePick!=null)return
         val action:()->Unit = {
             when {
                 close -> { busy=true;scope.launch{try{val manager=tabManager;val id=tabState?.hotId;if(manager!=null&&id!=null)awaitTab{manager.close(id,it)}else closeCurrent()}catch(e:Exception){message="Cannot close safely: ${e.message.orEmpty().take(140)}. Retry recovery or save a copy."}finally{busy=false}} }
@@ -385,6 +444,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         if(dirty&&tabState?.hotId==null) { afterDiscard=action; confirmDiscard=true } else action()
     }
     fun saveCurrent() {
+        if(epubImagePick!=null)return
         val retry=failedSaveSnapshot
         val current=active
         if(retry!=null && current!=null && retry.owner===current.session && retry.revision==editRevision){
@@ -428,11 +488,11 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
             else { saveSnapshot=SaveSnapshot(selected.source,bytes,null,revision=editRevision,owner=selected.session); textSaver.launch(if(selected.source==Uri.EMPTY) selected.name else "edited-${selected.name}") }
         }
     }
-    val awaiting=busy || managerStarting || tabState?.busy==true || docxController?.awaitingSave==true || docxController?.awaitingSnapshot==true || saveSnapshot!=null
+    val awaiting=busy || epubImagePick!=null || managerStarting || tabState?.busy==true || docxController?.awaitingSave==true || docxController?.awaitingSnapshot==true || saveSnapshot!=null
     // Intake is serialized; never discard an active document while another grant is being staged.
     val nextRequest=incoming.firstOrNull()
     LaunchedEffect(nextRequest,awaiting,confirmDiscard,notebookOpen) {
-        if(nextRequest!=null&&!awaiting&&!confirmDiscard&&!notebookOpen){
+        if(nextRequest!=null&&epubImagePick==null&&!awaiting&&!confirmDiscard&&!notebookOpen){
             incoming.removeAt(0)
             if(nextRequest.error!=null){message=nextRequest.error;if(active==null)homeMessage=message}
             else if(nextRequest.uri!=null){
@@ -444,11 +504,13 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     }
     BackHandler(enabled=active!=null||awaiting||confirmDiscard||notebookOpen){if(notebookOpen) return@BackHandler;if(awaiting)message="Please wait for the current document operation." else if(confirmDiscard){confirmDiscard=false;pendingExternal=null;afterDiscard=null}else choose(true)}
     fun activateTab(id:String){
+        if(epubImagePick!=null)return
         val manager=tabManager?:return
         val action:()->Unit={busy=true;scope.launch{try{awaitTab{manager.activate(id,it)}}catch(e:Exception){message="Could not switch tab: ${e.message.orEmpty().take(120)}"}finally{busy=false}}}
         if(dirty&&tabState?.hotId==null){afterDiscard=action;confirmDiscard=true}else action()
     }
     fun closeTab(id:String){
+        if(epubImagePick!=null)return
         val manager=tabManager?:return
         busy=true;scope.launch{try{awaitTab{manager.close(id,it)}}catch(e:Exception){message="Could not close tab: ${e.message.orEmpty().take(120)}"}finally{busy=false}}
     }
@@ -481,7 +543,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
                 if(docx!=null) key(docx) {
                     DocxEditor(docx,Modifier.fillMaxWidth().weight(1f),{ docxController=it },{ message=it },::fromDocx,onDirty={noteEdit()})
                 } else if(epub!=null) key(epub){
-                    EpubPanel(epub,Modifier.fillMaxWidth().weight(1f),busy || saveSnapshot!=null,{busy=it},{message=it},onDirty={noteEdit()})
+                    EpubPanel(epub,Modifier.fillMaxWidth().weight(1f),busy || saveSnapshot!=null || epubImagePick!=null,{busy=it},{message=it},onDirty={noteEdit()},imageRefresh=epubImageRefresh,onReplaceImage={selection->beginEpubImagePick(epub,selection)})
                 } else if(pdf!=null) key(pdf){
                     PdfPanel(pdf,Modifier.fillMaxWidth().weight(1f),pending,{busy=it},{message=it},onDraftChanged={changed->if(active?.session===pdf)pdfDraftDirty=changed}){result->if(active?.session===pdf){pdfPrepared?.fill(0);pdfPrepared=result;if(result!=null)editRevision=Math.addExact(editRevision,1L) else {editRevision=0L;exportedRevision=0L}}else result?.fill(0)}
                 } else if(session!=null) {

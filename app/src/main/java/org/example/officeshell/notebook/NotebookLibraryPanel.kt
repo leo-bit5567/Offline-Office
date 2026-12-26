@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -175,15 +176,21 @@ fun NotebookPanel(
 
 @Composable
 private fun NotebookThumbnail(ink:List<InkStroke>) {
-    Canvas(Modifier.size(68.dp,88.dp).background(Color(0xfffaf8f3))) {
-        for(stroke in ink) {
-            val color=Color(stroke.color)
-            val points=stroke.points
-            if(points.size==1) drawCircle(color,radius=1.5.dp.toPx(),center=Offset(points[0].x*size.width,points[0].y*size.height))
-            for(i in 1 until points.size) {
-                val a=points[i-1];val b=points[i]
-                drawLine(color,Offset(a.x*size.width,a.y*size.height),Offset(b.x*size.width,b.y*size.height),
-                    strokeWidth=(stroke.width*size.minDimension*(.35f+.65f*(a.pressure+b.pressure)/2f)).coerceAtLeast(.5f),cap=StrokeCap.Round)
+    Canvas(Modifier.size(68.dp,88.dp).background(Color(0xffe6eaf0))) {
+        val page=NotebookGeometry.fit(size.width.toDouble(),size.height.toDouble())?:return@Canvas
+        drawRect(Color(0xfffaf8f3),topLeft=Offset(page.left.toFloat(),page.top.toFloat()),
+            size=androidx.compose.ui.geometry.Size(page.width.toFloat(),page.height.toFloat()))
+        // Same logical page and pressure widths as the editable paper.
+        clipRect(page.left.toFloat(),page.top.toFloat(),page.right.toFloat(),page.bottom.toFloat()){
+            for(stroke in ink) {
+                val color=Color(stroke.color)
+                val points=stroke.points
+                if(points.size==1) drawCircle(color,radius=page.strokePixels(stroke.width,points[0].pressure).coerceAtLeast(.5f)/2,center=Offset(page.x(points[0]),page.y(points[0])))
+                for(i in 1 until points.size) {
+                    val a=points[i-1];val b=points[i]
+                    drawLine(color,Offset(page.x(a),page.y(a)),Offset(page.x(b),page.y(b)),
+                        strokeWidth=page.strokePixels(stroke.width,(a.pressure+b.pressure)/2).coerceAtLeast(.5f),cap=StrokeCap.Round)
+                }
             }
         }
     }

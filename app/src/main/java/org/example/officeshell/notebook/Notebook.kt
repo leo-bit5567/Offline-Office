@@ -155,6 +155,15 @@ class NotebookSession(initial: Notebook) {
     fun redo() { if (canRedo) { undo.addLast(book); book = redo.removeLast() } }
     fun page(index: Int, replacement: NotebookPage) =
         edit(book.copy(pages = book.pages.toMutableList().apply { this[index] = replacement }))
+    /** One completed eraser gesture is exactly one undoable page edit. */
+    internal fun erase(index:Int,expected:NotebookPage,gesture:List<InkPoint>):Boolean {
+        val current=book.pages[index]
+        require(current===expected){"Page changed; retry the eraser gesture."}
+        val remaining=NotebookGeometry.erase(current.strokes,gesture)
+        if(remaining===current.strokes)return false
+        page(index,current.copy(strokes=remaining))
+        return true
+    }
     fun addPage() = edit(book.copy(pages = book.pages + NotebookPage()))
     fun removePage(index: Int) {
         require(book.pages.size > 1)

@@ -7,6 +7,7 @@ import java.nio.file.attribute.BasicFileAttributes
 class EpubSession private constructor(private val stage:File, private val model:EpubEditor, private val dir:File):DocumentSession {
  override val family=Family.EPUB
  private var modified=false
+ private var closed=false
  private data class Retained(val file:File,val proof:EpubEditor.PrivateCopyProof,val directoryOwner:Any)
  private var retained:Retained?=null
  private data class Unfinished(val directory:File,val owner:Any?)
@@ -30,6 +31,34 @@ class EpubSession private constructor(private val stage:File, private val model:
   when(operation){"Replace text"->model.replaceText(requireNotNull(chapter),a,b);"Rename resource"->{model.rename(a,b);if(chapter==a)selected=b};"Add chapter"->{model.addChapter(a,b,c,d,rtl);selected=a};"Remove chapter"->{model.removeChapter(requireNotNull(chapter));selected=null};"Book title"->model.title(a);"Replace CSS"->model.css(a,b);else->error("Unknown operation")}
   modified=true;deleteRetained()
   return snapshot(selected)
+ }
+ /** Typed local PNG preview and authoring model, not wired into current Compose UI. */
+ @Synchronized fun richPreview(chapter:String):List<EpubEditor.PreviewBlock> = model.richPreview(chapter)
+ @Synchronized fun replacePng(chapter:String,path:String,expectedSha:String,png:ByteArray):List<EpubEditor.PreviewBlock> {
+  val result=model.replacePng(chapter,path,expectedSha,png)
+  modified=true;deleteRetained()
+  return result
+ }
+ internal data class ImageUiSnapshot(val base:Snapshot,val rich:List<EpubEditor.PreviewBlock>?,val eligible:Set<EpubImageSelection>)
+ @Synchronized internal fun imageUiSnapshot(preferred:String?):ImageUiSnapshot {
+  check(!closed){"EPUB session closed"};val base=snapshot(preferred);val chapter=base.selected
+  val rich=if(chapter==null)null else try{model.richPreview(chapter)}catch(_:Exception){null}catch(_:OutOfMemoryError){null}
+  val eligible=if(chapter==null||rich==null)emptySet() else rich.mapNotNull{block->
+   val path=block.resourcePath;val digest=block.sha256
+   if(path!=null&&digest!=null&&model.ordinaryPngEligible(chapter,path,digest))EpubImageSelection(chapter,path,digest,block.width,block.height) else null
+  }.toSet()
+  return ImageUiSnapshot(base,rich,eligible)
+ }
+ /** The picker is a host-owned one-shot operation. The outer transaction
+  * rolls the approved model edit back if its host/session ticket expires
+  * while PNG decoding/validation runs, or if commit notification fails.
+  * Schedule recovery inside the rollback-capable transaction; concurrent
+  * synchronized export cannot observe the model before retained state is
+  * finalized. A closed session never starts an edit. */
+ @Synchronized internal fun replacePngForUi(selection:EpubImageSelection,png:ByteArray,stillCurrent:()->Boolean,changed:()->Unit,commitOwner:()->Boolean){
+  check(!closed&&stillCurrent()){"Image selection expired"}
+  model.replacePngForUi(selection.chapter,selection.path,selection.digest,png,{!closed&&stillCurrent()},{!closed&&commitOwner()},changed)
+  modified=true;deleteRetained()
  }
  @Synchronized fun stylesheet(path:String)=model.stylesheet(path)
  @Synchronized fun originalBytes()=stage.readBytes()
@@ -96,7 +125,7 @@ class EpubSession private constructor(private val stage:File, private val model:
  }
  private fun deleteRetained(){retained?.let{deleteOwnedStage(it.file,it.proof,it.directoryOwner)};retained=null}
  @Synchronized fun verifiedExport(){deleteRetained()}
- @Synchronized override fun close(){deleteRetained();stage.delete()}
+ @Synchronized override fun close(){closed=true;deleteRetained();stage.delete()}
  object Readback {
   fun verify(expected:ByteArray,input:InputStream){input.use{stream->val chunk=ByteArray(8192);var offset=0;while(true){val n=stream.read(chunk);if(n<0)break;if(n==0)error("Readback stalled");require(offset+n<=expected.size){"Provider returned extra bytes"};for(i in 0 until n)require(chunk[i]==expected[offset+i]){"Provider readback differs"};offset+=n};require(offset==expected.size){"Provider returned incomplete copy"}}}
  }
