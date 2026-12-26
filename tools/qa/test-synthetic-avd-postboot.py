@@ -178,6 +178,208 @@ class GateTests(unittest.TestCase):
         self.refusal('unlock','timeout')
         self.assertEqual(self.calls.count(MUTATIONS[0]),1)
 
+    WIFI_GET = ('shell','cmd','wifi','status')
+    WIFI_ON_GET = ('shell','settings','get','global','wifi_on')
+    IDENTITY = [('emu','avd','name'),('get-state',),('shell','getprop','sys.boot_completed'),
+                ('shell','getprop','ro.product.cpu.abi'),('shell','getprop','ro.build.version.sdk'),
+                ('shell','wm','size'),('shell','wm','density')]
+
+    def full_on(self, count):
+        self.responses[self.WIFI_GET]=[m.Reply(0,'Wifi is enabled\n')]*count
+        self.responses[self.WIFI_ON_GET]=[m.Reply(0,'1\n')]*count
+        self.responses[DATA_GET]=[m.Reply(0,'1\n')]*count
+
+    def writes(self):
+        return [x for x in self.calls if x in MUTATIONS+[AIRPLANE_SET]]
+
+    def assert_identity_before_writes(self):
+        for i,key in enumerate(self.calls):
+            if key in MUTATIONS+[AIRPLANE_SET]:
+                self.assertEqual(self.calls[i-len(self.IDENTITY):i],self.IDENTITY)
+
+    def test_exact_two_all_on_samples_authorize_one_reassert_and_two_fresh_zero_reads(self):
+        self.full_on(2)
+        self.gate.execute();self.status('complete verified')
+        self.assertEqual(self.writes(),MUTATIONS+MUTATIONS[1:])
+        self.assertEqual(self.calls.count(self.WIFI_GET),4)
+        self.assertEqual(self.calls.count(DATA_GET),4)
+        self.assert_identity_before_writes()
+        # Repeat is after two independent full read vectors, not a command
+        # status signal or one speculative pre-boot write.
+        second_wifi=[i for i,x in enumerate(self.calls) if x==MUTATIONS[1]][1]
+        self.assertEqual(self.calls[:second_wifi].count(self.WIFI_GET),2)
+        self.assertEqual(self.calls[:second_wifi].count(DATA_GET),2)
+        self.assertEqual(self.calls[second_wifi:].count(self.WIFI_GET),2)
+        self.assertNotIn(AIRPLANE_SET,self.calls)
+
+    def test_ineffective_reassert_never_repeats_or_enters_webview_or_airplane(self):
+        self.full_on(m.OFFLINE_ATTEMPTS)
+        d=self.refusal('offline_verify','verification_failed')
+        self.assertEqual(self.writes(),MUTATIONS+MUTATIONS[1:])
+        self.assertEqual(self.calls.count(self.WIFI_GET),m.OFFLINE_ATTEMPTS)
+        self.assertEqual((d['wifi_status'],d['wifi_setting'],d['mobile_setting'],d['sim_topology'],d['convergence']),('enabled','setting_nonzero','setting_nonzero','verified','none'))
+        self.assertEqual(d['seen_failures'],'wifi_status,wifi_setting,mobile_setting')
+        self.assertFalse(self.gate.webview.exists());self.assertNotIn(('parser',),self.calls)
+        self.assert_identity_before_writes()
+
+    def test_replay_does_not_reset_poll_budget_or_allow_one_final_good_read(self):
+        self.full_on(m.OFFLINE_ATTEMPTS-1)
+        d=self.refusal('offline_verify','verification_failed')
+        self.assertEqual(self.writes(),MUTATIONS+MUTATIONS[1:])
+        self.assertEqual(self.calls.count(self.WIFI_GET),m.OFFLINE_ATTEMPTS)
+        self.assertEqual((d['convergence'],d['observation']),('one_read','previous_failure'))
+        self.assertFalse(self.gate.webview.exists())
+
+    def test_no_late_reassert_without_two_remaining_read_slots(self):
+        self.full_on(m.OFFLINE_ATTEMPTS)
+        # Earlier coherent OFF Wi-Fi + user data ON is a known state, not
+        # an ambiguity that could mask the actual two-remaining-slots control.
+        self.responses[self.WIFI_GET]=[m.Reply(0,BASE[self.WIFI_GET])]*(m.OFFLINE_ATTEMPTS-2)+[m.Reply(0,'Wifi is enabled\n')]*2
+        self.responses[self.WIFI_ON_GET]=[m.Reply(0,'0\n')]*(m.OFFLINE_ATTEMPTS-2)+[m.Reply(0,'1\n')]*2
+        self.refusal('offline_verify','verification_failed')
+        self.assertEqual(self.writes(),MUTATIONS)
+        self.assertEqual(self.calls.count(self.WIFI_GET),m.OFFLINE_ATTEMPTS)
+
+    def test_all_on_samples_must_be_consecutive(self):
+        self.full_on(m.OFFLINE_ATTEMPTS)
+        self.responses[self.WIFI_GET]=[m.Reply(0,'Wifi is enabled\n' if i%2==0 else BASE[self.WIFI_GET]) for i in range(m.OFFLINE_ATTEMPTS)]
+        self.responses[self.WIFI_ON_GET]=[m.Reply(0,'1\n' if i%2==0 else '0\n') for i in range(m.OFFLINE_ATTEMPTS)]
+        self.refusal('offline_verify','verification_failed')
+        self.assertEqual(self.writes(),MUTATIONS)
+
+    def test_reassert_cannot_create_airplane_fallback_eligibility(self):
+        self.full_on(2)
+        self.responses[DATA_GET]=[m.Reply(0,'1\n')]*m.OFFLINE_ATTEMPTS
+        d=self.refusal('offline_verify','verification_failed')
+        self.assertEqual(self.writes(),MUTATIONS+MUTATIONS[1:])
+        self.assertEqual((d['wifi_status'],d['wifi_setting'],d['mobile_setting']),('verified','verified','setting_nonzero'))
+        self.assertEqual(d['seen_failures'],'wifi_status,wifi_setting,mobile_setting')
+        self.assertNotIn(AIRPLANE_SET,self.calls)
+        self.assertFalse(self.gate.webview.exists())
+
+    def test_no_reassert_after_one_successful_observation(self):
+        for key in (self.WIFI_GET,self.WIFI_ON_GET,DATA_GET):
+            self.responses[key]=[m.Reply(0,BASE[key])]+[m.Reply(0,'Wifi is enabled\n' if key==self.WIFI_GET else '1\n')]*(m.OFFLINE_ATTEMPTS-1)
+        self.refusal('offline_verify','verification_failed')
+        self.assertEqual(self.writes(),MUTATIONS)
+
+    def test_incoherent_wifi_pair_permanently_disqualifies_reassert(self):
+        # Both directional contradictions must refuse replay, even after
+        # subsequent consecutive fully coherent all-ON observations.
+        for status,raw in (('Wifi is enabled\n','0\n'),(BASE[self.WIFI_GET],'1\n')):
+            with self.subTest(status=status,raw=raw):
+                self.responses.clear();self.calls.clear();self.pauses.clear()
+                self.full_on(m.OFFLINE_ATTEMPTS)
+                self.responses[self.WIFI_GET][0]=m.Reply(0,status)
+                self.responses[self.WIFI_ON_GET][0]=m.Reply(0,raw)
+                d=self.refusal('offline_verify','verification_failed')
+                self.assertEqual(self.writes(),MUTATIONS)
+                self.assertEqual(self.calls.count(self.WIFI_GET),m.OFFLINE_ATTEMPTS)
+                self.assertEqual(d['convergence'],'none')
+                self.assertFalse(self.gate.webview.exists())
+
+    def test_no_reassert_after_ambiguous_unsupported_or_failed_probe(self):
+        cases=[(self.WIFI_GET,m.Reply(0,'Wifi is enabled\nWifi is disabled\n')),
+               (self.WIFI_GET,m.Reply(124,'')),(self.WIFI_GET,m.Reply(1,'PRIVATE','PRIVATE')),
+               (self.WIFI_ON_GET,m.Reply(0,'2\n')),(self.WIFI_ON_GET,m.Reply(0,'3\n')),
+               (DATA_GET,m.Reply(0,'2\n')),(DATA_GET,m.Reply(0,'null\n')),
+               (('shell','getprop','persist.radio.multisim.config'),m.Reply(0,'dsds\n'))]
+        for key,reply in cases:
+            with self.subTest(key=key,reply=reply):
+                self.responses.clear();self.calls.clear();self.pauses.clear()
+                self.full_on(m.OFFLINE_ATTEMPTS)
+                if key in self.responses:self.responses[key][0]=reply
+                else:self.responses[key]=[reply]
+                self.refusal('offline_verify','verification_failed')
+                self.assertEqual(self.writes(),MUTATIONS)
+                self.assertFalse(self.gate.webview.exists())
+
+    def test_identity_change_before_or_between_reassert_commands_refuses(self):
+        for stage,extra in (('wifi_disable',[]),('data_disable',[MUTATIONS[1]])):
+            with self.subTest(stage=stage):
+                self.responses.clear();self.calls.clear();self.pauses.clear();self.full_on(2)
+                self.responses[self.IDENTITY[0]]=[m.Reply(0,BASE[self.IDENTITY[0]])]*(6+len(extra))+[m.Reply(0,'other-emulator\nOK\n')]
+                self.refusal(stage,'verification_failed')
+                self.assertEqual(self.writes(),MUTATIONS+extra)
+                self.assertFalse(self.gate.webview.exists())
+
+    def test_reassert_timeout_documented_status20_or_output_failure_never_retries(self):
+        for key,stage in ((MUTATIONS[1],'wifi_disable'),(MUTATIONS[2],'data_disable')):
+            for reply,reason in ((m.Reply(124,''),'timeout'),(m.Reply(20,'',"cmd: Can't find service: wifi\n"),'command_failed'),(m.Reply(0,'PRIVATE_UNEXPECTED_OUTPUT'),'command_failed')):
+                with self.subTest(stage=stage,reason=reason):
+                    self.responses.clear();self.calls.clear();self.pauses.clear();self.full_on(2)
+                    self.responses[key]=[m.Reply(0,''),reply]
+                    self.refusal(stage,reason)
+                    self.assertEqual(self.calls.count(key),2)
+                    self.assertEqual(self.writes(),MUTATIONS+([MUTATIONS[1]] if key==MUTATIONS[1] else MUTATIONS[1:]))
+                    self.assertFalse(self.gate.webview.exists())
+                    self.assert_identity_before_writes()
+
+    def test_webview_reverification_path_cannot_reassert(self):
+        self.responses[('parser',)]=[m.Reply(1,'ACTIVE_MISSING\n')]
+        for key in (self.WIFI_GET,self.WIFI_ON_GET,DATA_GET):
+            self.responses[key]=[m.Reply(0,BASE[key])]*2+[m.Reply(0,'Wifi is enabled\n' if key==self.WIFI_GET else '1\n')]*m.OFFLINE_ATTEMPTS
+        self.refusal('offline_verify','verification_failed')
+        self.assertEqual(self.writes(),MUTATIONS)
+        self.assertEqual(self.calls.count(self.WIFI_GET),2+m.OFFLINE_ATTEMPTS)
+
+    def test_actual_reviewed_postboot_stanza_with_effective_and_ineffective_reassert(self):
+        # Exercise the actual helper CLI AND unchanged native runner postboot
+        # through install stanza; fake adb records attempted install commands.
+        # Initial successful disable replies have no effect; only the exact
+        # reassert pair can change the fake state, and only in the positive mode.
+        import ast
+        sdk=self.root/'sdk';adb=sdk/'platform-tools'/'adb';adb.parent.mkdir(parents=True)
+        trace=self.root/'radio-reassert-trace';qa=Path(m.__file__).resolve().parent;repo=qa.parent.parent
+        # The integrated lane has no native runner file. Select its real
+        # reviewed integrated runner instead; neither lane substitutes a
+        # fake runner or weakens the actual install-gate stanza.
+        native=qa/'run-native-public-qa.sh'
+        path=native if native.exists() or native.is_symlink() else qa/'run-public-qa.sh'
+        self.assertTrue(path.is_file() and not path.is_symlink())
+        if (repo/'.git').exists():
+            tracked=subprocess.run(['git','-C',str(repo),'ls-files','--error-unmatch','--',path.relative_to(repo).as_posix()],capture_output=True,text=True)
+            self.assertEqual(tracked.returncode,0,tracked.stderr)
+            self.assertEqual(tracked.stdout.splitlines(),[path.relative_to(repo).as_posix()])
+        runner=path.read_text();lines=runner.splitlines(keepends=True)
+        self.assertEqual(lines.count('exec 3>&1\n'),1);self.assertEqual(lines.count('finish(){\n'),1)
+        checkpoints=runner.split('exec 3>&1\n',1)[1].split('finish(){\n',1)[0]
+        expected=['PHASE=emulator_postboot','qa_phase emulator_postboot',
+                  'qa_bounded 600 python3 tools/qa/synthetic-avd-postboot.py "$ADB" "$WORK/webview.txt" "$WORK/postboot-status.txt" >>"$LOG" 2>&1',
+                  'PHASE=install','qa_phase install','qa_substage install app_install',
+                  'qa_bounded 120 "$ADB" -s emulator-5554 install "$APP" >>"$LOG" 2>&1',
+                  'qa_substage install test_install',
+                  'qa_bounded 120 "$ADB" -s emulator-5554 install "$TEST" >>"$LOG" 2>&1']
+        for line in expected:self.assertEqual(lines.count(line+'\n'),1,line)
+        start=lines.index(expected[0]+'\n');end=lines.index(expected[-1]+'\n')+1
+        self.assertLess(start,end)
+        stanza=''.join(lines[start:end])
+        self.assertEqual([x for x in stanza.splitlines() if x.strip() and not x.startswith('#')],expected)
+        adb.write_text(('#!'+sys.executable+'\nimport ast,os,sys\nfrom pathlib import Path\n'+
+            'mapping='+repr(BASE)+'\nkey=tuple(sys.argv[3:]); assert sys.argv[1:3]==["-s","emulator-5554"]\n'+
+            'trace=Path('+repr(str(trace))+')\nold=[ast.literal_eval(x) for x in trace.read_text().splitlines()] if trace.exists() else []\n'+
+            'with trace.open("a") as f:f.write(repr(key)+"\\n")\n'+
+            'if key[:1]==("install",):sys.exit(0)\n'+
+            'assert key in mapping\n'+
+            'if key in '+repr((self.WIFI_GET,self.WIFI_ON_GET,DATA_GET))+':\n'+
+            '    done=os.environ["RADIO_EFFECTIVE"]=="1" and all(old.count(x)==2 for x in '+repr(MUTATIONS[1:])+')\n'+
+            '    if not done:sys.stdout.write("Wifi is enabled\\n" if key=='+repr(self.WIFI_GET)+' else "1\\n");sys.exit(0)\n'+
+            'sys.stdout.write(mapping[key])\n'))
+        adb.chmod(0o700)
+        for effective in ('0','1'):
+            with self.subTest(effective=effective):
+                work=self.root/('work-'+effective);work.mkdir();trace.unlink(missing_ok=True)
+                env=dict(os.environ,ANDROID_HOME=str(sdk),RADIO_EFFECTIVE=effective,ADB=str(adb),WORK=str(work),LOG=str(work/'private-log'),APP='fake-app.apk',TEST='fake-test.apk')
+                run=subprocess.run(['bash','-c','set -euo pipefail\nsource tools/qa/qa-work-deadline.sh\nqa_work_start\nexec 3>/dev/null\n'+checkpoints+'CHECKPOINT_PHASE=emulator_display_profile\n'+stanza+'printf "INSTALL_REACHED\\n"'],cwd=repo,env=env,capture_output=True,text=True,timeout=65)
+                calls=[ast.literal_eval(x) for x in trace.read_text().splitlines()]
+                self.assertEqual([x for x in calls if x in MUTATIONS+[AIRPLANE_SET]],MUTATIONS+MUTATIONS[1:])
+                self.assertEqual(calls.count(self.WIFI_GET),4 if effective=='1' else m.OFFLINE_ATTEMPTS)
+                self.assertEqual(run.returncode,0 if effective=='1' else 1,run.stderr)
+                self.assertEqual(run.stdout,'INSTALL_REACHED\n' if effective=='1' else '')
+                self.assertEqual([x for x in calls if x[:1]==('install',)],[('install','fake-app.apk'),('install','fake-test.apk')] if effective=='1' else [])
+                self.assertEqual(report.read(work/'postboot-status.txt'),('complete','verified') if effective=='1' else ('offline_verify','verification_failed'))
+                self.assertEqual((work/'webview.txt').exists(),effective=='1')
+
     def test_wifi_readback_failure(self):
         self.responses[('shell','cmd','wifi','status')] = [m.Reply(0,'Wifi is enabled\n')]*m.OFFLINE_ATTEMPTS
         d=self.refusal('offline_verify','verification_failed')

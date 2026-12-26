@@ -12,7 +12,7 @@ if len(sys.argv)!=3:raise SystemExit('usage: test-native-lane.py VERIFIED_GENERA
 GENERATED=Path(sys.argv.pop(1)).absolute(); NF=Path(sys.argv.pop(1)).absolute(); m=json.loads((HERE/'native-lane-source-preimages.json').read_text())
 
 def lock():
-    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update(m['lane_additions']);d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
+    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
     return {'source_sha256':d,'tools':copy.deepcopy(m['baseline_tools']),'outputs':copy.deepcopy(m['baseline_outputs'])}
 class Source(unittest.TestCase):
     def test_exact(self):self.assertTrue(lane.validate(lock(),m))
@@ -44,6 +44,22 @@ class Source(unittest.TestCase):
                 with self.assertRaises(ValueError):lane.validate(x,bad)
             bad=copy.deepcopy(m);x=lock();del bad['reviewed_recovery_delta'][key];x['source_sha256'][key]=m['baseline_source_sha256'][key]
             with self.assertRaises(ValueError):lane.validate(x,bad)
+    def test_radio_exact_preimages_postimages_and_closed_scope(self):
+        for key in m['reviewed_radio_delta']:
+            for side in ('before','after'):
+                bad=copy.deepcopy(m);x=lock();bad['reviewed_radio_delta'][key][side]='0'*64
+                if side=='before':bad['baseline_source_sha256'][key]='0'*64
+                else:x['source_sha256'][key]='0'*64
+                with self.assertRaises(ValueError):lane.validate(x,bad)
+            bad=copy.deepcopy(m);x=lock();del bad['reviewed_radio_delta'][key];x['source_sha256'][key]=m['baseline_source_sha256'][key]
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        # No new arbitrary baseline helper or production path may ride on
+        # the two exact reviewed synthetic-radio exceptions.
+        for key in ('tools/qa/verify-webview.py','tools/qa/run-public-qa.sh','tools/qa/qa-work-deadline.sh',next(iter(m['reviewed_recovery_delta']))):
+            bad=copy.deepcopy(m);x=lock();bad['reviewed_radio_delta'][key]={'before':m['baseline_source_sha256'][key],'after':'0'*64};x['source_sha256'][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        bad=copy.deepcopy(m);x=lock();del bad['reviewed_radio_delta']
+        with self.assertRaises(ValueError):lane.validate(x,bad)
     def test_coordinated_unreviewed_production_mutation(self):
         key=next(k for k in m['baseline_source_sha256'] if k.startswith('app/') and k not in m['reviewed_recovery_delta'])
         bad=copy.deepcopy(m);x=lock();bad['baseline_source_sha256'][key]='0'*64;x['source_sha256'][key]='0'*64

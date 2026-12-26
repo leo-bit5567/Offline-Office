@@ -511,6 +511,250 @@ public final class EpubPdfUiTest {
         }
         return node;
     }
+    // EPUB Apply and Save Copy are separate from the already successful
+    // field, PDF and notebook paths. All preflight retries below are
+    // observations only; an attempted UI action is never replayed.
+    private static final String EPUB_APPLIED_MESSAGE="Edit applied in private session. Save copy to keep it.";
+    private static final String EPUB_SAVED_MESSAGE="Saved copy verified byte-for-byte. The original source was not modified.";
+    private boolean epubEditValuesVerified;
+    private static final class EpubApplyWitness {
+        final EpubNode control;final android.graphics.Rect editor,pane,mode,label,oldValue,newValue;
+        final QaTrace.Reason reason;final boolean mayScroll;
+        EpubApplyWitness(EpubNode c,android.graphics.Rect e,android.graphics.Rect p,android.graphics.Rect m,android.graphics.Rect l,
+                         android.graphics.Rect old,android.graphics.Rect replacement,QaTrace.Reason r,boolean scroll){
+            control=c;editor=e;pane=p;mode=m;label=l;oldValue=old;newValue=replacement;reason=r;mayScroll=scroll;
+        }
+        static EpubApplyWitness fail(QaTrace.Reason r,boolean scroll){
+            return new EpubApplyWitness(EpubNode.missing(),null,null,null,null,null,null,r,scroll);
+        }
+        boolean same(EpubApplyWitness b){
+            return control.object!=null&&b.control.object!=null&&control.bounds.equals(b.control.bounds)&&editor.equals(b.editor)&&
+                    pane.equals(b.pane)&&mode.equals(b.mode)&&label.equals(b.label)&&oldValue.equals(b.oldValue)&&newValue.equals(b.newValue);
+        }
+    }
+    private EpubApplyWitness epubApplyObserve(){
+        if(!APP.equals(device.getCurrentPackageName()))return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_FOREGROUND,false);
+        EpubNode editor=epubRoot(EPUB_EDITOR);
+        if(editor.object==null||epubTagged(editor,"document_name","book.epub").object==null||
+                !editor.object.findObjects(By.pkg(APP).text("OEBPS/two.xhtml")).isEmpty())
+            return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_EDITOR_IDENTITY,false);
+        if(!epubPairWitnessed||!epubOldVerified||!epubEditValuesVerified||
+                epubTagged(editor,"editor_save_state","Original unchanged").object==null||
+                !editor.object.findObjects(By.pkg(APP).res("editor_progress")).isEmpty())
+            return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_EDITOR_STATE,false);
+        // Only the already verified authoring chapter/title/mode: the sole
+        // intervening actions were the two actual field inputs. Neither
+        // field changes the chapter/title/mode in EpubPanel.
+        EpubNode pane=epubScrollPane(EPUB_EDITOR);
+        if(pane.ambiguous||pane.disabled)return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_PANE,false);
+        EpubNode mode=epubNode(editor.object.findObjects(By.pkg(APP).text("Replace text")),false,editor.bounds);
+        if(mode.object==null)return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_MODE,!mode.ambiguous&&pane.object!=null);
+        List<UiObject2> all=editor.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
+        if(all.size()!=2)return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_VALUES,all.size()<2&&pane.object!=null);
+        // Exact field proof is already mandatory before this stage.
+        // Reobserve both actual values; a clipped/missing/contradictory
+        // witness authorizes at most bounded actual scrolling, not Apply.
+        int old=0,replacement=0;android.graphics.Rect oldBounds=null,newBounds=null;
+        for(UiObject2 f:all){
+            if(!APP.equals(f.getApplicationPackage())||!f.isEnabled()||!epubInside(f.getVisibleBounds(),editor.bounds))
+                return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_VALUES,false);
+            if(FormatIndependent.OLD_EPUB.equals(f.getText())){old++;oldBounds=new android.graphics.Rect(f.getVisibleBounds());}
+            else if(FormatIndependent.NEW_EPUB.equals(f.getText())){replacement++;newBounds=new android.graphics.Rect(f.getVisibleBounds());}
+            else return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_VALUES,false);
+        }
+        if(old!=1||replacement!=1)return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_VALUES,false);
+        if(pane.object==null)pane=epubNonScrollingPairPane(editor,mode,all);
+        if(pane.object==null)return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_PANE,false);
+        List<UiObject2> paneFields=pane.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
+        if(paneFields.size()!=2||!paneFields.containsAll(all)||
+                !epubInside(all.get(0).getVisibleBounds(),pane.bounds)||!epubInside(all.get(1).getVisibleBounds(),pane.bounds)||
+                android.graphics.Rect.intersects(all.get(0).getVisibleBounds(),all.get(1).getVisibleBounds()))
+            return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_VALUES,paneFields.size()<2&&pane.object.isScrollable());
+        if(!epubInside(mode.bounds,pane.bounds))return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_MODE,pane.object.isScrollable());
+        EpubNode label=epubNode(pane.object.findObjects(By.pkg(APP).text("Apply edit")),false,pane.bounds);
+        if(label.object==null)return EpubApplyWitness.fail(label.ambiguous?QaTrace.Reason.EPUB_APPLY_LABEL_AMBIGUOUS:QaTrace.Reason.EPUB_APPLY_LABEL_MISSING,!label.ambiguous&&pane.object.isScrollable());
+        List<UiObject2> global=device.findObjects(By.pkg(APP).text("Apply edit"));
+        if(global.size()!=1||!global.get(0).equals(label.object))return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_LABEL_AMBIGUOUS,false);
+        EpubNode action=epubAction(label,pane.bounds,EPUB_EDITOR);
+        if(action.object==null||action.bounds.equals(pane.bounds)||!action.object.isEnabled()||!action.object.isClickable())
+            return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_CONTROL_DISABLED,false);
+        if(android.graphics.Rect.intersects(action.bounds,oldBounds)||android.graphics.Rect.intersects(action.bounds,newBounds)||
+                android.graphics.Rect.intersects(action.bounds,mode.bounds))
+            return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_CONTROL_GEOMETRY,false);
+        if(!APP.equals(device.getCurrentPackageName()))return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_FOREGROUND,false);
+        return new EpubApplyWitness(action,editor.bounds,pane.bounds,mode.bounds,label.bounds,oldBounds,newBounds,QaTrace.Reason.NONE,false);
+    }
+    private void epubApply(){
+        long end=SystemClock.uptimeMillis()+WAIT;int down=0,up=0;boolean reverse=false;
+        QaTrace.Reason last=QaTrace.Reason.EPUB_APPLY_LABEL_MISSING;
+        while(SystemClock.uptimeMillis()<end){
+            EpubNode scroll=null,action=null;
+            try{
+                EpubApplyWitness first=epubApplyObserve();last=first.reason;
+                SystemClock.sleep(200);
+                EpubApplyWitness fresh=epubApplyObserve();
+                if(first.same(fresh)&&APP.equals(fresh.control.object.getApplicationPackage())&&
+                        APP.equals(device.getCurrentPackageName())&&fresh.control.object.isEnabled()&&fresh.control.object.isClickable()&&
+                        fresh.control.bounds.equals(fresh.control.object.getVisibleBounds())&&SystemClock.uptimeMillis()<end)action=fresh.control;
+                else if(fresh.control.object!=null)last=QaTrace.Reason.EPUB_APPLY_FRESH_CHANGED;
+                else{
+                    last=fresh.reason;
+                    if(first.mayScroll&&fresh.mayScroll&&first.reason==fresh.reason&&
+                            ((!reverse&&down<8)||(reverse&&up<8))){
+                        EpubNode rootA=epubRoot(EPUB_EDITOR),a=epubScrollPane(EPUB_EDITOR);
+                        EpubNode rootB=epubRoot(EPUB_EDITOR),b=epubScrollPane(EPUB_EDITOR);
+                        if(rootA.object!=null&&rootB.object!=null&&rootA.bounds.equals(rootB.bounds)&&
+                                epubTagged(rootA,"document_name","book.epub").object!=null&&epubTagged(rootB,"document_name","book.epub").object!=null&&
+                                a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&APP.equals(device.getCurrentPackageName())&&
+                                b.object.isEnabled()&&b.object.isScrollable()&&b.bounds.equals(b.object.getVisibleBounds()))scroll=b;
+                        else last=QaTrace.Reason.EPUB_APPLY_SCROLL_PREACTION;
+                    }
+                }
+            }catch(StaleObjectException stale){last=QaTrace.Reason.EPUB_APPLY_PREINPUT_STALE;scroll=null;action=null;}
+            if(action!=null&&SystemClock.uptimeMillis()<end){
+                try{action.object.click();}
+                catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_APPLY_ACTION_STALE);}
+                return;
+            }
+            if(scroll!=null&&SystemClock.uptimeMillis()<end){
+                final boolean more;
+                try{more=scroll.object.scroll(reverse?Direction.UP:Direction.DOWN,.25f);}
+                catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_APPLY_SCROLL_STALE);return;}
+                if(reverse)up++;else down++;
+                if(!reverse&&(!more||down>=8))reverse=true;else if(reverse&&!more)up=8;
+            }
+            SystemClock.sleep(150);
+        }
+        QaTrace.require(false,last);
+    }
+    // The successful PDF path's exact DocumentsUI read-only observations
+    // already prove Android's actual roots_list/title, filename and button1
+    // identity. EPUB reuses those observations, never PDF's action routine,
+    // and translates only fixed enumerated failure classes.
+    private static PdfSaveWitness epubPickerObservation(PdfSaveWitness observed){
+        if(observed.node!=null)return observed;
+        String kind=observed.reason.name();
+        QaTrace.require(kind.startsWith("PDF_SAVE_"),QaTrace.Reason.EPUB_SAVE_CONTROL_IDENTITY);
+        return PdfSaveWitness.fail(QaTrace.Reason.valueOf("EPUB_SAVE_"+kind.substring("PDF_SAVE_".length())));
+    }
+    private PdfSaveWitness epubSaveApp(boolean saved){
+        if(!APP.equals(device.getCurrentPackageName()))return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_FOREGROUND);
+        EpubNode editor=epubRoot(EPUB_EDITOR);if(editor.object==null)return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_EDITOR_ROOT);
+        // Read-only exact tag helper also refuses a duplicate in the
+        // foreground app outside this authenticated editor.
+        if(pdfSaveTag(editor.object,"document_name","book.epub")==null)return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_EDITOR_IDENTITY);
+        if(!editor.object.findObjects(By.pkg(APP).res("editor_progress")).isEmpty())return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_EDITOR_BUSY);
+        UiObject2 state=pdfSaveTag(editor.object,"editor_save_state",saved?"Verified copy saved":"Unsaved changes");
+        if(state==null)return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_EDITOR_STATE);
+        UiObject2 message=pdfSaveTag(editor.object,"editor_message",saved?EPUB_SAVED_MESSAGE:EPUB_APPLIED_MESSAGE);
+        if(message==null)return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_EDITOR_MESSAGE);
+        UiObject2 target=saved?message:pdfSaveTag(editor.object,"editor_save_copy","Save copy");
+        if(target==null)return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_CONTROL_IDENTITY);
+        if(!saved&&(!target.isEnabled()||!target.isClickable()))return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_CONTROL_DISABLED);
+        return epubPickerObservation(pdfSaveFound(target,editor.bounds,target.getVisibleBounds(),saved?PdfSaveKind.STATUS:PdfSaveKind.APP_SAVE,APP));
+    }
+    private PdfSaveWitness epubSaveRead(java.util.function.Supplier<PdfSaveWitness> lookup){
+        try{return lookup.get();}catch(StaleObjectException stale){return PdfSaveWitness.fail(QaTrace.Reason.EPUB_SAVE_PREINPUT_STALE);}
+    }
+    private PdfSaveWitness epubSaveAwait(java.util.function.Supplier<PdfSaveWitness> lookup,long end){
+        QaTrace.Reason last=QaTrace.Reason.EPUB_SAVE_PREINPUT_STALE;
+        do{
+            PdfSaveWitness a=epubSaveRead(lookup);last=a.reason;
+            if(a.node!=null){
+                PdfSaveWitness b=epubSaveRead(lookup);
+                if(a.same(b)&&b.pkg.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end)return b;
+                last=b.reason==QaTrace.Reason.NONE?QaTrace.Reason.EPUB_SAVE_FRESH_CHANGED:b.reason;
+            }
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(false,last);return PdfSaveWitness.fail(last);
+    }
+    private PdfSaveWitness epubSaveAwait(java.util.function.Supplier<PdfSaveWitness> lookup){
+        return epubSaveAwait(lookup,SystemClock.uptimeMillis()+WAIT);
+    }
+    private void epubSaveAction(java.util.function.Supplier<PdfSaveWitness> lookup,PdfSaveKind kind,String input,QaTrace.Reason attemptedStale){
+        long end=SystemClock.uptimeMillis()+WAIT;
+        QaTrace.Reason last=QaTrace.Reason.EPUB_SAVE_PREINPUT_STALE;
+        do{
+            PdfSaveWitness observed=epubSaveAwait(lookup,end),fresh=epubSaveRead(lookup);
+            if(fresh.node==null){last=fresh.reason;SystemClock.sleep(150);continue;}
+            boolean ready;
+            try{ready=observed.same(fresh)&&fresh.kind==kind&&fresh.pkg.equals(device.getCurrentPackageName())&&
+                    fresh.pkg.equals(fresh.node.getApplicationPackage())&&fresh.node.isEnabled()&&fresh.bounds.equals(fresh.node.getVisibleBounds())&&
+                    (input!=null?EPUB_FIELD.equals(fresh.node.getClassName()):fresh.node.isClickable());}
+            catch(StaleObjectException stale){last=QaTrace.Reason.EPUB_SAVE_PREINPUT_STALE;SystemClock.sleep(150);continue;}
+            if(!ready){last=QaTrace.Reason.EPUB_SAVE_FRESH_CHANGED;SystemClock.sleep(150);continue;}
+            if(SystemClock.uptimeMillis()>=end)break;
+            try{if(input==null)fresh.node.click();else fresh.node.setText(input);}
+            catch(StaleObjectException stale){QaTrace.require(false,attemptedStale);}
+            return;
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(false,last);
+    }
+    private String epubSavePickerForeground(){
+        long end=SystemClock.uptimeMillis()+WAIT;QaTrace.Reason last=QaTrace.Reason.EPUB_SAVE_PICKER_FOREIGN;
+        do{
+            String pkg=device.getCurrentPackageName();
+            if(pkg!=null&&PDF_PICKER_PACKAGES.contains(pkg))return pkg;
+            last=APP.equals(pkg)?QaTrace.Reason.EPUB_SAVE_PICKER_APP:QaTrace.Reason.EPUB_SAVE_PICKER_FOREIGN;
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(false,last);return null;
+    }
+    private Export epubSave()throws Exception{
+        Set<String> before=outputs();
+        trace.stage(EPUB_SAVE_READY);epubSaveAction(()->epubSaveApp(false),PdfSaveKind.APP_SAVE,null,QaTrace.Reason.EPUB_SAVE_ACTION_STALE);
+        trace.stage(EPUB_SAVE_PICKER_FOREGROUND);String pkg=epubSavePickerForeground();
+        trace.stage(EPUB_SAVE_PICKER_ROOT);PdfSaveWitness choice=epubSaveAwait(()->epubPickerObservation(pdfSavePicker(pkg,false)));
+        boolean drawerUsed=choice.kind==PdfSaveKind.DRAWER;
+        if(drawerUsed)epubSaveAction(()->epubPickerObservation(pdfSaveMatchingPicker(pkg,false,PdfSaveKind.DRAWER)),PdfSaveKind.DRAWER,null,QaTrace.Reason.EPUB_SAVE_DRAWER_TAP_STALE);
+        epubSaveAction(()->epubPickerObservation(pdfSaveMatchingPicker(pkg,drawerUsed,PdfSaveKind.ROOT)),PdfSaveKind.ROOT,null,QaTrace.Reason.EPUB_SAVE_ROOT_TAP_STALE);
+        String requested="qa-format-"+UUID.randomUUID().toString().substring(0,8)+".epub";
+        trace.stage(EPUB_SAVE_FILENAME);epubSaveAction(()->epubPickerObservation(pdfSaveFilename(pkg,null)),PdfSaveKind.FILENAME,requested,QaTrace.Reason.EPUB_SAVE_ACTION_STALE);
+        trace.stage(EPUB_SAVE_FILENAME_VALUE);epubSaveAwait(()->epubPickerObservation(pdfSaveFilename(pkg,requested)));
+        trace.stage(EPUB_SAVE_PICKER_CONFIRM);epubSaveAction(()->epubPickerObservation(pdfSaveConfirm(pkg,requested)),PdfSaveKind.CONFIRM,null,QaTrace.Reason.EPUB_SAVE_ACTION_STALE);
+        trace.stage(EPUB_SAVE_STATUS);epubSaveAwait(()->epubSaveApp(true));
+        trace.stage(EPUB_SAVE_OUTPUT);Set<String> added=outputs();assertTrue(added.containsAll(before));added.removeAll(before);assertEquals("Exactly one newly created SAF output",1,added.size());
+        String id=added.iterator().next(),actual=control("format-output-name",id).getString("name");assertEquals(requested,actual);assertEquals(FormatQaProvider.EPUB,FormatQaProvider.mime(id));Uri u=FormatQaProvider.uri(id);
+        trace.stage(EPUB_SAVE_GRANTS);assertTrue(nativeLaunch.grant(u,Intent.FLAG_GRANT_READ_URI_PERMISSION)&&nativeLaunch.grant(u,Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+        trace.stage(EPUB_SAVE_READ);byte[] exported=bytes("format-output",id);assertArrayEquals(exported,nativeLaunch.read(u));return new Export(id,actual,exported);
+    }
+    private EpubNode epubReopenLabel(String name,String label){
+        if(!APP.equals(device.getCurrentPackageName()))return EpubNode.missing();
+        EpubNode editor=epubRoot(EPUB_EDITOR);
+        if(editor.object==null||epubTagged(editor,"document_name",name).object==null)return EpubNode.missing();
+        return epubNode(editor.object.findObjects(By.pkg(APP).text(label)),false,editor.bounds);
+    }
+    private void epubReopenRead(String name,String label){
+        long end=SystemClock.uptimeMillis()+WAIT;int down=0,up=0;boolean reverse=false;
+        QaTrace.Reason last=QaTrace.Reason.EPUB_REOPEN_LABEL_MISSING;
+        while(SystemClock.uptimeMillis()<end){
+            EpubNode scroll=null;
+            try{
+                EpubNode a=epubReopenLabel(name,label),b=epubReopenLabel(name,label);
+                if(a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&APP.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end)return;
+                last=a.ambiguous||b.ambiguous?QaTrace.Reason.EPUB_REOPEN_LABEL_AMBIGUOUS:QaTrace.Reason.EPUB_REOPEN_LABEL_MISSING;
+                if(a.object==null&&b.object==null&&!a.ambiguous&&!b.ambiguous&&((!reverse&&down<8)||(reverse&&up<8))){
+                    EpubNode rootA=epubRoot(EPUB_EDITOR),p=epubScrollPane(EPUB_EDITOR);
+                    EpubNode rootB=epubRoot(EPUB_EDITOR),q=epubScrollPane(EPUB_EDITOR);
+                    if(rootA.object!=null&&rootB.object!=null&&rootA.bounds.equals(rootB.bounds)&&
+                            epubTagged(rootA,"document_name",name).object!=null&&epubTagged(rootB,"document_name",name).object!=null&&
+                            p.object!=null&&q.object!=null&&p.bounds.equals(q.bounds)&&APP.equals(device.getCurrentPackageName())&&
+                            q.object.isEnabled()&&q.object.isScrollable()&&q.bounds.equals(q.object.getVisibleBounds()))scroll=q;
+                    else last=QaTrace.Reason.EPUB_REOPEN_SCROLL_PREACTION;
+                }
+            }catch(StaleObjectException stale){last=QaTrace.Reason.EPUB_REOPEN_OBSERVATION_STALE;scroll=null;}
+            if(scroll!=null&&SystemClock.uptimeMillis()<end){
+                final boolean more;
+                try{more=scroll.object.scroll(reverse?Direction.UP:Direction.DOWN,.75f);}
+                catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_REOPEN_SCROLL_STALE);return;}
+                if(reverse)up++;else down++;
+                if(!reverse&&(!more||down>=8))reverse=true;else if(reverse&&!more)up=8;
+            }
+            SystemClock.sleep(150);
+        }
+        QaTrace.require(false,last);
+    }
     private boolean epubRetainedState(EpubNode editor,String name){
         if(!APP.equals(device.getCurrentPackageName())||editor.object==null||
                 !device.findObjects(By.pkg(APP).res(EPUB_HOME)).isEmpty())return false;
@@ -740,14 +984,14 @@ public final class EpubPdfUiTest {
         epubDocumentName("book.epub");epubRead("Fixture Book",true,true);epubRead("OEBPS/one.xhtml",true,true);
         epubRead("Replace text",true,true);epubRead("Exact existing text",true,true);
         trace.stage(EPUB_EDIT_OLD);epubField("Exact existing text",FormatIndependent.OLD_EPUB);
-        trace.stage(EPUB_EDIT_REPLACEMENT);epubField("Replacement",FormatIndependent.NEW_EPUB);
-        trace.stage(EPUB_EDIT_APPLY);epubTap("Apply edit",true,true);
-        trace.stage(EPUB_EDIT_VERIFIED);epubRead("Edit applied in private session. Save copy to keep it.",true,false);
-        trace.stage(FORMAT_SAVE);Export out=save(".epub");
+        trace.stage(EPUB_EDIT_REPLACEMENT);epubField("Replacement",FormatIndependent.NEW_EPUB);epubEditValuesVerified=true;
+        trace.stage(EPUB_EDIT_APPLY);epubApply();
+        trace.stage(EPUB_EDIT_VERIFIED);epubSaveAwait(()->epubSaveApp(false));
+        trace.stage(FORMAT_SAVE);Export out=epubSave();
         trace.stage(FORMAT_SOURCE_UNCHANGED);assertArrayEquals("Original EPUB source changed",source,bytes("format-source","book.epub"));
         trace.stage(FORMAT_VERIFY);FormatIndependent.verifyEpub(source,out.bytes);
         trace.stage(FORMAT_REOPEN);reopen(out);
-        trace.stage(EPUB_REOPEN_VISIBLE);epubDocumentName(out.name);epubRead("Fixture Book",true,true);epubRead(FormatIndependent.NEW_EPUB,true,true);epubRead(FormatIndependent.ARABIC,true,true);
+        trace.stage(EPUB_REOPEN_VISIBLE);epubDocumentName(out.name);epubReopenRead(out.name,"Fixture Book");epubReopenRead(out.name,FormatIndependent.NEW_EPUB);epubReopenRead(out.name,FormatIndependent.ARABIC);
         trace.stage(FORMAT_EVIDENCE);retain("epub-output.epub",out.bytes);trace.stage(COMPLETE);
     }
 

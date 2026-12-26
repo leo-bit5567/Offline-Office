@@ -50,7 +50,7 @@ class Gate(unittest.TestCase):
   cases=['actualEpub3RtlReadEditSaveCopyReopen','actualEpub2AndDrmRefused']
   for n in cases:
    seq=m.SEQUENCES[k][n];steps=[(i,x) for i,x in enumerate(seq) if x.startswith('EPUB_')]
-   self.assertEqual(len(steps),15 if n==cases[0] else 5)
+   self.assertEqual(len(steps),25 if n==cases[0] else 5)
    for i,stage in steps:
     raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])+trace(k,n,'FAIL',stage,'UI_NODE_STALE')+bundle({'class':k,'test':n},-2)
     result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
@@ -161,6 +161,25 @@ class Gate(unittest.TestCase):
   bad=raw.replace(reason,'NB_HOME_UNKNOWN')
   self.assertEqual(m.diagnose(bad,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
 
+ def test_epub_apply_save_substeps_and_finite_reasons(self):
+  k=m.FORMAT;n='actualEpub3RtlReadEditSaveCopyReopen';seq=m.SEQUENCES[k][n]
+  self.assertEqual(len(m.EPUB_SAVE_STAGES),10)
+  allowed=dict(m.EPUB_SAVE_REASON_STAGES);allowed.update({r:{"EPUB_EDIT_APPLY"} for r in m.EPUB_APPLY_REASONS});allowed.update({r:{"EPUB_REOPEN_VISIBLE"} for r in m.EPUB_REOPEN_REASONS})
+  for stage in m.EPUB_SAVE_STAGES|{"EPUB_EDIT_APPLY","EPUB_EDIT_VERIFIED","EPUB_REOPEN_VISIBLE"}:
+   self.reject(k,full(k).replace(trace(k,n,'STAGE',stage),'',1))
+   i=seq.index(stage);prefix=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',x) for x in seq[1:i+1])
+   for reason,stages in allowed.items():
+    raw=prefix+trace(k,n,'FAIL',stage,reason)+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    if stage in stages:
+     self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':reason});self.assertNotEqual(result['result'],'PASS')
+     partial=m.diagnose(raw.removesuffix(bundle({'class':k,'test':n},-2)),len(m.SEQUENCES[k]),k);m.validate_summary(partial,k)
+    else:self.assertEqual(result['protocol'],'INVALID')
+  for wrong,nm in ((m.FORMAT,'actualSupportedPdfPreviewEditVerifySaveCopyReopen'),(m.FORMAT,'actualEpub2AndDrmRefused'),(m.NOTEBOOK,next(iter(m.SEQUENCES[m.NOTEBOOK]))),(m.DOCX,next(iter(m.SEQUENCES[m.DOCX]))),(m.SAF,next(iter(m.SEQUENCES[m.SAF])))):
+   stage=m.SEQUENCES[wrong][nm][0]
+   for reason in allowed:
+    raw=bundle({'class':wrong,'test':nm},1)+trace(wrong,nm,'BEGIN',stage)+trace(wrong,nm,'FAIL',stage,reason)+bundle({'class':wrong,'test':nm},-2)
+    self.assertEqual(m.diagnose(raw,len(m.SEQUENCES[wrong]),wrong)['protocol'],'INVALID')
  def test_pdf_save_substeps_and_finite_reasons(self):
   k=m.FORMAT;n='actualSupportedPdfPreviewEditVerifySaveCopyReopen';seq=m.SEQUENCES[k][n]
   self.assertEqual(len(m.PDF_SAVE_STAGES),10)
