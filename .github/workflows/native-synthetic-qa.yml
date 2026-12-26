@@ -24,11 +24,14 @@ on:
           - NOTEBOOK
           - FORMAT
           - XLSX
+          - NOTEBOOK_GEOMETRY
+          - EPUB_IMAGE
 permissions:
   contents: read
 concurrency:
   group: offline-office-public-native-synthetic-qa
   cancel-in-progress: false
+  queue: max
 jobs:
   qa:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/native-runtime' && github.repository == 'leo-bit5567/Offline-Office' && github.event.repository.private == false
@@ -47,7 +50,7 @@ jobs:
           [[ "$ACKNOWLEDGMENT" == SYNTHETIC-QA-ONLY-FREE-RUNNER ]]
           [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$REQUESTED_COMMIT" == "$GITHUB_SHA" ]]
           [[ "$REVIEW_LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
-          [[ "$COHORT" == NOTEBOOK || "$COHORT" == FORMAT || "$COHORT" == XLSX ]]
+          [[ "$COHORT" == NOTEBOOK || "$COHORT" == FORMAT || "$COHORT" == XLSX || "$COHORT" == NOTEBOOK_GEOMETRY || "$COHORT" == EPUB_IMAGE ]]
       - name: Checkout exact dispatched source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
