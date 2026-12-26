@@ -25,15 +25,18 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, hashlib, json, os, re, sys, time, urllib.parse, urllib.request, urllib.error
+          import base64, hashlib, json, os, re, signal, sys, time, urllib.parse, urllib.request, urllib.error
 
           REPO = "leo-bit5567/Offline-Office"
           LAUNCH_REF = "refs/heads/qa/native-launch-gate"
           TARGET_BRANCH = "qa/native-runtime"
           WORKFLOW_PATH = ".github/workflows/native-synthetic-qa.yml"
-          WORKFLOW_SHA256 = "a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4"
+          WORKFLOW_SHA256 = "4cf2ea47a3578965b8c9238c41cd74afa79cdac4df66ae1f90f7941582c12763"
           LEGACY_COHORTS = ("NOTEBOOK", "FORMAT")
           XLSX_COHORT = ("XLSX",)
+          MILESTONE_COHORTS = ("NOTEBOOK", "FORMAT", "NOTEBOOK_GEOMETRY", "EPUB_IMAGE")
+          MILESTONE_WINDOW = 100
+          MILESTONE_RESERVE = 45
           REQUEST_PATH = ".github/qa/native-launch-request.json"
           ACK = "SYNTHETIC-QA-ONLY-FREE-RUNNER"
           LIMIT = 512 * 1024
@@ -50,7 +53,7 @@ jobs:
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   raise Refusal("unexpected_redirect")
 
-          def api(path, payload=None):
+          def api(path, payload=None, *, timeout=15):
               need(path == "" or (path.startswith("/") and not path.startswith("//")), "invalid_path")
               headers = {
                   "Accept": "application/vnd.github+json",
@@ -67,7 +70,7 @@ jobs:
               # No redirect, retry, body/error logging, or arbitrary endpoint.
               opener = urllib.request.build_opener(NoRedirect())
               try:
-                  with opener.open(request, timeout=15) as result:
+                  with opener.open(request, timeout=timeout) as result:
                       body = result.read(LIMIT + 1)
                       need(len(body) <= LIMIT, "response_too_large")
                       if payload is not None and result.status == 204:
@@ -88,14 +91,20 @@ jobs:
                   return result
               return json.loads(raw, object_pairs_hook=pairs)
 
-          def regular_blob(ref, path):
+          def regular_blob(ref, path, *, get=None, trees=None):
+              read = api if get is None else get
               need(re.fullmatch(r"[0-9a-f]{40}", ref) is not None, "invalid_ref")
-              commit = api("/git/commits/" + ref)
-              need(commit.get("sha") == ref, "invalid_git_commit")
-              tree_sha = commit.get("tree", {}).get("sha", "")
-              need(re.fullmatch(r"[0-9a-f]{40}", tree_sha) is not None, "invalid_git_tree")
-              tree = api("/git/trees/" + tree_sha + "?recursive=1")
-              need(tree.get("truncated") is False and tree.get("sha") == tree_sha, "incomplete_git_tree")
+              if trees is not None and ref in trees:
+                  tree = trees[ref]
+              else:
+                  commit = read("/git/commits/" + ref)
+                  need(commit.get("sha") == ref, "invalid_git_commit")
+                  tree_sha = commit.get("tree", {}).get("sha", "")
+                  need(re.fullmatch(r"[0-9a-f]{40}", tree_sha) is not None, "invalid_git_tree")
+                  tree = read("/git/trees/" + tree_sha + "?recursive=1")
+                  need(tree.get("truncated") is False and tree.get("sha") == tree_sha, "incomplete_git_tree")
+                  if trees is not None:
+                      trees[ref] = tree
               entries = [item for item in tree.get("tree", []) if item.get("path") == path]
               need(len(entries) == 1 and entries[0].get("type") == "blob"
                    and entries[0].get("mode") == "100644"
@@ -103,9 +112,10 @@ jobs:
                    "content_not_regular_blob")
               return entries[0]["sha"]
 
-          def contents(path, ref, max_bytes):
-              blob = regular_blob(ref, path)
-              obj = api("/contents/" + path + "?ref=" + ref)
+          def contents(path, ref, max_bytes, *, get=None, trees=None):
+              read = api if get is None else get
+              blob = regular_blob(ref, path) if get is None and trees is None else regular_blob(ref, path, get=get, trees=trees)
+              obj = read("/contents/" + path + "?ref=" + ref)
               need(obj.get("type") == "file" and obj.get("path") == path
                    and obj.get("sha") == blob and obj.get("encoding") == "base64" and type(obj.get("size")) is int
                    and 0 < obj["size"] <= max_bytes, "invalid_content")
@@ -113,18 +123,24 @@ jobs:
               need(len(raw) == obj["size"] and hashlib.sha1(("blob " + str(len(raw)) + "\0").encode("utf-8") + raw).hexdigest() == blob, "invalid_content_size_or_blob")
               return raw
 
-          def branch_head(branch):
+          def branch_head(branch, *, get=None):
+              read = api if get is None else get
               need(branch in (TARGET_BRANCH, "main", "qa/native-launch-gate"), "invalid_branch")
-              obj = api("/git/ref/heads/" + branch)
+              obj = read("/git/ref/heads/" + branch)
               sha = obj.get("object", {}).get("sha", "")
               need(obj.get("ref") == "refs/heads/" + branch
                    and obj.get("object", {}).get("type") == "commit"
                    and isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha) is not None, "invalid_branch_ref")
               return sha
 
-          def review(target, lock_sha):
-              need(branch_head(TARGET_BRANCH) == target, "candidate_head_changed")
-              lock_bytes = contents("tools/qa/review-lock.json", target, 256 * 1024)
+          def review(target, lock_sha, *, get=None, trees=None, snapshot=None):
+              # Old caller uses the same functions and arguments. Only schema3
+              # supplies bounded GETs and an immutable SHA-keyed tree cache.
+              ref = branch_head if get is None else lambda branch: branch_head(branch, get=get)
+              read = api if get is None else get
+              blob = contents if get is None and trees is None else lambda path, sha, cap: contents(path, sha, cap, get=get, trees=trees)
+              need(ref(TARGET_BRANCH) == target, "candidate_head_changed")
+              lock_bytes = blob("tools/qa/review-lock.json", target, 256 * 1024)
               need(hashlib.sha256(lock_bytes).hexdigest() == lock_sha, "lock_hash_mismatch")
               lock = exact_json(lock_bytes)
               need(set(lock) == {"schema", "ready", "acknowledgment", "review", "source_sha256", "tools", "outputs"}
@@ -136,14 +152,16 @@ jobs:
                        "synthetic_only", "third_party_notices"
                    } and all(value is True for value in lock["review"].values()), "review_not_ready")
               need(lock["source_sha256"].get(WORKFLOW_PATH) == WORKFLOW_SHA256, "workflow_not_fixed")
-              native_bytes = contents(WORKFLOW_PATH, target, 32 * 1024)
+              native_bytes = blob(WORKFLOW_PATH, target, 32 * 1024)
               need(hashlib.sha256(native_bytes).hexdigest() == WORKFLOW_SHA256, "workflow_source_mismatch")
-              default_head = branch_head("main")
-              need(contents(WORKFLOW_PATH, default_head, 32 * 1024) == native_bytes, "default_registration_mismatch")
-              workflow = api("/actions/workflows/native-synthetic-qa.yml")
+              default_head = ref("main")
+              need(blob(WORKFLOW_PATH, default_head, 32 * 1024) == native_bytes, "default_registration_mismatch")
+              workflow = read("/actions/workflows/native-synthetic-qa.yml")
               wid = workflow.get("id")
               need(type(wid) is int and wid > 0 and workflow.get("path") == WORKFLOW_PATH
                    and workflow.get("state") == "active", "invalid_target_workflow")
+              if snapshot is not None:
+                  snapshot["main"] = default_head
               return wid
 
           def request_cohorts(request, previous=False):
@@ -155,6 +173,9 @@ jobs:
               elif request["schema"] == 2:
                   need(set(request) == base | {"cohort"} and request["cohort"] == "XLSX", "invalid_request")
                   cohorts = XLSX_COHORT
+              elif request["schema"] == 3:
+                  need(set(request) == base, "invalid_request")
+                  cohorts = MILESTONE_COHORTS
               else:
                   raise Refusal("invalid_request")
               allowed_ack = ("NO", ACK) if previous else (ACK,)
@@ -164,11 +185,12 @@ jobs:
                    "invalid_reviewed_hash")
               return cohorts
 
-          def prior_runs(wid, target, cohorts):
-              need(cohorts in (LEGACY_COHORTS, XLSX_COHORT), "invalid_cohorts")
+          def prior_runs(wid, target, cohorts, *, get=None):
+              need(cohorts in (LEGACY_COHORTS, XLSX_COHORT, MILESTONE_COHORTS), "invalid_cohorts")
+              read = api if get is None else get
               params = urllib.parse.urlencode({"head_sha": target, "event": "workflow_dispatch",
                                                 "branch": TARGET_BRANCH, "per_page": 100})
-              prior = api(f"/actions/workflows/{wid}/runs?" + params)
+              prior = read(f"/actions/workflows/{wid}/runs?" + params)
               runs = prior.get("workflow_runs")
               total = prior.get("total_count")
               need(type(total) is int and 0 <= total <= len(cohorts) and isinstance(runs, list)
@@ -183,6 +205,14 @@ jobs:
                        "ambiguous_run_identity")
                   matches = [c for c in cohorts if row.get("display_title") == f"Native synthetic QA / {c} / {target}"]
                   need(len(matches) == 1 and matches[0] not in found, "ambiguous_cohort")
+                  if cohorts == MILESTONE_COHORTS:
+                      need(type(row.get("workflow_id")) is int, "milestone_prior_workflow_id_type")
+                      status = row.get("status")
+                      conclusion = row.get("conclusion")
+                      need(type(row.get("run_attempt")) is int and row["run_attempt"] == 1
+                           and status in {"queued", "in_progress", "requested", "waiting", "pending", "completed"}
+                           and (conclusion in {"success", "failure", "timed_out"} if status == "completed" else conclusion is None),
+                           "milestone_prior_run_cancelled_or_invalid")
                   found[matches[0]] = rid
                   seen.add(rid)
               return found
@@ -225,7 +255,101 @@ jobs:
                       return
               raise Refusal("dispatch_accepted_but_cohort_unconfirmed_no_retry")
 
+          def milestone_call(deadline, path, payload=None):
+              # Socket inactivity timeout alone is not an absolute bound. The new
+              # schema3 calls also have a main-thread wall alarm, restored every time.
+              remaining = deadline - time.monotonic()
+              need(remaining > 0, "milestone_budget")
+              cap = min(15 if payload is not None else 5, remaining)
+              old_handler = signal.getsignal(signal.SIGALRM)
+              old_timer = signal.getitimer(signal.ITIMER_REAL)
+              need(old_timer == (0.0, 0.0), "milestone_timer_busy")
+              def alarm(_signum, _frame):
+                  raise Refusal("milestone_api_deadline")
+              signal.signal(signal.SIGALRM, alarm)
+              try:
+                  signal.setitimer(signal.ITIMER_REAL, cap)
+                  result = api(path, payload, timeout=cap)
+                  need(time.monotonic() < deadline, "milestone_budget")
+                  return result
+              finally:
+                  signal.setitimer(signal.ITIMER_REAL, 0)
+                  signal.signal(signal.SIGALRM, old_handler)
+
+          def launch_milestone(target, lock_sha, launch_sha, started):
+              deadline = started + MILESTONE_WINDOW
+              states = {c: ("NOT_ATTEMPTED", None) for c in MILESTONE_COHORTS}
+              outcome = "PARTIAL_OR_REFUSED"
+              def get(path):
+                  return milestone_call(deadline, path)
+              def reserve():
+                  need(deadline - time.monotonic() >= MILESTONE_RESERVE, "milestone_confirmation_reserve")
+              try:
+                  reserve()
+                  # One complete exact preflight; the cache is SHA-keyed immutable
+                  # Git trees, never a branch ref or mutable API run inventory.
+                  snapshot = {}
+                  wid = review(target, lock_sha, get=get, trees={}, snapshot=snapshot)
+                  found = prior_runs(wid, target, MILESTONE_COHORTS, get=get)
+                  for cohort, rid in found.items():
+                      states[cohort] = ("ALREADY_OBSERVED", rid)
+                  for cohort in MILESTONE_COHORTS:
+                      if cohort in found:
+                          continue
+                      reserve()
+                      need(branch_head("main", get=get) == snapshot["main"], "default_registration_changed")
+                      need(branch_head("qa/native-launch-gate", get=get) == launch_sha, "launch_head_changed")
+                      workflow = get("/actions/workflows/native-synthetic-qa.yml")
+                      need(type(workflow.get("id")) is int and workflow["id"] == wid
+                           and workflow.get("path") == WORKFLOW_PATH and workflow.get("state") == "active",
+                           "workflow_changed")
+                      before = prior_runs(wid, target, MILESTONE_COHORTS, get=get)
+                      need(before == found, "milestone_prior_inventory_changed")
+                      # Match the legacy final target-head observation immediately
+                      # before the one POST; the runtime also checks exact SHA.
+                      need(branch_head(TARGET_BRANCH, get=get) == target, "candidate_head_changed")
+                      reserve()
+                      # The only POST for this cohort; any error or unverified response
+                      # leaves it UNKNOWN and ends the loop. Never retry a POST.
+                      states[cohort] = ("POST_OUTCOME_UNKNOWN", None)
+                      result = milestone_call(deadline, f"/actions/workflows/{wid}/dispatches", {
+                          "ref": TARGET_BRANCH,
+                          "inputs": {"reviewed_commit": target, "review_lock_sha256": lock_sha,
+                                     "acknowledgment": ACK, "cohort": cohort}
+                      })
+                      # API version 2026-03-10 documents HTTP200 with a run ID.
+                      # Legacy caller's 204 fallback deliberately does not apply here.
+                      need(type(result) is dict and type(result.get("workflow_run_id")) is int
+                           and result["workflow_run_id"] > 0 and result["workflow_run_id"] not in found.values(),
+                           "milestone_dispatch_response_unverified")
+                      expected = result["workflow_run_id"]
+                      states[cohort] = ("RETURNED_ID_UNCONFIRMED", expected)
+                      for attempt in range(4):
+                          if attempt:
+                              need(deadline - time.monotonic() > 2, "milestone_budget")
+                              time.sleep(2)
+                          visible = prior_runs(wid, target, MILESTONE_COHORTS, get=get)
+                          need(all(visible.get(c) == rid for c, rid in found.items())
+                               and set(visible) <= set(found) | {cohort}, "milestone_prior_inventory_changed")
+                          if cohort in visible:
+                              need(visible[cohort] == expected, "dispatch_cohort_identity_mismatch")
+                              states[cohort] = ("DISPATCH_CONFIRMED", expected)
+                              found = visible
+                              break
+                      else:
+                          raise Refusal("milestone_dispatch_unconfirmed_no_retry")
+                  need(set(found) == set(MILESTONE_COHORTS), "milestone_partial")
+                  outcome = "ALL_FOUR_RUN_IDS_CONFIRMED"
+              finally:
+                  # Fixed vocabulary, exact positive IDs only; unattempted cohorts are
+                  # never omitted, and an accepted/queued run is not an Android PASS.
+                  for cohort in MILESTONE_COHORTS:
+                      status, rid = states[cohort]
+                      print(f"MILESTONE_COHORT: {cohort} {status}" + (f" run {rid}" if rid is not None else ""), flush=True)
+                  print(f"MILESTONE_LAUNCH: {outcome}", flush=True)
+
           def launch():
+              started = time.monotonic()
               need(os.environ.get("GITHUB_REPOSITORY") == REPO and
                    os.environ.get("GITHUB_REF") == LAUNCH_REF and
                    os.environ.get("GITHUB_EVENT_NAME") == "push" and
@@ -264,6 +388,9 @@ jobs:
               previous = exact_json(contents(REQUEST_PATH, before, 2048))
               request_cohorts(previous, previous=True)
               need(previous["reviewed_commit"] != target, "repeat_or_invalid_previous_request")
+              if cohorts == MILESTONE_COHORTS:
+                  launch_milestone(target, lock_sha, launch_sha, started)
+                  return
               wid = review(target, lock_sha)
               # Exactly the legacy pair or the independent XLSX-only cohort.
               # An unrequested prior run is ambiguous and never triggers a POST.
