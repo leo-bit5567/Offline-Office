@@ -14,6 +14,7 @@ case "$COHORT" in
  NOTEBOOK) NATIVE_CLASS=qa.officeshell.labqa.NotebookUiTest;NATIVE_TOTAL=2;NATIVE_CAP=600;;
  FORMAT) NATIVE_CLASS=qa.officeshell.labqa.EpubPdfUiTest;NATIVE_TOTAL=5;NATIVE_CAP=900;;
  XLSX) NATIVE_CLASS=qa.officeshell.labqa.XlsxUiTest;NATIVE_TOTAL=1;NATIVE_CAP=900;;
+ XLSX_STRUCTURAL) NATIVE_CLASS=qa.officeshell.labqa.XlsxStructuralSuite;NATIVE_TOTAL=2;NATIVE_CAP=900;;
  NOTEBOOK_GEOMETRY) NATIVE_CLASS=qa.officeshell.labqa.NotebookGeometryUiTest;NATIVE_TOTAL=2;NATIVE_CAP=900;;
  EPUB_IMAGE) NATIVE_CLASS=qa.officeshell.labqa.EpubImageUiTest;NATIVE_TOTAL=2;NATIVE_CAP=900;;
  *) exit 2;;
@@ -128,6 +129,7 @@ finish(){
  if [[ -n "$WORK" && -f "$WORK/native-summary.json" && ! -L "$WORK/native-summary.json" ]];then
   local parser_script=verify-instrumentation.py
   if [[ "$COHORT" == EPUB_IMAGE ]];then parser_script=verify-epub-image-instrumentation.py;fi
+  if [[ "$COHORT" == XLSX_STRUCTURAL ]];then parser_script=verify-xlsx-structural-instrumentation.py;fi
   runtime_native=$(timeout -k 1 5 python3 "$HERE/$parser_script" report "$WORK/native-summary.json" "$NATIVE_CLASS" 3>&- 2>/dev/null || printf '%s' "- Native runner diagnostics: $NATIVE_COMMAND / $NATIVE_PARSER / unavailable")
  fi
  # Optional failure-only XLSX diagnostic. The helper validates the exact
@@ -169,7 +171,7 @@ finish(){
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
  format_report(){
   local heading="$1" status_label="$2" exit_label="$3"
-  printf '## %s\n\n- %s: %s\n- Cohort: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 155 (2 browser-fixture tests outside scope)\n- Native trace-verified tests: %s / %s\n- Independent synthetic package verification: %s\n%s\n- DOCX and SAF baseline: not run in this separate lane\n' "$heading" "$status_label" "$STATUS" "$COHORT" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_NATIVE" "$NATIVE_TOTAL" "$NATIVE_INDEPENDENT" "$runtime_native"
+  printf '## %s\n\n- %s: %s\n- Cohort: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 159 (2 browser-fixture tests outside scope)\n- Native trace-verified tests: %s / %s\n- Independent synthetic package verification: %s\n%s\n- DOCX and SAF baseline: not run in this separate lane\n' "$heading" "$status_label" "$STATUS" "$COHORT" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_NATIVE" "$NATIVE_TOTAL" "$NATIVE_INDEPENDENT" "$runtime_native"
   if [[ "$1" == "Native synthetic Android QA" ]];then
    printf '%s\n' "- Pre-cleanup test exit status: $original_rc" "- Cleanup: $cleanup" "- Summary write: $summary_delivery"
   else
@@ -349,7 +351,7 @@ XLSX_FIXTURES="$PWD/qa/standard-junit/app/src/main/assets/xlsx-fixtures"
 EP_IMAGE_FIXTURES="$PWD/qa/standard-junit/app/src/main/assets/epub-image-fixtures"
 [[ ! -e "$EP_IMAGE_FIXTURES" && ! -L "$EP_IMAGE_FIXTURES" ]]
 [[ ! -e "$NATIVE_FIXTURES" && ! -L "$NATIVE_FIXTURES" && ! -e "$XLSX_FIXTURES" && ! -L "$XLSX_FIXTURES" ]]
-if [[ "$COHORT" == XLSX ]];then
+if [[ "$COHORT" == XLSX || "$COHORT" == XLSX_STRUCTURAL ]];then
  qa_substage fixture native_generate
  qa_bounded 120 "$PY" tools/qa/prepare-xlsx-fixture.py app/src/test/resources/complex.xlsx "$XLSX_FIXTURES" >>"$LOG" 2>&1
  qa_substage fixture native_verify
@@ -473,7 +475,7 @@ qa_substage gradle verify_jvm
 GRADLE_FAILURE=jvm_inventory
 qa_bounded 60 python3 tools/qa/verify-native-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
 GRADLE_FAILURE=not_applicable
-PASSED_JVM=155
+PASSED_JVM=159
 GRADLE_SUBSTAGE=runner_gradle
 qa_substage gradle runner_gradle
 checked_gradle -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease
@@ -519,7 +521,7 @@ qa_bounded 120 python3 tools/qa/verify-apk-assets.py tools/qa/review-lock.json "
 qa_substage sign native_fixture_assets
 qa_bounded 60 "$BT/aapt" dump permissions "$TEST" >"$WORK/test-permissions.txt"
 if grep -Eq 'android.permission\.(INTERNET|ACCESS_NETWORK_STATE)' "$WORK/test-permissions.txt" 3>&-; then exit 1;fi
-if [[ "$COHORT" == XLSX ]];then
+if [[ "$COHORT" == XLSX || "$COHORT" == XLSX_STRUCTURAL ]];then
  qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-fixture "$XLSX_FIXTURES" >>"$LOG" 2>&1
  qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-apk "$TEST" >>"$LOG" 2>&1
 elif [[ "$COHORT" == EPUB_IMAGE ]];then
@@ -614,10 +616,11 @@ if [[ "$native_rc" == 124 ]];then NATIVE_COMMAND=TIMEOUT;elif [[ "$native_rc" !=
 parser_script=verify-instrumentation.py
 parser_python=python3
 if [[ "$COHORT" == EPUB_IMAGE ]];then parser_script=verify-epub-image-instrumentation.py;parser_python="$PY";fi
+if [[ "$COHORT" == XLSX_STRUCTURAL ]];then parser_script=verify-xlsx-structural-instrumentation.py;fi
 qa_bounded 60 "$parser_python" "tools/qa/$parser_script" diagnose "$WORK/native-test.txt" "$NATIVE_TOTAL" "$NATIVE_CLASS" "$native_rc" "$WORK/native-summary.json" >>"$LOG" 2>&1 || parser_rc=$?
 passed=0
 if ! passed=$(qa_bounded 15 python3 "tools/qa/$parser_script" count "$WORK/native-summary.json" "$NATIVE_CLASS" 2>/dev/null);then passed=0;parser_rc=1;fi
-case "$COHORT:$passed" in NOTEBOOK:0|NOTEBOOK:1|NOTEBOOK:2|FORMAT:0|FORMAT:1|FORMAT:2|FORMAT:3|FORMAT:4|FORMAT:5|XLSX:0|XLSX:1|NOTEBOOK_GEOMETRY:0|NOTEBOOK_GEOMETRY:1|NOTEBOOK_GEOMETRY:2|EPUB_IMAGE:0|EPUB_IMAGE:2)PASSED_NATIVE="$passed";;*)PASSED_NATIVE=0;parser_rc=1;;esac
+case "$COHORT:$passed" in NOTEBOOK:0|NOTEBOOK:1|NOTEBOOK:2|FORMAT:0|FORMAT:1|FORMAT:2|FORMAT:3|FORMAT:4|FORMAT:5|XLSX:0|XLSX:1|XLSX_STRUCTURAL:0|XLSX_STRUCTURAL:1|XLSX_STRUCTURAL:2|NOTEBOOK_GEOMETRY:0|NOTEBOOK_GEOMETRY:1|NOTEBOOK_GEOMETRY:2|EPUB_IMAGE:0|EPUB_IMAGE:2)PASSED_NATIVE="$passed";;*)PASSED_NATIVE=0;parser_rc=1;;esac
 NATIVE_PARSER=PASS
 if [[ "$parser_rc" != 0 ]];then NATIVE_PARSER=REFUSED;fi
 # After exact initial XLSX READY failure only, capture one read-only finite
@@ -631,7 +634,21 @@ if [[ "$COHORT" == XLSX && "$native_rc" == 0 && "$parser_rc" == 1 && "$PASSED_NA
  done
 fi
 [[ "$native_rc" == 0 ]] || exit "$native_rc"
-[[ "$parser_rc" == 0 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
+if [[ "$COHORT" == XLSX_STRUCTURAL ]];then
+ # Only an exact completed real two-case transcript permits the independent
+ # workbook proof. The same-provider control may fail, never rescue workbook.
+ [[ "$PASSED_JVM" == 159 ]]
+ [[ "$parser_rc:$PASSED_NATIVE" == 0:2 || "$parser_rc:$PASSED_NATIVE" == 1:1 ]]
+ qa_bounded 15 python3 "tools/qa/$parser_script" workbook "$WORK/native-summary.json" "$NATIVE_CLASS" >>"$LOG" 2>&1
+ [[ "${ACCEL:-0}" == 1 && "${DISPLAY_PROFILE:-not_run}" == verified && "${EMU_PID:-}" =~ ^[1-9][0-9]*$ ]]
+ owned=0
+ for owned_pid in $(jobs -pr);do
+  if [[ "$owned_pid" == "$EMU_PID" ]];then owned=1;break;fi
+ done
+ [[ "$owned" == 1 ]]
+else
+ [[ "$parser_rc" == 0 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
+fi
 # Independent package checks are demanded only for the exact actual tested cohort.
 if [[ "$COHORT" == FORMAT ]];then
  PHASE=native_independent_export
@@ -647,7 +664,7 @@ if [[ "$COHORT" == FORMAT ]];then
  qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
  qa_bounded 120 "$PY" tools/qa/verify-epub-pdf-results.py "$NATIVE_FIXTURES/book.epub" "$WORK/native-exports/epub-output.epub" "$NATIVE_FIXTURES/edit-supported.pdf" "$WORK/native-exports/pdf-output.pdf" >>"$LOG" 2>&1
  NATIVE_INDEPENDENT=host_export_verified
-elif [[ "$COHORT" == XLSX ]];then
+elif [[ "$COHORT" == XLSX || "$COHORT" == XLSX_STRUCTURAL ]];then
  PHASE=native_independent_export
  qa_phase native_independent_export
  NATIVE_INDEPENDENT=not_verified
@@ -658,7 +675,15 @@ elif [[ "$COHORT" == XLSX ]];then
  qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-export "$WORK/native-exports" >>"$LOG" 2>&1
  qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-fixture "$XLSX_FIXTURES" >>"$LOG" 2>&1
  qa_bounded 120 "$PY" tools/qa/verify-xlsx-results.py "$XLSX_FIXTURES/complex.xlsx" "$WORK/native-exports/xlsx-output.xlsx" >>"$LOG" 2>&1
+ if [[ "$COHORT" == XLSX_STRUCTURAL ]];then
+  [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
+ fi
  NATIVE_INDEPENDENT=host_export_verified
+ # A genuine passed workbook may be reported independently, but a failed
+ # control always leaves the overall cohort failed.
+ if [[ "$COHORT" == XLSX_STRUCTURAL ]];then
+  [[ "$parser_rc" == 0 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
+ fi
 elif [[ "$COHORT" == NOTEBOOK_GEOMETRY || "$COHORT" == EPUB_IMAGE ]];then
  PHASE=native_independent_export
  qa_phase native_independent_export
@@ -688,7 +713,7 @@ elif [[ "$COHORT" == NOTEBOOK ]];then
  # Both complete in-device traces require independently decoded ONB1 and exact SAF bytes.
  NATIVE_INDEPENDENT=onb_in_device_verified
 fi
-if [[ "$COHORT" == XLSX ]];then
+if [[ "$COHORT" == XLSX || "$COHORT" == XLSX_STRUCTURAL ]];then
  qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-fixture "$XLSX_FIXTURES" >>"$LOG" 2>&1
 elif [[ "$COHORT" == EPUB_IMAGE ]];then
  qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py epub-image-fixture "$EP_IMAGE_FIXTURES" >>"$LOG" 2>&1
@@ -698,7 +723,7 @@ fi
 [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
 PHASE=complete
 qa_phase complete
-[[ "$PASSED_JVM" == 155 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
-[[ "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK:onb_in_device_verified || "$COHORT:$NATIVE_INDEPENDENT" == FORMAT:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == XLSX:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK_GEOMETRY:host_geometry_verified || "$COHORT:$NATIVE_INDEPENDENT" == EPUB_IMAGE:host_epub_image_verified ]]
+[[ "$PASSED_JVM" == 159 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
+[[ "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK:onb_in_device_verified || "$COHORT:$NATIVE_INDEPENDENT" == FORMAT:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == XLSX:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == XLSX_STRUCTURAL:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK_GEOMETRY:host_geometry_verified || "$COHORT:$NATIVE_INDEPENDENT" == EPUB_IMAGE:host_epub_image_verified ]]
 qa_budget_check
 STATUS=PASS

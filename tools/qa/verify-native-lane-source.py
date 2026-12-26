@@ -186,6 +186,39 @@ SUPPLEMENTAL_WORKFLOW_DELTA={
 SUPPLEMENTAL_SEAL_CONTROL_DELTA={
     'tools/qa/test-native-lane.py': {'before': 'e80f7c9e22c0f9eeda4a45def2076c6b4397562b7fcbef0c4569f7d7f88f455a', 'after': '5c3325bc6d94a101fdb4b51c318b8ebbee83e0538eea3c48f6796a2698adec97'},
 }
+XLSX_STRUCTURAL_PRODUCT_DELTA={
+    'app/src/main/java/org/example/officeshell/DocxEditor.kt': {'before': '07559155a5ae36b4e95c22c72b4f1416646a95a968ad2834933a29ba734475c4', 'after': 'e2e246abdcc25ac73be28829664b24b94113f4b7cd9b892e32bd0ff884337abe'},
+    'app/src/main/java/org/example/officeshell/XlsxHostStartup.kt': {'before': None, 'after': 'a8d762ed07acb5deb868ea9a2205393871442911756195b14389dbaf5425cf25'},
+    'app/src/main/java/org/example/officeshell/XlsxNativeWebHost.kt': {'before': None, 'after': '8ebb18a4f0fac55fa2673679d745a59d781519ae4208c15830e29e77b960b9e7'},
+    'app/src/test/java/org/example/officeshell/XlsxHostStartupTest.kt': {'before': None, 'after': '54c235c09f288009e727f45d2078cbdd19c4b96b6b0e06ce4b00e64fd088c974'},
+    'tools/qa/test-xlsx-ready-diagnostic.py': {'before': '01bfe5c9ba63d7df169b1086bd3332abb1a97cf18740d5ced039726857333ac5', 'after': '8a761c8262567eb4e887f94392e6336ac1cb4e51ae13f3f66c88c303c580c49d'},
+}
+XLSX_STRUCTURAL_QA_DELTA={
+    'qa/standard-junit/app/src/main/AndroidManifest.xml': {'before': 'd9385ce2f146527c454e50a5d16b5d6247f95cc16ae938fd1dc1e809c44d7cc6', 'after': '5b3c47dab74b88ef0d18a0065a1f84086d5784b6f04b35ca13f0b4c1498bcc41'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxHostControlActivity.java': {'before': None, 'after': 'b139d29e2dcf9c9a05636299416294db375f7d015fea0b2c87239c2a1c07539b'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxHostControlIdentity.java': {'before': None, 'after': 'dcc1c85cd0096d0ddec55c6265d2677baae6b1e38ac5855363d0a918a0cdce51'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxHostControlLaunch.java': {'before': None, 'after': 'e892f3bb83833b698ccc1a14271099ef127e697a955e2bfe4eda0dff9d9ccc06'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxHostControlTest.java': {'before': None, 'after': 'bf346e34e0ce7637b8e6ccd41ce620265a07da699486fdaa60b96be96830994e'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxHostControlTrace.java': {'before': None, 'after': '175e46825555f45429444c049c915a8bcb42cb56059f061884ca21bc342214fe'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxStructuralSuite.java': {'before': None, 'after': 'caa3296861d24a2f3ab7079e857c5c3c02d6a17935ec9f0b81dbd218f4cf8279'},
+    'tools/qa/XlsxHostControlPolicyTest.java': {'before': None, 'after': 'd063c816805548ef475aacc09e0290a78e46a214c92ed9de6762e7c7c3aaa733'},
+}
+XLSX_STRUCTURAL_RUNNER_DELTA={
+    'tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json': {'before': '3ee648b1eac8084f3d3c4e4e2ad05283898139822a6f2a715d6855dd1ce64b96', 'after': '557117602af8d9a39b610c5f0868036828432a126b1b73f2ea4f9168adfecdb9'},
+    'tools/qa/run-native-public-qa.sh': {'before': '1e44f617504a2309aa4a9dfab7ee171ff3782cdb565b6520b17349e8c5b83ba7', 'after': 'bee905a695b912cea5c8ae145bafe83b1a52a9d3dd60c5fc3987d9d4af3e194f'},
+    'tools/qa/test-native-lane.py': {'before': '5c3325bc6d94a101fdb4b51c318b8ebbee83e0538eea3c48f6796a2698adec97', 'after': '1c072dbc4a4085c150fcd29299d80f9728f007119033ac121a22a3c25b31a63d'},
+    'tools/qa/test-native-supplemental.py': {'before': 'b49f871ed0bd52276834c53478609db510e3168a9967b89393c3e03e23518649', 'after': '9c7a7c83afc1dd1ec35fa45dc6486b1414cbd8464dd83f3572860b25e05d03e8'},
+    'tools/qa/test-xlsx-lane.py': {'before': '951607b81ecb72009895667bdb1127b097b13b3d57b35538a82989461afeca93', 'after': 'c26d4e668b2e69e8dedf54bc17a30b89da657a8861a952676e6c829505a74d1e'},
+    'tools/qa/test-xlsx-structural.py': {'before': None, 'after': '1c5a0d3ee8cea931cf55e484196c7199b3ab07a5755c6fad182759e5b569215f'},
+    'tools/qa/verify-native-jvm-results.py': {'before': 'b51c22ea426fbda17f9853c73b0be8870efe86e1840aa1f59a007b776a369c37', 'after': '84e2023801b0a8fa0b6d3d0243c5d461da1530606c8a7f00ac52124086f97951'},
+    'tools/qa/verify-xlsx-structural-instrumentation.py': {'before': None, 'after': '6cf9a165723ea3cdb0a146e77ab25bdc5e686060db9e666fc97db6d4ed29f9a6'},
+}
+XLSX_STRUCTURAL_WORKFLOW_DELTA={
+    '.github/workflows/native-synthetic-qa.yml': {'before': '4cf2ea47a3578965b8c9238c41cd74afa79cdac4df66ae1f90f7941582c12763', 'after': 'a69b2d6fa19fcfa978a92ad69ad20f75027145e42517e2fbf018a541c20a5876'},
+}
+XLSX_STRUCTURAL_SEAL_CONTROL_DELTA={
+    'tools/qa/test-native-lane.py': {'before': '1c072dbc4a4085c150fcd29299d80f9728f007119033ac121a22a3c25b31a63d', 'after': 'adc02d562559bb27728f64ca72661445183b1bf06f369ad00219c4bd88fc6fbe'},
+}
 FIXED_LANE_ADDITIONS={
     'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
     '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
@@ -210,7 +243,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -357,6 +390,25 @@ def validate(lock,m):
             need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json') and entry['before']==expected.get(path))
             need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
             expected[path]=entry['after']
+    # Structural XLSX fixed independent cohort: exact reviewed app/test, QA,
+    # runner and registration layers, then one host-only fixture/gate control.
+    # This neither rewrites historical pins nor authorizes arbitrary updates.
+    structural_product=m['reviewed_xlsx_structural_product_delta'];need(type(structural_product) is dict and structural_product==XLSX_STRUCTURAL_PRODUCT_DELTA)
+    structural_qa=m['reviewed_xlsx_structural_qa_delta'];need(type(structural_qa) is dict and structural_qa==XLSX_STRUCTURAL_QA_DELTA)
+    structural_runner=m['reviewed_xlsx_structural_runner_delta'];need(type(structural_runner) is dict and structural_runner==XLSX_STRUCTURAL_RUNNER_DELTA)
+    structural_workflow=m['reviewed_xlsx_structural_workflow_delta'];need(type(structural_workflow) is dict and structural_workflow==XLSX_STRUCTURAL_WORKFLOW_DELTA)
+    structural_seal_control=m['reviewed_xlsx_structural_seal_control_delta'];need(type(structural_seal_control) is dict and structural_seal_control==XLSX_STRUCTURAL_SEAL_CONTROL_DELTA)
+    need(not set(structural_product)&set(structural_qa))
+    need(not set(structural_product|structural_qa)&set(structural_runner))
+    need(set(structural_workflow)=={'.github/workflows/native-synthetic-qa.yml'})
+    need(structural_workflow['.github/workflows/native-synthetic-qa.yml']['before']==supplemental_workflow['.github/workflows/native-synthetic-qa.yml']['after'])
+    need(set(structural_seal_control)=={'tools/qa/test-native-lane.py'})
+    need(structural_seal_control['tools/qa/test-native-lane.py']['before']==structural_runner['tools/qa/test-native-lane.py']['after'])
+    for layer in (structural_product,structural_qa,structural_runner,structural_workflow,structural_seal_control):
+        for path,entry in layer.items():
+            need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json') and entry['before']==expected.get(path))
+            need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
+            expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).
     # A tracked self-reference would be impossible; all other source paths must match exactly.
@@ -367,7 +419,7 @@ def validate(lock,m):
     observation_product={k:observation[k] for k in ['app/src/main/java/org/example/officeshell/DocxEditor.kt', 'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt', 'app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt']}
     need(set(observation_product)==set(phase_product))
     chain_product={k:chain[k] for k in phase_product};need(set(chain_product)==set(phase_product))
-    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow
+    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow|structural_product|structural_workflow
     need(not set(RECOVERY_DELTA)&set(EPUB_SAVE_DELTA))
     need(all(actual[k]==(product[k]['after'] if k in product else v) for k,v in old.items() if k.startswith(('app/','gradle/','native/','.github/workflows/')) or k in ('build.gradle.kts','settings.gradle.kts','gradle.properties')))
     return True

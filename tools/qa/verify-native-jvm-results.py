@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Native-lane-only, exact 155 public JVM test identities; integrated lane remains 117."""
+"""Native-lane-only, exact 159 public JVM test identities; integrated lane remains 117."""
 import hashlib,json,sys,xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASELINE_SHA256='1eb346ec0a785a2412b332e11a0c74c47da60da9d784a11cec17965096ebe2bb'
-NATIVE_SHA256='3ee648b1eac8084f3d3c4e4e2ad05283898139822a6f2a715d6855dd1ce64b96'
+NATIVE_SHA256='557117602af8d9a39b610c5f0868036828432a126b1b73f2ea4f9168adfecdb9'
 RECOVERY_ADDITIONS={
     ('org.example.officeshell.recovery.NativeRecoveryIndexTest','invalidEpubPreflightCannotConsumeQuotaOrDiscardExistingRecovery'),
     ('org.example.officeshell.recovery.TabSessionManagerTest','startupWaitsForOwnerWithoutForcingDirtySessionOrLosingVerifiedBytes'),
@@ -55,7 +55,13 @@ SUPPLEMENTAL_ADDITIONS={
     ('org.example.officeshell.notebook.NotebookGeometryTest', 'tapAndDegenerateSegmentsAndLogicalAspectMetric'),
     ('org.example.officeshell.notebook.NotebookGeometryTest', 'terminalClippedEraserPathCannotEraseAlongGutter'),
 }
-ADDITIONS=RECOVERY_ADDITIONS|EPUB_SAVE_ADDITIONS|XLSX_PHASE_ADDITIONS|XLSX_SURFACE_ADDITIONS|XLSX_ZERO_HEIGHT_ADDITIONS|SUPPLEMENTAL_ADDITIONS
+XLSX_STRUCTURAL_ADDITIONS={
+    ('org.example.officeshell.XlsxHostStartupTest', 'actualFullPredrawRequiredForConfigurationAndLoad'),
+    ('org.example.officeshell.XlsxHostStartupTest', 'cancellationAndInvalidClockDoNotStart'),
+    ('org.example.officeshell.XlsxHostStartupTest', 'measurementMayRecoverNaturallyAfterConfiguration'),
+    ('org.example.officeshell.XlsxHostStartupTest', 'timeoutIncludesBothWaitsAndCannotReset'),
+}
+ADDITIONS=RECOVERY_ADDITIONS|EPUB_SAVE_ADDITIONS|XLSX_PHASE_ADDITIONS|XLSX_SURFACE_ADDITIONS|XLSX_ZERO_HEIGHT_ADDITIONS|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS
 def need(ok):
     if not ok:raise ValueError('Native JVM test gate failed')
 def pinned_inventory(path,digest):
@@ -75,7 +81,7 @@ def pinned_inventory(path,digest):
 def inventory(baseline,native):
     old,old_omitted=pinned_inventory(baseline,BASELINE_SHA256)
     expected,omitted=pinned_inventory(native,NATIVE_SHA256)
-    need(len(old)==117 and len(RECOVERY_ADDITIONS)==3 and len(EPUB_SAVE_ADDITIONS)==5 and len(XLSX_PHASE_ADDITIONS)==3 and len(XLSX_SURFACE_ADDITIONS)==3 and len(XLSX_ZERO_HEIGHT_ADDITIONS)==3 and len(SUPPLEMENTAL_ADDITIONS)==21 and len(ADDITIONS)==38 and not old&ADDITIONS and not old_omitted&ADDITIONS)
+    need(len(old)==117 and len(RECOVERY_ADDITIONS)==3 and len(EPUB_SAVE_ADDITIONS)==5 and len(XLSX_PHASE_ADDITIONS)==3 and len(XLSX_SURFACE_ADDITIONS)==3 and len(XLSX_ZERO_HEIGHT_ADDITIONS)==3 and len(SUPPLEMENTAL_ADDITIONS)==21 and len(XLSX_STRUCTURAL_ADDITIONS)==4 and len(ADDITIONS)==42 and not old&ADDITIONS and not old_omitted&ADDITIONS)
     previous=old|RECOVERY_ADDITIONS
     need(len(previous)==120)
     prior=previous|EPUB_SAVE_ADDITIONS
@@ -85,7 +91,7 @@ def inventory(baseline,native):
     surface=phase|XLSX_SURFACE_ADDITIONS
     need(len(surface)==131)
     chain=surface|XLSX_ZERO_HEIGHT_ADDITIONS
-    need(len(chain)==134 and len(surface|SUPPLEMENTAL_ADDITIONS)==152 and len(expected)==155 and expected==chain|SUPPLEMENTAL_ADDITIONS and omitted==old_omitted)
+    need(len(chain)==134 and len(surface|SUPPLEMENTAL_ADDITIONS)==152 and len(chain|SUPPLEMENTAL_ADDITIONS)==155 and len(expected)==159 and expected==chain|SUPPLEMENTAL_ADDITIONS|XLSX_STRUCTURAL_ADDITIONS and omitted==old_omitted)
     return expected
 
 def verify(directory,baseline,native):

@@ -389,6 +389,22 @@
       "requiredLoads"
     ],
     [
+      "org.example.officeshell.XlsxHostStartupTest",
+      "actualFullPredrawRequiredForConfigurationAndLoad"
+    ],
+    [
+      "org.example.officeshell.XlsxHostStartupTest",
+      "cancellationAndInvalidClockDoNotStart"
+    ],
+    [
+      "org.example.officeshell.XlsxHostStartupTest",
+      "measurementMayRecoverNaturallyAfterConfiguration"
+    ],
+    [
+      "org.example.officeshell.XlsxHostStartupTest",
+      "timeoutIncludesBothWaitsAndCannotReset"
+    ],
+    [
       "org.example.officeshell.notebook.NotebookGeometryTest",
       "comparisonBudgetRefusesWithoutPartialModelMutation"
     ],

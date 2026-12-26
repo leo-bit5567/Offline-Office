@@ -75,11 +75,48 @@ class Gate(unittest.TestCase):
         self.assertIn('if(result=="true"&&protocol.surfaceVisible())update(',body)
         self.assertIn('if(!live()||phase!=WebEditorPhase.WAITING_FOR_SURFACE)return@evaluateJavascript',body)
         self.assertIn("""if(kind==OfficeKind.XLSX)XLSX_SURFACE_PROBE else "(function(){const e=document.querySelector('$selector');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0;})()" """.strip(),body)
-        deadline=source.split('fun startDeadline()',1)[1].split('fun requestSave()',1)[0]
-        self.assertEqual(deadline.count('view.postDelayed('),1);self.assertIn('},30_000)}',deadline)
-        self.assertIn('fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))',deadline)
-        self.assertIn('if(kind==OfficeKind.XLSX)protocol.xlsxZeroHeightLayout()?.let',deadline)
-        self.assertEqual(deadline.count('Log.i('),1)
+        def check_deadlines(text):
+            # The original deadline body remains exact for non-XLSX paths.
+            deadline=text.split('fun startDeadline()',1)[1].split('fun startXlsxDeadline(',1)[0]
+            self.assertEqual(deadline.count('view.postDelayed('),1);self.assertIn('},30_000)}',deadline)
+            self.assertEqual(deadline.count('fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))'),1)
+            self.assertIn('if(kind==OfficeKind.XLSX)protocol.xlsxZeroHeightLayout()?.let',deadline)
+            self.assertEqual(deadline.count('Log.i('),1);self.assertNotIn('postAtTime(',deadline)
+            self.assertIn('if(live()&&!ready&&phase!=WebEditorPhase.FAILED){',deadline)
+            # XLSX alone owns one absolute main-looper deadline before either pre-draw.
+            xlsx=text.split('fun startXlsxDeadline(',1)[1].split('fun requestSave()',1)[0]
+            self.assertIn('check(kind==OfficeKind.XLSX&&xlsxDeadline==null)',xlsx)
+            self.assertIn('val task=Runnable{if(live()&&!ready&&phase!=WebEditorPhase.FAILED){',xlsx)
+            self.assertEqual(xlsx.count('onTimeout()'),1)
+            self.assertEqual(xlsx.count('protocol.xlsxZeroHeightLayout()?.let'),1)
+            self.assertEqual(xlsx.count('Log.i('),1)
+            self.assertEqual(xlsx.count('fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))'),1)
+            self.assertEqual(xlsx.count('postAtTime('),1);self.assertEqual(text.count('postAtTime('),1)
+            self.assertIn('private val xlsxHandler=if(kind==OfficeKind.XLSX)Handler(Looper.getMainLooper()) else null',text)
+            self.assertIn('xlsxDeadline=task;checkNotNull(xlsxHandler).postAtTime(task,startedAt+30_000L)',xlsx)
+            self.assertNotIn('postDelayed(',xlsx);self.assertNotIn('evaluateJavascript(',xlsx)
+            self.assertEqual(text.count('controller.startDeadline('),1)
+            self.assertIn('if(xlsxHost==null){controller.startDeadline();web.post{if(controller.live())web.loadUrl(session.kind.indexUrl)}}',text)
+            self.assertEqual(text.count('controller.startXlsxDeadline('),1)
+            self.assertIn('if(xlsxHost!=null){\n                val startedAt=SystemClock.uptimeMillis()\n                controller.startXlsxDeadline(startedAt){xlsxHost.cancelPendingStart()}\n                xlsxHost.arm(startedAt,',text)
+            self.assertEqual(text.count('xlsxDeadline=task'),1)
+            self.assertEqual(text.count('xlsxDeadline=null'),1)
+            close=text.split('fun close(){',1)[1].split('fun live()',1)[0]
+            self.assertIn('xlsxDeadline?.let{xlsxHandler?.removeCallbacks(it)};xlsxDeadline=null;',close)
+        check_deadlines(source)
+        for original,replacement in (
+            ('},30_000)}','},30_001)}'),
+            ('postAtTime(task,startedAt+30_000L)','postAtTime(task,startedAt+30_001L)'),
+            ('xlsxDeadline=task;','xlsxDeadline=null;xlsxDeadline=task;'),
+            ('controller.startXlsxDeadline(startedAt){xlsxHost.cancelPendingStart()}','controller.startXlsxDeadline(startedAt){xlsxHost.cancelPendingStart()}\n                controller.startXlsxDeadline(startedAt){}'),
+            ('if(xlsxHost==null){controller.startDeadline();','if(xlsxHost!=null){controller.startDeadline();'),
+            ('onTimeout()\n            protocol.xlsxZeroHeightLayout()', 'onTimeout()\n            onTimeout()\n            protocol.xlsxZeroHeightLayout()'),
+            ('onTimeout()\n            protocol.xlsxZeroHeightLayout()', 'onTimeout()\n            Log.i(TAG,"duplicate")\n            protocol.xlsxZeroHeightLayout()'),
+            ('postAtTime(task,startedAt+30_000L)', 'postAtTime(task,startedAt+30_000L);xlsxHandler.postAtTime(task,startedAt+30_000L)'),
+        ):
+            self.assertIn(original,source)
+            with self.subTest(mutation=original),self.assertRaises(AssertionError):
+                check_deadlines(source.replace(original,replacement,1))
         js=pure.split('internal const val XLSX_SURFACE_PROBE = "',1)[1].split('"',1)[0]
         self.assertEqual(js.count("document.querySelector('.sheetedit-grid')"),1)
         self.assertEqual(js.count('e.getBoundingClientRect()'),1)

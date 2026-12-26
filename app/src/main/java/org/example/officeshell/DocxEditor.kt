@@ -2,6 +2,9 @@ package org.example.officeshell
 
 import android.annotation.SuppressLint
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.*
@@ -45,6 +48,8 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
     var rendererGone by mutableStateOf(false); private set
     private val disposed=AtomicBoolean(false)
     private var polling=false
+    private var xlsxDeadline:Runnable?=null
+    private val xlsxHandler=if(kind==OfficeKind.XLSX)Handler(Looper.getMainLooper()) else null
     private fun update(message:String){phase=protocol.phase;detail=message;status(message);Log.i(TAG,"${kind.label} state=${phase.name}")}
     fun fail(code:String,message:String){if(!live()||!protocol.fail())return;awaitingSave=false;saveId=null;snapshotId?.let{finishSnapshot(it,Result.failure(IllegalStateException("Editor failed")))};Log.w(TAG,"${kind.label} failure=$code");update(message)}
     // startup signal may arrive before onPageFinished, or may be missed on older WebViews.
@@ -84,6 +89,17 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
         if(kind==OfficeKind.XLSX)protocol.xlsxZeroHeightLayout()?.let{Log.i(TAG,"XLSX zero_height_layout=$it")}
         fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))
     }},30_000)}
+    // XLSX starts its original 30s startup budget before the first native pre-draw,
+    // not when an as-yet unattached View eventually dispatches its queued work.
+    fun startXlsxDeadline(startedAt:Long,onTimeout:()->Unit){
+        check(kind==OfficeKind.XLSX&&xlsxDeadline==null)
+        val task=Runnable{if(live()&&!ready&&phase!=WebEditorPhase.FAILED){
+            onTimeout()
+            protocol.xlsxZeroHeightLayout()?.let{Log.i(TAG,"XLSX zero_height_layout=$it")}
+            fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))
+        }}
+        xlsxDeadline=task;checkNotNull(xlsxHandler).postAtTime(task,startedAt+30_000L)
+    }
     fun requestSave(){if(snapshotId!=null){status("Finishing a local recovery checkpoint. Please wait a moment.");return};if(!ready||awaitingSave||!live())return;awaitingSave=true;val generation=++saveGeneration;val id=UUID.randomUUID().toString();saveId=id;view.postDelayed({if(live()&&awaitingSave&&generation==saveGeneration){awaitingSave=false;saveId=null;status("Save timed out. Your document is still open; retry Save copy.");Log.w(TAG,"${kind.label} save timeout")}},30_000)
         view.evaluateJavascript("(function(){Promise.resolve().then(()=>window.OfficeDoc.save('$id')).catch(()=>window.AndroidDocChannel.postMessage(JSON.stringify({type:'saveFailed',requestId:'$id'})));return true;})()") { ack -> if(live()&&awaitingSave&&ack!="true")saveFailed(id) }
     }
@@ -99,7 +115,7 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
     fun snapshotFailed(id:String){finishSnapshot(id,Result.failure(IllegalStateException("Snapshot failed")))}
     fun onError(){if(!ready)fail("MODULE_ERROR","Could not initialize the ${kind.label} editor. Retry or open another file.") else Log.w(TAG,"${kind.label} module reported an untagged error; pending operations require their own request ID")}
     fun rendererStopped(){fail("RENDERER_GONE","The editor stopped unexpectedly. Retry to reopen your unchanged original.");rendererGone=true;runCatching{(view.parent as? ViewGroup)?.removeView(view);view.destroy()}}
-    fun close(){if(!disposed.compareAndSet(false,true))return;protocol.close();phase=protocol.phase;awaitingSave=false;saveId=null;snapshotId?.let{finishSnapshot(it,Result.failure(IllegalStateException("Editor closed")))}
+    fun close(){if(!disposed.compareAndSet(false,true))return;xlsxDeadline?.let{xlsxHandler?.removeCallbacks(it)};xlsxDeadline=null;protocol.close();phase=protocol.phase;awaitingSave=false;saveId=null;snapshotId?.let{finishSnapshot(it,Result.failure(IllegalStateException("Editor closed")))}
         runCatching{if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))WebViewCompat.removeWebMessageListener(view,CHANNEL)}
         if(!rendererGone)runCatching{view.stopLoading();view.settings.javaScriptEnabled=false;view.clearHistory();view.removeAllViews();view.destroy()}
     }
@@ -133,9 +149,11 @@ fun DocxEditor(session:WebDocumentSession,modifier:Modifier,onController:(DocxCo
     var attempt by remember(session){mutableIntStateOf(0)}
     key(session,attempt){
         val view=remember{WebView(ctx)};val controller=remember{DocxController(view,session.kind,{currentMessage(it)},{currentDirty()})}
+        val xlsxHost=remember(view){if(session.kind==OfficeKind.XLSX)XlsxNativeWebHost(ctx,view) else null}
         DisposableEffect(view){
             val web=view
-            try{
+            var xlsxNavigationStarted=false
+            fun configure(){try{
                 val pkg=WebViewCompat.getCurrentWebViewPackage(ctx);Log.i(TAG,"${session.kind.label} WebView version=${pkg?.versionName?:"unknown"}")
                 web.settings.apply{javaScriptEnabled=true;allowFileAccess=false;allowContentAccess=false;allowFileAccessFromFileURLs=false;allowUniversalAccessFromFileURLs=false;javaScriptCanOpenWindowsAutomatically=false;setSupportMultipleWindows(false);blockNetworkLoads=true;mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW;domStorageEnabled=false;databaseEnabled=false;cacheMode=WebSettings.LOAD_NO_CACHE;mediaPlaybackRequiresUserGesture=true}
                 CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
@@ -151,27 +169,48 @@ fun DocxEditor(session:WebDocumentSession,modifier:Modifier,onController:(DocxCo
                         val path=DocxPolicy.assetPath(url.encodedPath,session.kind)?:return rejectResource(req,session.kind,"path")
                         return try{Log.d(TAG,"${session.kind.label} local resource ${path.substringAfterLast('.')}");reply(mime(path),ctx.assets.open(path),kind=session.kind)}catch(_:Exception){if(path.endsWith(".js")||path.endsWith(".html")||path.endsWith(".css")||path.endsWith(".br")||path.endsWith(".wasm"))web.post{if(!controller.ready)controller.fail("ASSET_MISSING","An editor resource is missing. Retry; if it persists, update the app.") else Log.w(TAG,"${session.kind.label} optional local asset unavailable") };blocked()}
                     }
-                    override fun onPageFinished(v:WebView,url:String){if(controller.live())controller.probeModule()}
+                    override fun onPageFinished(v:WebView,url:String){if(controller.live()&&(xlsxHost==null||xlsxNavigationStarted))controller.probeModule()}
                     override fun onReceivedError(v:WebView,req:WebResourceRequest,error:WebResourceError){if(!controller.live())return;val route=resourceClass(req,session.kind);Log.w(TAG,"${session.kind.label} resource load error route=$route code=${error.errorCode}");if(req.isForMainFrame||(!controller.ready&&WebLocalResourcePolicy.isRequired(route)))controller.fail(if(req.isForMainFrame)"MAIN_LOAD_${error.errorCode}" else "LOCAL_LOAD_${error.errorCode}","Could not load the local editor or document. Retry opening it.")}
                     override fun onReceivedHttpError(v:WebView,req:WebResourceRequest,response:WebResourceResponse){if(!controller.live())return;val route=resourceClass(req,session.kind);Log.w(TAG,"${session.kind.label} resource HTTP route=$route status=${response.statusCode}");if(req.isForMainFrame||(!controller.ready&&WebLocalResourcePolicy.isRequired(route)))controller.fail("LOCAL_HTTP_${response.statusCode}","Could not load a local editor resource. Retry opening it.")}
                     override fun onRenderProcessGone(v:WebView,detail:RenderProcessGoneDetail):Boolean{controller.rendererStopped();return true}
                 }
                 WebViewCompat.addWebMessageListener(web,CHANNEL,setOf(DocxPolicy.ORIGIN)){_,message,origin,mainFrame,_->
-                    if(!controller.live()||!mainFrame||origin.scheme!="https"||origin.host!="appassets.androidplatform.net"||origin.port !in setOf(-1,443))return@addWebMessageListener
+                    if(!controller.live()||(xlsxHost!=null&&!xlsxNavigationStarted)||!mainFrame||origin.scheme!="https"||origin.host!="appassets.androidplatform.net"||origin.port !in setOf(-1,443))return@addWebMessageListener
                     val raw=message.data?:return@addWebMessageListener
                     if(raw.length>((DocxPolicy.MAX_BYTES+2)/3)*4+1024){controller.onError();currentMessage("The document exceeds the safe save limit.");return@addWebMessageListener}
                     try{val obj=JSONObject(raw);when(obj.optString("type")){"ready"->controller.onReady();"opened"->controller.opened(obj.optString("token"));"openFailed"->controller.openFailed(obj.optString("token"));"error"->controller.onError();"saveFailed"->controller.saveFailed(obj.optString("requestId"));"saveBase64"->if(controller.acceptSave(obj.optString("requestId")))currentSave(obj.getString("base64"));"dirty"->controller.markDirty();"snapshot"->controller.snapshotReceived(obj.optString("requestId"),obj.getString("base64"));"snapshotFailed"->controller.snapshotFailed(obj.optString("requestId"))}}catch(_:Exception){controller.onError()}
                 }
                 currentController(controller)
                 if(!session.staged.isFile||session.staged.length()<=0)controller.fail("STAGED_MISSING","The local document is missing. Reopen it from your files.") else {
-                    controller.startDeadline();web.post{if(controller.live())web.loadUrl(session.kind.indexUrl)}
+                    if(xlsxHost==null){controller.startDeadline();web.post{if(controller.live())web.loadUrl(session.kind.indexUrl)}}
                 }
-            }catch(_:Exception){controller.fail("WEBVIEW_SETUP","The local editor could not start. Retry or update Android System WebView.")}
-            onDispose{controller.close();currentController(null)}
+            }catch(_:Exception){controller.fail("WEBVIEW_SETUP","The local editor could not start. Retry or update Android System WebView.")}}
+            if(xlsxHost!=null){
+                val startedAt=SystemClock.uptimeMillis()
+                controller.startXlsxDeadline(startedAt){xlsxHost.cancelPendingStart()}
+                xlsxHost.arm(startedAt,configure={
+                    if(controller.live()&&controller.phase==WebEditorPhase.LOADING_MODULE)configure()
+                    controller.live()&&controller.phase==WebEditorPhase.LOADING_MODULE
+                },start={
+                    if(controller.live()&&controller.phase==WebEditorPhase.LOADING_MODULE){
+                        try{xlsxNavigationStarted=true;web.loadUrl(session.kind.indexUrl)}
+                        catch(_:Exception){controller.fail("WEBVIEW_SETUP","The local editor could not start. Retry or update Android System WebView.")}
+                    }
+                })
+            }else configure()
+            onDispose{xlsxHost?.closeHost();controller.close();currentController(null)}
         }
         Box(modifier){
-            if(!controller.rendererGone)AndroidView(factory={view},modifier=Modifier.fillMaxSize().graphicsLayer{alpha=if(controller.ready)1f else 0f},update={it.importantForAccessibility=if(controller.ready)View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS})
-            if(!controller.ready)Surface(Modifier.fillMaxSize()){Column(Modifier.fillMaxSize().padding(24.dp).semantics{liveRegion=LiveRegionMode.Polite},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){if(controller.phase!=WebEditorPhase.FAILED)CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text(if(controller.phase==WebEditorPhase.FAILED)"Unable to open document" else "Opening ${session.kind.label}",style=MaterialTheme.typography.titleLarge);Spacer(Modifier.height(8.dp));Text(controller.detail);if(controller.phase==WebEditorPhase.FAILED){Spacer(Modifier.height(12.dp));Button(onClick={attempt++}){Text("Retry")}}}}
+            if(!controller.rendererGone&&xlsxHost!=null)AndroidView(factory={xlsxHost},modifier=Modifier.fillMaxSize(),update={it.setInteractive(controller.ready)})
+            else if(!controller.rendererGone)AndroidView(factory={view},modifier=Modifier.fillMaxSize().graphicsLayer{alpha=if(controller.ready)1f else 0f},update={it.importantForAccessibility=if(controller.ready)View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS})
+            if(xlsxHost!=null&&!controller.ready&&controller.phase!=WebEditorPhase.FAILED)
+                Surface(Modifier.align(Alignment.TopCenter).padding(8.dp),shape=MaterialTheme.shapes.medium,tonalElevation=4.dp){
+                    Row(Modifier.padding(12.dp).semantics{liveRegion=LiveRegionMode.Polite},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        CircularProgressIndicator(Modifier.size(24.dp))
+                        Column{Text("Opening XLSX",style=MaterialTheme.typography.titleMedium);Text(controller.detail)}
+                    }
+                }
+            else if(!controller.ready)Surface(Modifier.fillMaxSize()){Column(Modifier.fillMaxSize().padding(24.dp).semantics{liveRegion=LiveRegionMode.Polite},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){if(controller.phase!=WebEditorPhase.FAILED)CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text(if(controller.phase==WebEditorPhase.FAILED)"Unable to open document" else "Opening ${session.kind.label}",style=MaterialTheme.typography.titleLarge);Spacer(Modifier.height(8.dp));Text(controller.detail);if(controller.phase==WebEditorPhase.FAILED){Spacer(Modifier.height(12.dp));Button(onClick={attempt++}){Text("Retry")}}}}
         }
     }
 }
