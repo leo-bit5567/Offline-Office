@@ -1,5 +1,7 @@
 # Offline Office
 
+[Latest verified QA status (26 December 2026)](docs/QA-STATUS.md) — actual synthetic Android results, host evidence, and remaining release gates.
+
 **Public source-only engineering snapshot (v9). Not a release or installable app.** The original private engineering candidate contained third-party compiled editor/native artifacts and synthetic test binaries that have deliberately been withheld pending source provenance, dependency and license review. No APK, signing credential, user document or vendor binary is included. This source snapshot does not contain a grant of rights or any new project open-source license.
 
 ## Goal
