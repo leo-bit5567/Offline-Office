@@ -270,8 +270,9 @@ final class QaDomExactRange {
             count<2||count>32||!Double.isFinite(iw)||!Double.isFinite(ih)||!Double.isFinite(vw)||!Double.isFinite(vh)||!Double.isFinite(dpr)||
             iw<=0||ih<=0||vw<=0||vh<=0||Math.abs(dpr-QaMarkerProfile.DENSITY)>.001||
             Math.abs(iw-vw)>1||Math.abs(ih-vh)>1||
-            Math.abs(vw*dpr-screen.width())>1.5||Math.abs(vh*dpr-screen.height())>1.5||
-            Math.abs(iw*dpr-screen.width())>1.5||Math.abs(ih*dpr-screen.height())>1.5){
+            Math.abs(vw*dpr-screen.width())>1.5||Math.abs(iw*dpr-screen.width())>1.5||
+            ((Math.abs(vh*dpr-screen.height())>1.5||Math.abs(ih*dpr-screen.height())>1.5)&&
+                (inlineParagraph==null||!exactAndroidHeight(screen.height(),ih,vh,dpr)))){
             if(inlineParagraph!=null){
                 if(screen==null||leaf==null||axClip==null||!screen.valid()||!leaf.valid()||!axClip.valid()||cssChars==null||cssChars.size()!=count||
                     count<2||count>32||!Double.isFinite(iw)||!Double.isFinite(ih)||!Double.isFinite(vw)||!Double.isFinite(vh)||!Double.isFinite(dpr)||
@@ -279,7 +280,7 @@ final class QaDomExactRange {
                 else if(Math.abs(dpr-QaMarkerProfile.DENSITY)>.001)reason.set(DomRefusal.DOM_INLINE_MAP_DPR);
                 else if(Math.abs(iw-vw)>1||Math.abs(ih-vh)>1)reason.set(DomRefusal.DOM_INLINE_MAP_CSS_VIEWPORT);
                 else if(Math.abs(vw*dpr-screen.width())>1.5||Math.abs(iw*dpr-screen.width())>1.5)reason.set(DomRefusal.DOM_INLINE_MAP_PHYSICAL_WIDTH);
-                else reason.set(DomRefusal.DOM_INLINE_MAP_PHYSICAL_HEIGHT);
+                else reason.set(heightRefusal(screen.height(),ih,vh,dpr));
             }
             return null;
         }
@@ -313,6 +314,52 @@ final class QaDomExactRange {
             }
             return hit.code==QaExactMarkerGeometry.Code.FOUND?hit:null;
         }catch(RuntimeException e){return null;}
+    }
+    // Chromium 124.0.6367.82, fixed synthetic calibrated WebView only.
+    // AwContents::OnSizeChanged sends physical View pixels to ViewAndroid;
+    // ViewAndroid::OnSizeChanged takes ceil(px/density) as integer DIPs.
+    // WebFrameWidgetImpl/WidgetBase DIPsToCeiledBlinkSpace takes
+    // ceil(DIP*density) as renderer pixels. VisualViewport::Height divides
+    // its float visible size by PageZoomFactor; LocalDOMWindow::innerHeight
+    // uses AdjustForAbsoluteZoom::AdjustInt (adjust +0.5, float division,
+    // RoundForImpreciseConversion +0.01 then positive integer truncation).
+    // Match BOTH exact source values, not a larger tolerance. Any browser
+    // controls/IME/inset, zoom, stale size or different conversion that
+    // changes either readback refuses this alternative. Physical clip still
+    // uses the original native WebView rectangle, never the rounded size.
+    private static int rendererHeight(float physical,double dpr){
+        if(!Float.isFinite(physical)||physical<1||physical>QaMarkerProfile.HEIGHT||
+           physical!=(int)physical||dpr!=(double)QaMarkerProfile.DENSITY)return -1;
+        float density=QaMarkerProfile.DENSITY;
+        int dips=(int)Math.ceil(physical/density);
+        return (int)Math.ceil(dips*density);
+    }
+    private static int sourceInnerHeight(int renderer){
+        return (int)((double)((renderer+.5f)/QaMarkerProfile.DENSITY)+.01);
+    }
+    private static double sourceVisualHeight(int renderer){
+        return (double)(renderer/QaMarkerProfile.DENSITY);
+    }
+    static boolean exactAndroidHeight(float physical,double inner,double visual,double dpr){
+        int renderer=rendererHeight(physical,dpr);
+        return renderer>0&&inner==sourceInnerHeight(renderer)&&visual==sourceVisualHeight(renderer);
+    }
+    // Fixed classifications for a remaining discrepancy: no raw geometry
+    // and no source-model result can authorize a point by itself.
+    static DomRefusal heightRefusal(float physical,double inner,double visual,double dpr){
+        int renderer=rendererHeight(physical,dpr);
+        if(renderer>0){
+            boolean innerModel=inner==sourceInnerHeight(renderer),visualModel=visual==sourceVisualHeight(renderer);
+            if(innerModel&&!visualModel)return DomRefusal.DOM_INLINE_MAP_HEIGHT_SOURCE_INNER_ONLY;
+            if(visualModel&&!innerModel)return DomRefusal.DOM_INLINE_MAP_HEIGHT_SOURCE_VISUAL_ONLY;
+        }
+        double id=inner*dpr-physical,vd=visual*dpr-physical;
+        boolean im=Math.abs(id)>1.5,vm=Math.abs(vd)>1.5;
+        if(im&&vm)return id>0&&vd>0?DomRefusal.DOM_INLINE_MAP_HEIGHT_BOTH_ABOVE:
+            id<0&&vd<0?DomRefusal.DOM_INLINE_MAP_HEIGHT_BOTH_BELOW:DomRefusal.DOM_INLINE_MAP_HEIGHT_BOTH_OPPOSITE;
+        if(im)return id>0?DomRefusal.DOM_INLINE_MAP_HEIGHT_INNER_ABOVE:DomRefusal.DOM_INLINE_MAP_HEIGHT_INNER_BELOW;
+        if(vm)return vd>0?DomRefusal.DOM_INLINE_MAP_HEIGHT_VISUAL_ABOVE:DomRefusal.DOM_INLINE_MAP_HEIGHT_VISUAL_BELOW;
+        return DomRefusal.DOM_INLINE_MAP_PHYSICAL_HEIGHT;
     }
     // Fixed Chromium 124 object-bound coordinate reference, DIAGNOSTIC ONLY:
     // Blink/root frame enclosing rect, native inverse-density enclosure, then

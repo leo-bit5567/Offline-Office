@@ -45,7 +45,7 @@ final class QaDomExactRangeTest {
         check(inlineReason(w,leaf,w,200,200,200,200,2.6,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_DPR);
         check(inlineReason(w,leaf,w,200,200,198,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_CSS_VIEWPORT);
         check(inlineReason(w,leaf,w,200,200,201,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_PHYSICAL_WIDTH);
-        check(inlineReason(w,leaf,w,200,201,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_PHYSICAL_HEIGHT);
+        check(inlineReason(w,leaf,w,200,201,200,200,2.625,p,clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_HEIGHT_SOURCE_VISUAL_ONLY);
         check(inlineReason(w,leaf,w,200,200,200,200,2.625,p,b(5,20.3f,190,100),line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_SOURCE_CLIP);
         check(inlineReason(w,leaf,w,200,200,200,200,2.625,b(14,20.2f,180,27.8f),clip,line,all,ns,lengths,0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_SOURCE_WIDTH);
         check(inlineReason(w,leaf,w,200,200,200,200,2.625,p,clip,line,all,ns,lengths,1,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_INPUT);
@@ -75,6 +75,77 @@ final class QaDomExactRangeTest {
                     model.r+(edge.equals("RIGHT")?spill:0),model.b+(edge.equals("BOTTOM")?spill:0));
                 String expected="DOM_INLINE_AX_"+(extent?"EXTENT":"TOKEN")+"_"+edge+"_"+(spill<=1f?"NEAR":"FAR")+"_"+modelName;
                 check(QaDomExactRange.axEdge(extent,model,range,w,p,line,2.625).name().equals(expected));
+            }
+        }
+    }
+    private static void heightQuantizationControls(){
+        int oldRefusals=0;
+        // Independent integer-rational form of the exact 21/8 density
+        // double-ceiling source model over every possible physical row.
+        for(int physical=1;physical<=QaMarkerProfile.HEIGHT;physical++){
+            int dip=(physical*8+20)/21;
+            int renderer=(dip*21+7)/8;
+            double visual=(double)(renderer/2.625f);
+            check(QaDomExactRange.exactAndroidHeight(physical,dip,visual,2.625));
+            check(!QaDomExactRange.exactAndroidHeight(physical,dip-1,visual,2.625));
+            check(!QaDomExactRange.exactAndroidHeight(physical,dip+1,visual,2.625));
+            check(!QaDomExactRange.exactAndroidHeight(physical,dip,Math.nextUp(visual),2.625));
+            check(!QaDomExactRange.exactAndroidHeight(physical,dip,Math.nextDown(visual),2.625));
+            check(!QaDomExactRange.exactAndroidHeight(physical,dip,visual,2.6249));
+            check(!QaDomExactRange.exactAndroidHeight(physical+.25f,dip,visual,2.625));
+            if(Math.abs(visual*2.625-physical)>1.5||Math.abs(dip*2.625-physical)>1.5)oldRefusals++;
+        }
+        check(oldRefusals==1080);
+        check(!QaDomExactRange.exactAndroidHeight(0,0,0,2.625));
+        check(!QaDomExactRange.exactAndroidHeight(1891,721,721.14,2.625));
+        check(QaDomExactRange.heightRefusal(523,200,199,2.625)==DomRefusal.DOM_INLINE_MAP_HEIGHT_SOURCE_INNER_ONLY);
+        check(QaDomExactRange.heightRefusal(523,199,200,2.625)==DomRefusal.DOM_INLINE_MAP_HEIGHT_SOURCE_VISUAL_ONLY);
+        check(QaDomExactRange.heightRefusal(523,201,201,2.625)==DomRefusal.DOM_INLINE_MAP_HEIGHT_BOTH_ABOVE);
+        check(QaDomExactRange.heightRefusal(523,198,198,2.625)==DomRefusal.DOM_INLINE_MAP_HEIGHT_BOTH_BELOW);
+        check(QaDomExactRange.heightRefusal(523,201,198,2.625)==DomRefusal.DOM_INLINE_MAP_HEIGHT_BOTH_OPPOSITE);
+        int len="EDIT-ME-001: replace this sentence.".length();var all=new ArrayList<QaExactMarkerGeometry.Box>();
+        for(int i=0;i<len;i++)all.add(b(12+4*i,20,16+4*i,28));
+        var p=b(10,20.2f,180,27.8f);var line=b(12,20,12+4*len,28);var fullClip=b(0,0,200,200);var leaf=b(0,0,525,523);var w=leaf;
+        AtomicReference<DomRefusal> why=new AtomicReference<>(DomRefusal.NOT_CHECKED);
+        var proof=inlineReason(w,leaf,w,200,200,200,200,2.625,p,fullClip,line,all,List.of(line),List.of(len),0,why);
+        check(proof!=null&&proof.inline!=null&&proof.hit.clip.exact(w));
+        check(proof.hit.viewport.exact(w)); // Native physical rectangle not inflated to renderer height 525.
+        // Old standard non-inline acceptance remains unchanged.
+        check(map(w,leaf,w,200,200,200,200,2.625,line,fullClip,all.subList(0,11))==null);
+        // Incorrect inner/visual values, width, inset/shrink, DPR all refuse.
+        check(inlineReason(w,leaf,w,200,199,200,200,2.625,p,fullClip,line,all,List.of(line),List.of(len),0,why)==null);
+        check(inlineReason(w,leaf,w,200,200,200,199,2.625,p,fullClip,line,all,List.of(line),List.of(len),0,why)==null);
+        check(inlineReason(w,leaf,w,200,200,200,Math.nextDown(200d),2.625,p,fullClip,line,all,List.of(line),List.of(len),0,why)==null);
+        check(inlineReason(w,leaf,w,199,200,199,200,2.625,p,fullClip,line,all,List.of(line),List.of(len),0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_PHYSICAL_WIDTH);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.6249,p,fullClip,line,all,List.of(line),List.of(len),0,why)==null);
+        // New height congruence must not authorize actual glyph/clip/AX loss.
+        check(inlineReason(w,b(0,53,525,523),w,200,200,200,200,2.625,p,fullClip,line,all,List.of(line),List.of(len),0,why)==null);
+        check(inlineReason(w,leaf,b(0,53,525,523),200,200,200,200,2.625,p,fullClip,line,all,List.of(line),List.of(len),0,why)==null);
+        var bottom=new ArrayList<QaExactMarkerGeometry.Box>();for(int i=0;i<len;i++)bottom.add(b(12+4*i,191.3f,16+4*i,199.5f));
+        var bp=b(10,191.5f,180,199.25f);var bl=b(12,191.3f,12+4*len,199.5f);
+        check(inlineReason(w,leaf,w,200,200,200,200,2.625,bp,fullClip,bl,bottom,List.of(bl),List.of(len),0,why)==null&&why.get()==DomRefusal.DOM_INLINE_MAP_RANGE_VIEWPORT);
+        // Fractional source-model case: physical 521 -> DIP199 -> renderer523.
+        var wf=b(0,0,525,521);double vf=(double)(523/2.625f);
+        check(inlineReason(wf,wf,wf,200,199,200,vf,2.625,p,b(0,0,200,199),line,all,List.of(line),List.of(len),0,why)!=null);
+        // Full range mapping, not just the numeric helper, across every
+        // physical height with room for this exact synthetic line. Standard
+        // mode must still reflect the old gate. Source alternative accepts
+        // exact pair only, and every accepted Hit keeps the native physical
+        // clip (renderer overshoot never expands it).
+        for(int physical=80;physical<=QaMarkerProfile.HEIGHT;physical++){
+            int dip=(physical*8+20)/21,renderer=(dip*21+7)/8;
+            double visual=(double)(renderer/2.625f);
+            var nativeFrame=b(0,0,525,physical);
+            var realCssClip=b(0,0,200,(float)Math.min(dip,visual));
+            var result=inlineReason(nativeFrame,nativeFrame,nativeFrame,200,dip,200,visual,2.625,p,realCssClip,line,all,List.of(line),List.of(len),0,why);
+            check(result!=null&&result.hit.viewport.exact(nativeFrame)&&nativeFrame.contains(result.hit.clip,0)&&nativeFrame.contains(result.inline.extent,0));
+            boolean oldWouldPass=Math.abs(visual*2.625-physical)<=1.5&&Math.abs(dip*2.625-physical)<=1.5;
+            var standard=map(nativeFrame,nativeFrame,nativeFrame,200,dip,200,visual,2.625,line,realCssClip,all.subList(0,11));
+            check((standard!=null)==oldWouldPass);
+            if(oldWouldPass)check(QaDomExactRange.exactGeometry(standard,result.hit));
+            else{
+                check(inlineReason(nativeFrame,nativeFrame,nativeFrame,200,dip,200,Math.nextUp(visual),2.625,p,realCssClip,line,all,List.of(line),List.of(len),0,why)==null);
+                check(inlineReason(nativeFrame,nativeFrame,nativeFrame,200,dip,200,Math.nextDown(visual),2.625,p,realCssClip,line,all,List.of(line),List.of(len),0,why)==null);
             }
         }
     }
@@ -149,6 +220,7 @@ final class QaDomExactRangeTest {
         }else{
             inlineControls();
             inlineMappingReasonControls();
+            heightQuantizationControls();
             // 100x100 CSS maps to 263x263 physical pixels at calibrated density.
             QaExactMarkerGeometry.Box w=b(5,9,268,272),leaf=b(20,25,200,90),node=b(5,6,75,31),clip=b(0,0,100,100);
             List<QaExactMarkerGeometry.Box> chars=List.of(b(10,10,14,18),b(15,10,19,18),b(20,10,24,18));
