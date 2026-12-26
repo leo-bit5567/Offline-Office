@@ -31,8 +31,9 @@ jobs:
           LAUNCH_REF = "refs/heads/qa/native-launch-gate"
           TARGET_BRANCH = "qa/native-runtime"
           WORKFLOW_PATH = ".github/workflows/native-synthetic-qa.yml"
-          WORKFLOW_SHA256 = "cb5f576fd7e44a7b1897a17f65fd35c2d146fbf9a6570a48bd3f9f961e2def75"
-          COHORTS = ("NOTEBOOK", "FORMAT")
+          WORKFLOW_SHA256 = "a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4"
+          LEGACY_COHORTS = ("NOTEBOOK", "FORMAT")
+          XLSX_COHORT = ("XLSX",)
           REQUEST_PATH = ".github/qa/native-launch-request.json"
           ACK = "SYNTHETIC-QA-ONLY-FREE-RUNNER"
           LIMIT = 512 * 1024
@@ -145,13 +146,32 @@ jobs:
                    and workflow.get("state") == "active", "invalid_target_workflow")
               return wid
 
-          def prior_runs(wid, target):
+          def request_cohorts(request, previous=False):
+              base = {"schema", "reviewed_commit", "review_lock_sha256", "acknowledgment"}
+              need(type(request) is dict and type(request.get("schema")) is int, "invalid_request")
+              if request["schema"] == 1:
+                  need(set(request) == base, "invalid_request")
+                  cohorts = LEGACY_COHORTS
+              elif request["schema"] == 2:
+                  need(set(request) == base | {"cohort"} and request["cohort"] == "XLSX", "invalid_request")
+                  cohorts = XLSX_COHORT
+              else:
+                  raise Refusal("invalid_request")
+              allowed_ack = ("NO", ACK) if previous else (ACK,)
+              need(request["acknowledgment"] in allowed_ack, "invalid_request_ack")
+              need(type(request["reviewed_commit"]) is str and re.fullmatch(r"[0-9a-f]{40}", request["reviewed_commit"]) is not None
+                   and type(request["review_lock_sha256"]) is str and re.fullmatch(r"[0-9a-f]{64}", request["review_lock_sha256"]) is not None,
+                   "invalid_reviewed_hash")
+              return cohorts
+
+          def prior_runs(wid, target, cohorts):
+              need(cohorts in (LEGACY_COHORTS, XLSX_COHORT), "invalid_cohorts")
               params = urllib.parse.urlencode({"head_sha": target, "event": "workflow_dispatch",
                                                 "branch": TARGET_BRANCH, "per_page": 100})
               prior = api(f"/actions/workflows/{wid}/runs?" + params)
               runs = prior.get("workflow_runs")
               total = prior.get("total_count")
-              need(type(total) is int and 0 <= total <= 2 and isinstance(runs, list)
+              need(type(total) is int and 0 <= total <= len(cohorts) and isinstance(runs, list)
                    and len(runs) == total, "ambiguous_run_list")
               found = {}
               seen = set()
@@ -161,21 +181,21 @@ jobs:
                        and row.get("workflow_id") == wid and row.get("event") == "workflow_dispatch"
                        and row.get("head_branch") == TARGET_BRANCH and row.get("head_sha") == target,
                        "ambiguous_run_identity")
-                  matches = [c for c in COHORTS if row.get("display_title") == f"Native synthetic QA / {c} / {target}"]
+                  matches = [c for c in cohorts if row.get("display_title") == f"Native synthetic QA / {c} / {target}"]
                   need(len(matches) == 1 and matches[0] not in found, "ambiguous_cohort")
                   found[matches[0]] = rid
                   seen.add(rid)
               return found
 
-          def dispatch_cohort(wid, target, lock_sha, cohort):
-              need(cohort in COHORTS, "invalid_cohort")
-              prior = prior_runs(wid, target)
+          def dispatch_cohort(wid, target, lock_sha, cohort, cohorts):
+              need(cohorts in (LEGACY_COHORTS, XLSX_COHORT) and cohort in cohorts, "invalid_cohort")
+              prior = prior_runs(wid, target, cohorts)
               if cohort in prior:
                   print(f"ALREADY_LAUNCHED: {cohort} run {prior[cohort]}", flush=True)
                   return
               need(review(target, lock_sha) == wid, "workflow_changed")
               # Repeat duplicate observation just before the only POST.
-              again = prior_runs(wid, target)
+              again = prior_runs(wid, target, cohorts)
               need(all(again.get(c) == rid for c, rid in prior.items()), "prior_run_inventory_changed")
               if cohort in again:
                   print(f"ALREADY_LAUNCHED: {cohort} run {again[cohort]}", flush=True)
@@ -196,7 +216,7 @@ jobs:
               for attempt in range(5):
                   if attempt:
                       time.sleep(2)
-                  visible = prior_runs(wid, target)
+                  visible = prior_runs(wid, target, cohorts)
                   need(all(visible.get(c) == rid for c, rid in again.items()), "prior_run_inventory_changed")
                   if cohort in visible:
                       rid = visible[cohort]
@@ -235,26 +255,20 @@ jobs:
                    and repo.get("default_branch") == "main", "not_public_repo")
               need(branch_head("qa/native-launch-gate") == launch_sha, "launch_head_changed")
               request = exact_json(contents(REQUEST_PATH, launch_sha, 2048))
-              need(set(request) == {"schema", "reviewed_commit", "review_lock_sha256", "acknowledgment"}
-                   and type(request["schema"]) is int and request["schema"] == 1
-                   and request["acknowledgment"] == ACK, "invalid_request")
+              cohorts = request_cohorts(request)
               target = request["reviewed_commit"]
               lock_sha = request["review_lock_sha256"]
-              need(type(target) is str and re.fullmatch(r"[0-9a-f]{40}", target) is not None
-                   and type(lock_sha) is str and re.fullmatch(r"[0-9a-f]{64}", lock_sha) is not None,
-                   "invalid_reviewed_hash")
               # Never resubmit the same candidate, even with whitespace or a
               # different lock request. An ambiguous dispatch is investigated,
               # never retried automatically by another launch request.
               previous = exact_json(contents(REQUEST_PATH, before, 2048))
-              need(set(previous) == set(request) and type(previous["schema"]) is int
-                   and previous["schema"] == 1 and previous["reviewed_commit"] != target,
-                   "repeat_or_invalid_previous_request")
-              need(previous["acknowledgment"] in ("NO", ACK), "invalid_previous_ack")
+              request_cohorts(previous, previous=True)
+              need(previous["reviewed_commit"] != target, "repeat_or_invalid_previous_request")
               wid = review(target, lock_sha)
-              # Both fixed independent cohorts only; no arbitrary inputs or jobs.
-              for cohort in COHORTS:
-                  dispatch_cohort(wid, target, lock_sha, cohort)
+              # Exactly the legacy pair or the independent XLSX-only cohort.
+              # An unrequested prior run is ambiguous and never triggers a POST.
+              for cohort in cohorts:
+                  dispatch_cohort(wid, target, lock_sha, cohort, cohorts)
 
           if __name__ == "__main__":
               try:
