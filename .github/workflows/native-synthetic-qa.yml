@@ -26,6 +26,7 @@ on:
           - XLSX
           - NOTEBOOK_GEOMETRY
           - EPUB_IMAGE
+          - XLSX_STRUCTURAL
 permissions:
   contents: read
 concurrency:
@@ -50,7 +51,7 @@ jobs:
           [[ "$ACKNOWLEDGMENT" == SYNTHETIC-QA-ONLY-FREE-RUNNER ]]
           [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$REQUESTED_COMMIT" == "$GITHUB_SHA" ]]
           [[ "$REVIEW_LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
-          [[ "$COHORT" == NOTEBOOK || "$COHORT" == FORMAT || "$COHORT" == XLSX || "$COHORT" == NOTEBOOK_GEOMETRY || "$COHORT" == EPUB_IMAGE ]]
+          [[ "$COHORT" == NOTEBOOK || "$COHORT" == FORMAT || "$COHORT" == XLSX || "$COHORT" == NOTEBOOK_GEOMETRY || "$COHORT" == EPUB_IMAGE || "$COHORT" == XLSX_STRUCTURAL ]]
       - name: Checkout exact dispatched source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
