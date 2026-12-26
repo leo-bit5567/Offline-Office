@@ -5,7 +5,7 @@
     {
       "path": "tools/web-assets/candidate/ASSET-SHA256SUMS",
       "bytes": 6727,
-      "sha256": "0b0f40975ae1dad4b9d1dda7e0f2e10391ae07a3860d3dacd2c710691e7615f0"
+      "sha256": "c29835551951644cff77d71ac47ebe4d2d2b4112ef1491b3b1babebac67eea29"
     },
     {
       "path": "tools/web-assets/candidate/ATTRIBUTION.md",
@@ -19,8 +19,8 @@
     },
     {
       "path": "tools/web-assets/candidate/README.md",
-      "bytes": 7378,
-      "sha256": "b0a5c65875099f9c184823b739ebb2b78fb225a2ba6d1d05388a51dc50958a39"
+      "bytes": 8521,
+      "sha256": "cd0bf383a284e085306a3d20303afba42e4bf570b935d295ae0bee2ccf6efea3"
     },
     {
       "path": "tools/web-assets/candidate/RUNTIME-GRAPH.json",
@@ -34,8 +34,8 @@
     },
     {
       "path": "tools/web-assets/candidate/build-candidate.sh",
-      "bytes": 1181,
-      "sha256": "6fd773a96046ac2ea121de8c73b4a88933be7a99d80699ac6e5cefe68cd48325"
+      "bytes": 1945,
+      "sha256": "5baa3a3dfe6f21e5e294fd3631ff10a000d80bbf4f3c0c8df8704b900028dff1"
     },
     {
       "path": "tools/web-assets/candidate/notes-preservation.patch",
@@ -66,6 +66,11 @@
       "path": "tools/web-assets/candidate/package.json",
       "bytes": 310,
       "sha256": "18d7fdf74a69c93cfb73f938d920e4bf8cc806331e61c91aee89f0a189c243a5"
+    },
+    {
+      "path": "tools/web-assets/candidate/sheet-short-height.css",
+      "bytes": 491,
+      "sha256": "1a7ba4a26a84a4f30517d5615e47669d94303e9bea6fd817918df3ae3e77f879"
     },
     {
       "path": "tools/web-assets/candidate/src.js",

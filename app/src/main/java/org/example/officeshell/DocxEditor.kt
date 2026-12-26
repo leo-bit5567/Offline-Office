@@ -69,8 +69,11 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
     private fun probeSurface(){
         if(!live()||phase!=WebEditorPhase.WAITING_FOR_SURFACE)return
         val selector=when(kind){OfficeKind.DOCX,OfficeKind.ODT->".docxedit-doc";OfficeKind.XLSX,OfficeKind.ODS->".sheetedit-grid";OfficeKind.PPTX->"#preview"}
-        view.evaluateJavascript("(function(){const e=document.querySelector('$selector');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0;})()") { result ->
+        val observation=if(kind==OfficeKind.XLSX)protocol.beginXlsxSurfaceObservation() else null
+        val probe=if(kind==OfficeKind.XLSX)XLSX_SURFACE_PROBE else "(function(){const e=document.querySelector('$selector');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0;})()"
+        view.evaluateJavascript(probe) { result ->
             if(!live()||phase!=WebEditorPhase.WAITING_FOR_SURFACE)return@evaluateJavascript
+            if(kind==OfficeKind.XLSX)protocol.observeXlsxSurfaceReply(observation,result)
             if(result=="true"&&protocol.surfaceVisible())update("${kind.label} ready. Save a separate copy when finished.") else view.postDelayed({probeSurface()},250)
         }
     }

@@ -1021,7 +1021,7 @@
     "tools/qa/test-native-lane.py": "aca4c4a9701526684a50a09d89d78eb2dc771d634fb935b997df8d976384c491",
     "tools/qa/test-xlsx-lane.py": "213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53",
     "tools/qa/verify-native-jvm-results.py": "f2d5274ca25ae651defa98ea4321f6c66be5cb09640a8d304aad2978321d9e95",
-    "tools/qa/verify-native-lane-source.py": "7dc3a3115a114938e7f36311ded018f8cda8c8df9d2b8ae3e97fdc47c62be735",
+    "tools/qa/verify-native-lane-source.py": "5e0e59e45e730978ca260cecc27b782d0c007a437bfa371736d09ba60b28d4f6",
     "tools/qa/verify-native-runner-assets.py": "05b3b6ad1510b8b78b720b279bfe8a7e3bc01eda321958df5da1e8e44938d972"
   },
   "native_overlay": {
@@ -1318,6 +1318,80 @@
     "tools/qa/verify-instrumentation.py": {
       "after": "5e461bebdff25f3305fbee750c05e58fc5841ef2a156f1e8cb0d1437bf38d153",
       "before": "49c3da381db7a72e30540263750d15bb9b3aa41a44224217cb00f2dec59f673c"
+    }
+  },
+  "reviewed_xlsx_short_height_delta": {
+    "tools/web-assets/candidate/ASSET-SHA256SUMS": {
+      "after": "c29835551951644cff77d71ac47ebe4d2d2b4112ef1491b3b1babebac67eea29",
+      "before": "0b0f40975ae1dad4b9d1dda7e0f2e10391ae07a3860d3dacd2c710691e7615f0"
+    },
+    "tools/web-assets/candidate/README.md": {
+      "after": "cd0bf383a284e085306a3d20303afba42e4bf570b935d295ae0bee2ccf6efea3",
+      "before": "b0a5c65875099f9c184823b739ebb2b78fb225a2ba6d1d05388a51dc50958a39"
+    },
+    "tools/web-assets/candidate/SOURCE-MANIFEST.json": {
+      "after": "91c274609a97ae891300958fd931d796f274a5e788f1c6c6fbde818c788f423c",
+      "before": "7bbc161c3ed3f86578f35a5dd287b6d6654ce6bac89ce046c48d59802e9649ad"
+    },
+    "tools/web-assets/candidate/build-candidate.sh": {
+      "after": "5baa3a3dfe6f21e5e294fd3631ff10a000d80bbf4f3c0c8df8704b900028dff1",
+      "before": "6fd773a96046ac2ea121de8c73b4a88933be7a99d80699ac6e5cefe68cd48325"
+    },
+    "tools/web-assets/candidate/sheet-short-height.css": {
+      "after": "1a7ba4a26a84a4f30517d5615e47669d94303e9bea6fd817918df3ae3e77f879",
+      "before": null
+    }
+  },
+  "reviewed_xlsx_short_height_output_delta": {
+    "sheet/assets/index-BtshtH98.css": {
+      "after": "325e55e62e4560e79563b1fd9947bc6341f9565f5c9e51cb3371f87c8efdca89",
+      "before": "73549232f665e8652417442bac4b544489ea4d73614b075a57bd0a14009b8c56"
+    }
+  },
+  "reviewed_xlsx_surface_observation_delta": {
+    "app/src/main/java/org/example/officeshell/DocxEditor.kt": {
+      "after": "0f57337a8f6893c4285072bee749bcea92c3b6f3d80d8b44dd28c242c542754e",
+      "before": "65b63fedec5eff06dc54b3547da40cea957acb2ef369fabc9fc8c3abe20d11e5"
+    },
+    "app/src/main/java/org/example/officeshell/WebEditorProtocol.kt": {
+      "after": "b418e2aa59b9625082d0eff64567d1844e01dc423c2f9d64da86e24ba5d08195",
+      "before": "c221212f3645113e19b29a50b20ddb49fd97bc8b3fcc738a1cec1779f0af7008"
+    },
+    "app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt": {
+      "after": "8752b3abf2e7a9d8904f89665eeacc9310ef0d49bf03c527c5b90d988726e85b",
+      "before": "e34c60a63cee5a8a0d57cb960c8ea15bed369f1c88055287c9b9b2d91f520f9f"
+    },
+    "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java": {
+      "after": "35715da75f4ee7207a1b7ec9d86517c57c430c2385f883f0f58eb3237fa3360e",
+      "before": "7e2b5b868fc9c0e3f4a3cab2a115ae03200ed01af4ac3d5803ba8c49d943e561"
+    },
+    "tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json": {
+      "after": "376bb146a0bc0fbadecec9e86415927d3aba221de079b7628da707a662b229fc",
+      "before": "d5329d61e15ae5bfb87444faaccec76fd8266e350cf8385bd13b6941e322867f"
+    },
+    "tools/qa/run-native-public-qa.sh": {
+      "after": "fe463521cd7777d22a48070b5190418d064867a3b60250fdfe3dab913e2463d1",
+      "before": "81110c7c565e2f61b403a9a0fdc0e8edba1a58a4b1f7b6daf58c295dec26d11a"
+    },
+    "tools/qa/test-native-lane.py": {
+      "after": "76a98a4924bd04a1885f8532b30f6667fe7226edf050d4b74d9644d08be61f02",
+      "before": "df6089c1ad27f14b523008542b8272f5810a60b02f895b86ffd6815cef19f637"
+    },
+    "tools/qa/test-xlsx-lane.py": {
+      "after": "bb49cfad541e67ad717eca9d7b398192643889367742cd71e5cd0ab880f794d6",
+      "before": "980cc39b2a24b6ed312f6b522c21a5c7c89ffa4ecf97021d8443bc2e3ff8be06"
+    },
+    "tools/qa/test-xlsx-ready-diagnostic.py": {
+      "after": "c53241a6e0a9da7243828ead9d08e5477732468cc0d45a3d5cd598e1421128c1",
+      "before": "c585f69a365713c69deacfd649e225be262ece5c82fd7ef92b212882a379946f"
+    },
+    "tools/qa/verify-instrumentation.py": {
+      "after": "19aa610326587bca18838fd70806bc08435df1cc3cab695b38f0104a9e4e9680",
+      "before": "90ce0fe1e0c571cf7abceff4a2aec1246d323b5380e13c263a1af301d1bff656"
+    },
+    "tools/qa/verify-native-jvm-results.py": {
+      "after": "aa16c9c30b25b9654860f9eeeec5a0d98227de7bd81f4fd5de3f70693cd5e933",
+      "before": "57f2aa1911f17c3b1b37f410d1fafe3b914fa68c084acb71f26cf5b21161a174"
     }
   },
   "self_path": "tools/qa/native-lane-source-preimages.json"

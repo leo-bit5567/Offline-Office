@@ -35,7 +35,7 @@ class Gate(unittest.TestCase):
         product=(HERE.parents[1]/'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt').read_text()
         ui=(HERE.parents[1]/'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java').read_text()
         for enum,label in messages.items():
-            self.assertIn('WebEditorPhase.'+enum.removeprefix('TIMEOUT_')+'->"'+label+'"',product)
+            self.assertIn(('XlsxSurfaceObservation.UNAVAILABLE' if enum=='TIMEOUT_WAITING_FOR_SURFACE' else 'WebEditorPhase.'+enum.removeprefix('TIMEOUT_'))+'->"'+label+'"',product)
             self.assertIn('Map.entry("'+label+'",ReadyMessage.'+enum+')',ui)
             wire=W.replace('TIMEOUT',enum);report=m.diagnose(failure(extra=wire),1,K);m.validate_summary(report,K)
             self.assertEqual(report['passed'],0);self.assertEqual(report['result'],'TEST_FAILURE');self.assertIn('message='+enum,m.public_report(report,K))
@@ -44,6 +44,44 @@ class Gate(unittest.TestCase):
             self.assertEqual(m.diagnose(raw,1,K)['protocol'],'INVALID')
         for forged in ('TIMEOUT_READY','TIMEOUT_FAILED','TIMEOUT_CLOSED','TIMEOUT_LOADING_MODULE extra'):
             self.assertEqual(m.diagnose(failure(extra=W.replace('TIMEOUT',forged)),1,K)['protocol'],'INVALID')
+    def test_surface_timeout_values_are_failure_only_and_exact_source_mapped(self):
+        messages={
+            "TIMEOUT_SURFACE_NO_REPLY":"The XLSX editor did not return a display check in time. Retry or open another file. Your original is unchanged.",
+            "TIMEOUT_SURFACE_MISSING_PRIMARY":"The XLSX grid was not found during the last display check. Retry or open another file. Your original is unchanged.",
+            "TIMEOUT_SURFACE_ZERO_WIDTH":"The XLSX grid had no width during the last display check. Retry or open another file. Your original is unchanged.",
+            "TIMEOUT_SURFACE_ZERO_HEIGHT":"The XLSX grid had no height during the last display check. Retry or open another file. Your original is unchanged.",
+            "TIMEOUT_SURFACE_ZERO_BOTH":"The XLSX grid had no display size during the last display check. Retry or open another file. Your original is unchanged.",
+            "TIMEOUT_SURFACE_INVALID_REPLY":"The XLSX editor returned an unrecognized display check. Retry or open another file. Your original is unchanged.",
+        }
+        product=(HERE.parents[1]/'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt').read_text()
+        ui=(HERE.parents[1]/'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java').read_text()
+        for enum,label in messages.items():
+            self.assertIn('XlsxSurfaceObservation.'+enum.removeprefix('TIMEOUT_SURFACE_')+'->"'+label+'"',product)
+            self.assertIn('Map.entry("'+label+'",ReadyMessage.'+enum+')',ui)
+            wire=W.replace('TIMEOUT',enum);report=m.diagnose(failure(extra=wire),1,K);m.validate_summary(report,K)
+            self.assertEqual(report['passed'],0);self.assertEqual(report['result'],'TEST_FAILURE')
+            self.assertIn('message='+enum,m.public_report(report,K))
+            self.assertEqual(m.diagnose(failure('XLSX_REOPEN_READY',extra=wire),1,K)['protocol'],'INVALID')
+            raw=full(K).replace(trace(K,N,'PASS','COMPLETE'),trace(K,N,'PASS','COMPLETE',extra=wire),1)
+            self.assertEqual(m.diagnose(raw,1,K)['protocol'],'INVALID')
+        for forged in ('TIMEOUT_SURFACE_READY','TIMEOUT_SURFACE_ZERO_WIDTH extra','TIMEOUT_SURFACE_MISSING_SECONDARY'):
+            self.assertEqual(m.diagnose(failure(extra=W.replace('TIMEOUT',forged)),1,K)['protocol'],'INVALID')
+    def test_surface_probe_single_schedule_and_original_true_predicate(self):
+        root=HERE.parents[1]/'app/src/main/java/org/example/officeshell'
+        source=(root/'DocxEditor.kt').read_text();pure=(root/'WebEditorProtocol.kt').read_text()
+        body=source.split('private fun probeSurface(){',1)[1].split('fun startDeadline()',1)[0]
+        self.assertEqual(body.count('view.evaluateJavascript('),1)
+        self.assertEqual(body.count('view.postDelayed({probeSurface()},250)'),1)
+        self.assertIn('if(result=="true"&&protocol.surfaceVisible())update(',body)
+        self.assertIn('if(!live()||phase!=WebEditorPhase.WAITING_FOR_SURFACE)return@evaluateJavascript',body)
+        self.assertIn("""if(kind==OfficeKind.XLSX)XLSX_SURFACE_PROBE else "(function(){const e=document.querySelector('$selector');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0;})()" """.strip(),body)
+        self.assertIn('fun startDeadline(){view.postDelayed({if(live()&&!ready&&phase!=WebEditorPhase.FAILED)fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))},30_000)}',source)
+        js=pure.split('internal const val XLSX_SURFACE_PROBE = "',1)[1].split('"',1)[0]
+        self.assertEqual(js.count("document.querySelector('.sheetedit-grid')"),1)
+        self.assertEqual(js.count('getBoundingClientRect()'),1)
+        self.assertIn('if(r.width>0&&r.height>0)return true;',js)
+        for forbidden in ('querySelectorAll','setTimeout','requestAnimationFrame','scroll','innerText','textContent'):
+            self.assertNotIn(forbidden,js)
     def test_invalid_payloads_and_wrong_stages(self):
         for payload in ('',W+':EXTRA',W.replace('TIMEOUT','private message'),W.replace('MESSAGE_LABEL','ROOT_ABSENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','ABSENT:PRESENT:PRESENT'),W.replace('TIMEOUT','abc 123'),W.replace('ORIGINAL:ABSENT','ORIGINAL:PRESENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','DISABLED:UNAVAILABLE:UNAVAILABLE'),W.removesuffix('DISABLED')+'NOT_SELECTED',W+'\nINSTRUMENTATION_STATUS: office_xlsx_ready_witness='+W):
             report=m.diagnose(failure(extra=payload),1,K);self.assertEqual(report['protocol'],'INVALID');self.assertNotIn(KEY,report)

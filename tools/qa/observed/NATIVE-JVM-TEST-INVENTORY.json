@@ -309,6 +309,18 @@
       "xlsxStartupTimeoutLabelsIdentifyNativePhases"
     ],
     [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "xlsxSurfaceObserverDistinguishesNoReplyAndInvalidReplyWithoutRawLabel"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "xlsxSurfaceObserverExactFailureRepliesNeverAdvance"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "xlsxSurfaceObserverRejectsStaleAndClosedTransactions"
+    ],
+    [
       "org.example.officeshell.WebLocalResourcePolicyTest",
       "classificationNeverLeaksPath"
     ],

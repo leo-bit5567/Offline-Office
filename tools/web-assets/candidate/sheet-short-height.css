@@ -1,0 +1,17 @@
+/* Compact-height editing uses a scrollable workspace, not a collapsed grid. */
+@media (min-height:180px) and (max-height:340px) {
+  #editor > .sheetedit-wrap {
+    flex:0 0 auto;
+    height:auto;
+    min-height:100%;
+  }
+  #editor > .sheetedit-wrap > .sheetedit-gridarea {
+    flex:1 0 144px;
+    min-height:144px;
+  }
+  #editor > .sheetedit-wrap > .sheetedit-toolbar,
+  #editor > .sheetedit-wrap > .sheetedit-fxbar,
+  #editor > .sheetedit-wrap > .sheetedit-tabs {
+    flex-shrink:0;
+  }
+}
