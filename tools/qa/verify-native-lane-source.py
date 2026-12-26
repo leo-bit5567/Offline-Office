@@ -105,6 +105,17 @@ XLSX_ZERO_HEIGHT_LAYOUT_DELTA={
     'tools/qa/verify-instrumentation.py': {'before': '19aa610326587bca18838fd70806bc08435df1cc3cab695b38f0104a9e4e9680', 'after': '14b9da7164ce3a281e224960ef8cd3ff537f35c4197f0de0f5e4dba17556c3d2'},
     'tools/qa/verify-native-jvm-results.py': {'before': 'aa16c9c30b25b9654860f9eeeec5a0d98227de7bd81f4fd5de3f70693cd5e933', 'after': '80000f89de6c1447c6077111d1a18bc1fb300fa8a2db58370509a982814c4ef9'},
 }
+XLSX_DOCUMENT_ROOT_DELTA={
+    'tools/qa/test-native-lane.py': {'before': '00c164b7af84d7e8cb41493b8c0beecf79ad13dd2dc21797dad6dc7edf7377a5', 'after': 'bbe5d4991804e2bd40908eda83306568809df96c68458ece2244ce971619e298'},
+    'tools/web-assets/candidate/ASSET-SHA256SUMS': {'after': '9372ed52a57a09c29a93da2eb2fe9ae4497b835c0f8b06a6a18ebbf63ce26630', 'before': 'c29835551951644cff77d71ac47ebe4d2d2b4112ef1491b3b1babebac67eea29'},
+    'tools/web-assets/candidate/README.md': {'after': '5fa75736ba07cfd9f09e6231cd6ddff5cc69b0a78be6fdb08cc4648f71c67948', 'before': 'cd0bf383a284e085306a3d20303afba42e4bf570b935d295ae0bee2ccf6efea3'},
+    'tools/web-assets/candidate/SOURCE-MANIFEST.json': {'after': '0fa687444cf11d0dd1c2cb94599ff41de83599110d929b390a63b45ca96161e9', 'before': '91c274609a97ae891300958fd931d796f274a5e788f1c6c6fbde818c788f423c'},
+    'tools/web-assets/candidate/build-candidate.sh': {'after': '4166b18c43b3e89f5e9ba96a4b374f67c3562b68103d96d738bee1e188f3bef8', 'before': '5baa3a3dfe6f21e5e294fd3631ff10a000d80bbf4f3c0c8df8704b900028dff1'},
+    'tools/web-assets/candidate/sheet-short-height.css': {'after': '594869883801740fb9c145b59791506ed8801b3c079159817c7b86140abb4589', 'before': '1a7ba4a26a84a4f30517d5615e47669d94303e9bea6fd817918df3ae3e77f879'},
+}
+XLSX_DOCUMENT_ROOT_OUTPUT_DELTA={
+    'sheet/assets/index-BtshtH98.css': {'after': 'd3a1e7beb3da09a62fe211159a328264eecc5fbfd16f07374d9edcb470d3d67c', 'before': '325e55e62e4560e79563b1fd9947bc6341f9565f5c9e51cb3371f87c8efdca89'},
+}
 XLSX_SHORT_HEIGHT_OUTPUT_DELTA={
     'sheet/assets/index-BtshtH98.css': {'after': '325e55e62e4560e79563b1fd9947bc6341f9565f5c9e51cb3371f87c8efdca89', 'before': '73549232f665e8652417442bac4b544489ea4d73614b075a57bd0a14009b8c56'},
  }
@@ -132,7 +143,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -141,6 +152,12 @@ def validate(lock,m):
     outputs={kind:dict(pins) for kind,pins in m['baseline_outputs'].items()}
     for name,entry in output_delta.items():
         need(name in outputs['web'] and outputs['web'][name]==entry['before'])
+        outputs['web'][name]=entry['after']
+    # Same single sheet CSS output only, anchored to the preceding reviewed responsive candidate.
+    root_output=m['reviewed_xlsx_document_root_output_delta'];need(type(root_output) is dict and root_output==XLSX_DOCUMENT_ROOT_OUTPUT_DELTA)
+    need(set(root_output)==set(output_delta))
+    for name,entry in root_output.items():
+        need(outputs['web'][name]==entry['before'] and entry['before']==output_delta[name]['after'])
         outputs['web'][name]=entry['after']
     need(lock['outputs']==outputs)
     old=m['baseline_source_sha256'];digestmap(old);expected=dict(old)
@@ -246,6 +263,14 @@ def validate(lock,m):
     for path,entry in chain.items():
         need(path not in recovery and path not in save and path not in radio and path not in short and entry['before']==expected.get(path))
         need((path in expected and entry['before'] is not None) or (path=='host-test/XlsxZeroHeightLayoutProbeTest.js' and path not in expected and entry['before'] is None))
+        expected[path]=entry['after']
+    # Five exact root CSS/receipt postimages over the existing responsive layer,
+    # plus one necessary host-only source-gate test. No new paths or app edits.
+    root=m['reviewed_xlsx_document_root_delta'];need(type(root) is dict and root==XLSX_DOCUMENT_ROOT_DELTA)
+    need(set(root)==set(short)|{'tools/qa/test-native-lane.py'})
+    for path,entry in root.items():
+        need(path in expected and entry['before']==expected[path])
+        need((path in short and entry['before']==short[path]['after']) or (path=='tools/qa/test-native-lane.py' and entry['before']==chain[path]['after']))
         expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).

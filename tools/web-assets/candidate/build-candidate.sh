@@ -19,9 +19,9 @@ for fmt in sheet odt ods; do cp -a "$ROOT/historical/assets/$fmt" "$ROOT/candida
 sheet_css="$ROOT/candidate-assets/sheet/assets/index-BtshtH98.css"
 [[ -f "$sheet_css" && ! -L "$sheet_css" && "$(stat -c %h -- "$sheet_css")" == 1 ]]
 printf '%s  %s\n' '73549232f665e8652417442bac4b544489ea4d73614b075a57bd0a14009b8c56' "$sheet_css" | sha256sum -c -
-printf '%s  %s\n' '1a7ba4a26a84a4f30517d5615e47669d94303e9bea6fd817918df3ae3e77f879' "$HERE/sheet-short-height.css" | sha256sum -c -
+printf '%s  %s\n' '594869883801740fb9c145b59791506ed8801b3c079159817c7b86140abb4589' "$HERE/sheet-short-height.css" | sha256sum -c -
 printf '\n' >> "$sheet_css"
 cat "$HERE/sheet-short-height.css" >> "$sheet_css"
-printf '%s  %s\n' '325e55e62e4560e79563b1fd9947bc6341f9565f5c9e51cb3371f87c8efdca89' "$sheet_css" | sha256sum -c -
+printf '%s  %s\n' 'd3a1e7beb3da09a62fe211159a328264eecc5fbfd16f07374d9edcb470d3d67c' "$sheet_css" | sha256sum -c -
 cp "$HERE/notices/"* "$ROOT/candidate-assets/docx/licenses/"
 python3 "$HERE/verify-candidate.py" verify "$ROOT/candidate-assets"

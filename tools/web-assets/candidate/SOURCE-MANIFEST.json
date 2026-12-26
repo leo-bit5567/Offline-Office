@@ -5,7 +5,7 @@
     {
       "path": "tools/web-assets/candidate/ASSET-SHA256SUMS",
       "bytes": 6727,
-      "sha256": "c29835551951644cff77d71ac47ebe4d2d2b4112ef1491b3b1babebac67eea29"
+      "sha256": "9372ed52a57a09c29a93da2eb2fe9ae4497b835c0f8b06a6a18ebbf63ce26630"
     },
     {
       "path": "tools/web-assets/candidate/ATTRIBUTION.md",
@@ -19,8 +19,8 @@
     },
     {
       "path": "tools/web-assets/candidate/README.md",
-      "bytes": 8521,
-      "sha256": "cd0bf383a284e085306a3d20303afba42e4bf570b935d295ae0bee2ccf6efea3"
+      "bytes": 9560,
+      "sha256": "5fa75736ba07cfd9f09e6231cd6ddff5cc69b0a78be6fdb08cc4648f71c67948"
     },
     {
       "path": "tools/web-assets/candidate/RUNTIME-GRAPH.json",
@@ -35,7 +35,7 @@
     {
       "path": "tools/web-assets/candidate/build-candidate.sh",
       "bytes": 1945,
-      "sha256": "5baa3a3dfe6f21e5e294fd3631ff10a000d80bbf4f3c0c8df8704b900028dff1"
+      "sha256": "4166b18c43b3e89f5e9ba96a4b374f67c3562b68103d96d738bee1e188f3bef8"
     },
     {
       "path": "tools/web-assets/candidate/notes-preservation.patch",
@@ -69,8 +69,8 @@
     },
     {
       "path": "tools/web-assets/candidate/sheet-short-height.css",
-      "bytes": 491,
-      "sha256": "1a7ba4a26a84a4f30517d5615e47669d94303e9bea6fd817918df3ae3e77f879"
+      "bytes": 835,
+      "sha256": "594869883801740fb9c145b59791506ed8801b3c079159817c7b86140abb4589"
     },
     {
       "path": "tools/web-assets/candidate/src.js",

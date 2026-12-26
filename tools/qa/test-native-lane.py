@@ -12,8 +12,8 @@ if len(sys.argv)!=3:raise SystemExit('usage: test-native-lane.py VERIFIED_GENERA
 GENERATED=Path(sys.argv.pop(1)).absolute(); NF=Path(sys.argv.pop(1)).absolute(); m=json.loads((HERE/'native-lane-source-preimages.json').read_text())
 
 def lock():
-    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_epub_save_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d.update({k:v['after'] for k,v in m['reviewed_xlsx_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_diagnostic_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_breadcrumb_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_phase_timeout_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_surface_observation_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_short_height_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_zero_height_layout_delta'].items()});d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
-    outputs=copy.deepcopy(m['baseline_outputs']);outputs['web'].update({k:v['after'] for k,v in m['reviewed_xlsx_short_height_output_delta'].items()})
+    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_epub_save_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d.update({k:v['after'] for k,v in m['reviewed_xlsx_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_diagnostic_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_breadcrumb_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_phase_timeout_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_surface_observation_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_short_height_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_zero_height_layout_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_document_root_delta'].items()});d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
+    outputs=copy.deepcopy(m['baseline_outputs']);outputs['web'].update({k:v['after'] for k,v in m['reviewed_xlsx_short_height_output_delta'].items()});outputs['web'].update({k:v['after'] for k,v in m['reviewed_xlsx_document_root_output_delta'].items()})
     return {'source_sha256':d,'tools':copy.deepcopy(m['baseline_tools']),'outputs':outputs}
 class Source(unittest.TestCase):
     def test_exact(self):self.assertTrue(lane.validate(lock(),m))
@@ -159,7 +159,7 @@ class Source(unittest.TestCase):
         bad=copy.deepcopy(m);x=lock();del bad[revision]
         with self.assertRaises(ValueError):lane.validate(x,bad)
     def test_xlsx_surface_and_short_height_exact_new_layers_only(self):
-        for revision,count in (('reviewed_xlsx_surface_observation_delta',11),('reviewed_xlsx_short_height_delta',5),('reviewed_xlsx_zero_height_layout_delta',14)):
+        for revision,count in (('reviewed_xlsx_surface_observation_delta',11),('reviewed_xlsx_short_height_delta',5),('reviewed_xlsx_zero_height_layout_delta',14),('reviewed_xlsx_document_root_delta',6)):
             self.assertEqual(len(m[revision]),count)
             for key,entry in m[revision].items():
                 for side in ('before','after'):
@@ -191,6 +191,25 @@ class Source(unittest.TestCase):
             bad=copy.deepcopy(m);bad['baseline_outputs'][kind][key]='0'*64
             with self.assertRaises(ValueError):lane.validate(x,bad)
         bad=copy.deepcopy(m);x=lock();bad[revision]['ods/assets/index-BtshtH98.css']={'before':entry['before'],'after':entry['after']};x['outputs']['web']['ods/assets/index-BtshtH98.css']=entry['after']
+        with self.assertRaises(ValueError):lane.validate(x,bad)
+        bad=copy.deepcopy(m);del bad[revision]
+        with self.assertRaises(ValueError):lane.validate(lock(),bad)
+    def test_xlsx_document_root_same_exact_output_revision_only(self):
+        revision='reviewed_xlsx_document_root_output_delta';self.assertEqual(len(m[revision]),1)
+        name,entry=next(iter(m[revision].items()));self.assertEqual(name,'sheet/assets/index-BtshtH98.css')
+        self.assertEqual(entry['before'],m['reviewed_xlsx_short_height_output_delta'][name]['after'])
+        for side in ('before','after'):
+            bad=copy.deepcopy(m);x=lock();bad[revision][name][side]='0'*64
+            if side=='before':bad['reviewed_xlsx_short_height_output_delta'][name]['after']='0'*64
+            else:x['outputs']['web'][name]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        x=lock();x['outputs']['web'][name]=entry['before']
+        with self.assertRaises(ValueError):lane.validate(x,m)
+        for kind,key in (('web','ods/assets/index-BtshtH98.css'),('web',next(k for k in m['baseline_outputs']['web'] if k.startswith('docx/'))),('pdf',next(iter(m['baseline_outputs']['pdf']))),('deck',next(iter(m['baseline_outputs']['deck'])))):
+            x=lock();x['outputs'][kind][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,m)
+        bad=copy.deepcopy(m);x=lock();other='ods/assets/index-BtshtH98.css'
+        bad[revision][other]={'before':x['outputs']['web'][other],'after':entry['after']};x['outputs']['web'][other]=entry['after']
         with self.assertRaises(ValueError):lane.validate(x,bad)
         bad=copy.deepcopy(m);del bad[revision]
         with self.assertRaises(ValueError):lane.validate(lock(),bad)

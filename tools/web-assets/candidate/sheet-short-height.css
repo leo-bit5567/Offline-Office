@@ -15,3 +15,11 @@
     flex-shrink:0;
   }
 }
+/* Native-sheet document bounds follow the actual CSS viewport. A valid viewport
+   can establish the document's minimum block size even if percentage height
+   resolution collapses; zero viewport remains zero. Keep the existing flex
+   and compact-height scrolling rules unchanged. */
+html, body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}

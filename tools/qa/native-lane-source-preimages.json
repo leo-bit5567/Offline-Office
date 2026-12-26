@@ -1021,7 +1021,7 @@
     "tools/qa/test-native-lane.py": "aca4c4a9701526684a50a09d89d78eb2dc771d634fb935b997df8d976384c491",
     "tools/qa/test-xlsx-lane.py": "213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53",
     "tools/qa/verify-native-jvm-results.py": "f2d5274ca25ae651defa98ea4321f6c66be5cb09640a8d304aad2978321d9e95",
-    "tools/qa/verify-native-lane-source.py": "30b0bb7b35576703590e4180e51d3fa3be9874a899d321279961489433429510",
+    "tools/qa/verify-native-lane-source.py": "8e29d802e3fc98afbb8b4feaf45b186565ce8c60fb2ba8acfda4ef41ea931922",
     "tools/qa/verify-native-runner-assets.py": "05b3b6ad1510b8b78b720b279bfe8a7e3bc01eda321958df5da1e8e44938d972"
   },
   "native_overlay": {
@@ -1240,6 +1240,38 @@
     "tools/qa/verify-xlsx-results.py": {
       "after": "d301cf5e646bbdd0d04c02f5af411701129ee608723ab94b921a5d92acf5cd56",
       "before": null
+    }
+  },
+  "reviewed_xlsx_document_root_delta": {
+    "tools/qa/test-native-lane.py": {
+      "after": "bbe5d4991804e2bd40908eda83306568809df96c68458ece2244ce971619e298",
+      "before": "00c164b7af84d7e8cb41493b8c0beecf79ad13dd2dc21797dad6dc7edf7377a5"
+    },
+    "tools/web-assets/candidate/ASSET-SHA256SUMS": {
+      "after": "9372ed52a57a09c29a93da2eb2fe9ae4497b835c0f8b06a6a18ebbf63ce26630",
+      "before": "c29835551951644cff77d71ac47ebe4d2d2b4112ef1491b3b1babebac67eea29"
+    },
+    "tools/web-assets/candidate/README.md": {
+      "after": "5fa75736ba07cfd9f09e6231cd6ddff5cc69b0a78be6fdb08cc4648f71c67948",
+      "before": "cd0bf383a284e085306a3d20303afba42e4bf570b935d295ae0bee2ccf6efea3"
+    },
+    "tools/web-assets/candidate/SOURCE-MANIFEST.json": {
+      "after": "0fa687444cf11d0dd1c2cb94599ff41de83599110d929b390a63b45ca96161e9",
+      "before": "91c274609a97ae891300958fd931d796f274a5e788f1c6c6fbde818c788f423c"
+    },
+    "tools/web-assets/candidate/build-candidate.sh": {
+      "after": "4166b18c43b3e89f5e9ba96a4b374f67c3562b68103d96d738bee1e188f3bef8",
+      "before": "5baa3a3dfe6f21e5e294fd3631ff10a000d80bbf4f3c0c8df8704b900028dff1"
+    },
+    "tools/web-assets/candidate/sheet-short-height.css": {
+      "after": "594869883801740fb9c145b59791506ed8801b3c079159817c7b86140abb4589",
+      "before": "1a7ba4a26a84a4f30517d5615e47669d94303e9bea6fd817918df3ae3e77f879"
+    }
+  },
+  "reviewed_xlsx_document_root_output_delta": {
+    "sheet/assets/index-BtshtH98.css": {
+      "after": "d3a1e7beb3da09a62fe211159a328264eecc5fbfd16f07374d9edcb470d3d67c",
+      "before": "325e55e62e4560e79563b1fd9947bc6341f9565f5c9e51cb3371f87c8efdca89"
     }
   },
   "reviewed_xlsx_phase_timeout_delta": {
