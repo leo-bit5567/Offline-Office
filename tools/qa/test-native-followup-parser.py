@@ -60,6 +60,23 @@ class Gate(unittest.TestCase):
     self.assertEqual(partial['protocol'],'VALID_PREFIX');self.assertNotEqual(partial['result'],'PASS')
     self.assertEqual(partial['cases'][n]['reason'],'UI_NODE_STALE');m.validate_summary(partial,k)
     self.reject(k,full(k).replace(trace(k,n,'STAGE',stage),'',1))
+ def test_epub_field_diagnostics_failure_only(self):
+  k=m.FORMAT;n='actualEpub3RtlReadEditSaveCopyReopen';seq=m.SEQUENCES[k][n]
+  for stage in m.EPUB_FIELD_STAGES:
+   i=seq.index(stage);prefix=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])
+   for reason in m.EPUB_FIELD_REASONS:
+    raw=prefix+trace(k,n,'FAIL',stage,reason)+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':reason});m.validate_summary(result,k)
+    partial=m.diagnose(raw.removesuffix(bundle({'class':k,'test':n},-2)),len(m.SEQUENCES[k]),k);m.validate_summary(partial,k)
+    self.reject(k,full(k).replace(trace(k,n,'PASS','COMPLETE'),trace(k,n,'PASS','COMPLETE',reason),1))
+    invalid=prefix+trace(k,n,'FAIL','FORMAT_EDIT',reason)+bundle({'class':k,'test':n},-2)
+    self.assertEqual(m.diagnose(invalid,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+  for wrong in (m.FORMAT,m.NOTEBOOK,m.DOCX,m.SAF):
+   case=next(iter(m.SEQUENCES[wrong]));stage=m.SEQUENCES[wrong][case][0]
+   for reason in m.EPUB_FIELD_REASONS:
+    raw=bundle({'class':wrong,'test':case},1)+trace(wrong,case,'BEGIN',stage)+trace(wrong,case,'FAIL',stage,reason)+bundle({'class':wrong,'test':case},-2)
+    self.assertEqual(m.diagnose(raw,len(m.SEQUENCES[wrong]),wrong)['protocol'],'INVALID')
  def test_epub_refusal_diagnostics_exact_scope(self):
   k=m.FORMAT;n='actualEpub2AndDrmRefused';seq=m.SEQUENCES[k][n]
   for stage in m.EPUB_REFUSAL_STAGES:
@@ -91,6 +108,24 @@ class Gate(unittest.TestCase):
    first,second=stages[:2];raw=full(k)
    left=trace(k,n,'STAGE',first);right=trace(k,n,'STAGE',second)
    self.reject(k,raw.replace(left+right,right+left,1))
+ def test_notebook_picker_finite_reasons_are_scoped_failure_only(self):
+  k=m.NOTEBOOK;n='actualImportedEditableCopyKeepsOriginalAndExportsNew';seq=m.SEQUENCES[k][n]
+  for stage in m.NB_PICKER_STAGES:
+   i=seq.index(stage)
+   prefix=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])
+   for reason in m.NB_PICKER_REASONS:
+    raw=prefix+trace(k,n,'FAIL',stage,reason)+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':reason});self.assertNotEqual(result['result'],'PASS')
+    partial=m.diagnose(raw.removesuffix(bundle({'class':k,'test':n},-2)),len(m.SEQUENCES[k]),k)
+    m.validate_summary(partial,k);self.assertEqual(partial['cases'][n]['reason'],reason)
+    wrong=raw.replace(trace(k,n,'FAIL',stage,reason),trace(k,n,'FAIL',seq[i-1],reason),1)
+    self.assertEqual(m.diagnose(wrong,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+    other=m.FORMAT;nn=next(iter(m.SEQUENCES[other]));ss=m.SEQUENCES[other][nn]
+    wrong=bundle({'class':other,'test':nn},1)+trace(other,nn,'BEGIN',ss[0])+trace(other,nn,'FAIL',ss[0],reason)+bundle({'class':other,'test':nn},-2)
+    self.assertEqual(m.diagnose(wrong,len(m.SEQUENCES[other]),other)['protocol'],'INVALID')
+  bad=raw.replace(reason,'NB_PICKER_UNKNOWN');self.assertEqual(m.diagnose(bad,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+
  def test_notebook_home_finite_reasons_are_failure_only(self):
   k=m.NOTEBOOK;n=next(iter(m.SEQUENCES[k]));seq=m.SEQUENCES[k][n];i=seq.index('NATIVE_HOME')
   for reason in m.NB_HOME_REASONS:

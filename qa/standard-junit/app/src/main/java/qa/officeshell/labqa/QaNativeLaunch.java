@@ -18,6 +18,29 @@ final class QaNativeLaunch {
   while(SystemClock.elapsedRealtime()<end){if(grant(ControlProvider.BASE,Intent.FLAG_GRANT_READ_URI_PERMISSION)&&grant(nested,Intent.FLAG_GRANT_READ_URI_PERMISSION))return;SystemClock.sleep(100);}QaTrace.require(false,SAF_CONTROL_GRANT_MISSING);
  }
  void home(){Intent i=d.ctx.getPackageManager().getLaunchIntentForPackage(DocxSmokeTest.APP);QaTrace.require(i!=null&&i.getComponent()!=null&&DocxSmokeTest.APP.equals(i.getComponent().getPackageName())&&Intent.ACTION_MAIN.equals(i.getAction())&&i.getData()==null,LAUNCH_FAILED);d.ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+ /** On the existing normal-launch timeout only, classify actual candidate
+  * lifecycle/window focus separately from UIAutomator foreground. No launch,
+  * focus, dismissal, or retry is authorized by any diagnostic. */
+ QaTrace.Reason homeForegroundReason(){
+  String before=d.device.getCurrentPackageName();
+  if(DocxSmokeTest.APP.equals(before))return NB_HOME_LAUNCH_FOREGROUND_CHANGED;
+  AtomicReference<QaTrace.Reason> observed=new AtomicReference<>();CountDownLatch done=new CountDownLatch(1);
+  new Handler(Looper.getMainLooper()).post(()->{
+   try{
+    int candidates=0;boolean focused=false;
+    for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+     if(DocxSmokeTest.APP.equals(a.getPackageName())&&"org.example.officeshell.MainActivity".equals(a.getClass().getName())){candidates++;focused|=a.hasWindowFocus();}
+    }
+    observed.set(candidates>1?NB_HOME_LAUNCH_RESUMED_AMBIGUOUS:candidates==1?
+     (focused?NB_HOME_LAUNCH_RESUMED_FOCUS_FOREIGN:NB_HOME_LAUNCH_RESUMED_NO_FOCUS):
+     ("qa.officeshell.labqa.junit".equals(before)?NB_HOME_LAUNCH_HARNESS_FOREGROUND:NB_HOME_LAUNCH_OTHER_FOREGROUND));
+   }catch(RuntimeException refused){observed.set(NB_HOME_LAUNCH_LIFECYCLE_UNAVAILABLE);}finally{done.countDown();}
+  });
+  try{if(!done.await(2,TimeUnit.SECONDS))return NB_HOME_LAUNCH_LIFECYCLE_UNAVAILABLE;}
+  catch(InterruptedException interrupted){Thread.currentThread().interrupt();return NB_HOME_LAUNCH_LIFECYCLE_UNAVAILABLE;}
+  if(!Objects.equals(before,d.device.getCurrentPackageName()))return NB_HOME_LAUNCH_FOREGROUND_CHANGED;
+  return observed.get()==null?NB_HOME_LAUNCH_LIFECYCLE_UNAVAILABLE:observed.get();
+ }
  private Intent actual(Uri expected){long end=SystemClock.elapsedRealtime()+30000;while(SystemClock.elapsedRealtime()<end){AtomicReference<Intent> a=new AtomicReference<>();d.instr.runOnMainSync(()->{for(Activity x:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){if(!DocxSmokeTest.APP.equals(x.getPackageName())||!"org.example.officeshell.MainActivity".equals(x.getClass().getName()))continue;QaTrace.require(a.get()==null,LAUNCH_FAILED);a.set(new Intent(x.getIntent()));}});Intent i=a.get();if(i!=null&&Intent.ACTION_VIEW.equals(i.getAction())&&expected.equals(i.getData())&&DocxSmokeTest.APP.equals(d.device.getCurrentPackageName()))return i;SystemClock.sleep(150);}QaTrace.require(false,LAUNCH_FAILED);return null;}
  byte[] read(Uri u)throws IOException{try(InputStream in=d.ctx.getContentResolver().openInputStream(u)){if(in==null)throw new IOException("Synthetic source unavailable");return FormatIndependent.read(in,16*1024*1024);}}
  void format(String id,byte[] expectedOutput)throws Exception{

@@ -58,6 +58,37 @@ final class QaNotebookHomePolicy {
         }
         return prefix+"ROOT_ABSENT";
     }
+    enum PickerChoice { ROOT, DRAWER,
+        NB_PICKER_FOREGROUND_CHANGED, NB_PICKER_LIST_AMBIGUOUS, NB_PICKER_LIST_DISABLED, NB_PICKER_LIST_OFFSCREEN,
+        NB_PICKER_LIST_ABSENT_AFTER_DRAWER, NB_PICKER_ROOT_ABSENT, NB_PICKER_ROOT_AMBIGUOUS,
+        NB_PICKER_ROOT_GEOMETRY, NB_PICKER_ROOT_DISABLED, NB_PICKER_ROOT_NO_ACTION, NB_PICKER_DRAWER_ABSENT,
+        NB_PICKER_DRAWER_AMBIGUOUS, NB_PICKER_DRAWER_GEOMETRY, NB_PICKER_DRAWER_DISABLED, NB_PICKER_DRAWER_NO_ACTION }
+    // Root list presence is the boundary: never escape an open drawer to tap
+    // another control when its root is missing, and never open a drawer twice.
+    static PickerChoice pickerChoice(boolean foreground,boolean drawerUsed,State list,State root,State drawer){
+        if(!foreground)return PickerChoice.NB_PICKER_FOREGROUND_CHANGED;
+        if(list==State.AMBIGUOUS)return PickerChoice.NB_PICKER_LIST_AMBIGUOUS;
+        if(list==State.READY){
+            if(root==State.READY)return PickerChoice.ROOT;
+            if(root==State.ABSENT)return PickerChoice.NB_PICKER_ROOT_ABSENT;
+            if(root==State.AMBIGUOUS)return PickerChoice.NB_PICKER_ROOT_AMBIGUOUS;
+            if(root==State.BAD_GEOMETRY)return PickerChoice.NB_PICKER_ROOT_GEOMETRY;
+            if(root==State.NOT_CLICKABLE||root==State.BAD_CHILD||root==State.BAD_LABEL)return PickerChoice.NB_PICKER_ROOT_NO_ACTION;
+            return PickerChoice.NB_PICKER_ROOT_DISABLED;
+        }
+        if(list==State.BAD_GEOMETRY)return PickerChoice.NB_PICKER_LIST_OFFSCREEN;
+        if(list!=State.ABSENT)return PickerChoice.NB_PICKER_LIST_DISABLED;
+        if(drawerUsed)return PickerChoice.NB_PICKER_LIST_ABSENT_AFTER_DRAWER;
+        if(drawer==State.READY)return PickerChoice.DRAWER;
+        if(drawer==State.ABSENT)return PickerChoice.NB_PICKER_DRAWER_ABSENT;
+        if(drawer==State.AMBIGUOUS)return PickerChoice.NB_PICKER_DRAWER_AMBIGUOUS;
+        if(drawer==State.BAD_GEOMETRY)return PickerChoice.NB_PICKER_DRAWER_GEOMETRY;
+        if(drawer==State.NOT_CLICKABLE||drawer==State.BAD_CHILD||drawer==State.BAD_LABEL)return PickerChoice.NB_PICKER_DRAWER_NO_ACTION;
+        return PickerChoice.NB_PICKER_DRAWER_DISABLED;
+    }
+    static boolean samePickerAction(PickerChoice before,PickerChoice after,boolean sameBounds,boolean sameScope){
+        return before==after&&(before==PickerChoice.ROOT||before==PickerChoice.DRAWER)&&sameBounds&&sameScope;
+    }
     static boolean exactLabelAncestor(int depth,boolean samePackage,boolean labelContained,boolean boundaryContained,
                                       boolean clickable,boolean enabled,boolean isBoundary){
         return depth>=0&&depth<=3&&samePackage&&labelContained&&boundaryContained&&clickable&&enabled&&!isBoundary;

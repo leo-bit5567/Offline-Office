@@ -223,6 +223,7 @@ public final class NotebookUiTest {
         }
         // Fixed enum-only failure; prefix reports whether the sole action
         // was attempted and identifies the last exact predicate that blocked.
+        if(!attempted&&!last.foreground)QaTrace.require(false,nativeLaunch.homeForegroundReason());
         QaTrace.require(false,QaTrace.Reason.valueOf(QaNotebookHomePolicy.terminal(last,attempted,freshChanged)));
     }
     private UiObject2 visible(BySelector selector,long timeout){
@@ -364,23 +365,6 @@ public final class NotebookUiTest {
         Uri u=Uri.withAppendedPath(Uri.withAppendedPath(ControlProvider.BASE,"notebook-output"),id);
         try(InputStream in=app.getContentResolver().openInputStream(u)){assertNotNull(in);return NotebookIndependent.read(in);}
     }
-    private String pickerRoot(){
-        Set<String> possible=new HashSet<>(Arrays.asList("com.android.documentsui","com.google.android.documentsui"));
-        long end=SystemClock.uptimeMillis()+WAIT;
-        do{
-            String pkg=device.getCurrentPackageName();
-            if(possible.contains(pkg)){
-                UiObject2 root=device.wait(Until.findObject(By.pkg(pkg).text(NotebookOutputProvider.TITLE)),3000);
-                if(root==null){
-                    UiObject2 drawer=device.wait(Until.findObject(By.pkg(pkg).desc("Open navigation drawer")),3000);
-                    if(drawer==null)drawer=visible(By.pkg(pkg).desc("Show roots"),5000);
-                    drawer.click();root=visible(By.pkg(pkg).text(NotebookOutputProvider.TITLE),WAIT);
-                }root.click();return pkg;
-            }
-            SystemClock.sleep(200);
-        }while(SystemClock.uptimeMillis()<end);
-        throw new AssertionError("Actual system DocumentsUI not foreground");
-    }
     // Export actions use a freshly observed unique visible node. During lookup
     // only, stale observations can be discarded within the original time bound.
     // Once an action is attempted, never catch/retry it: its effect is uncertain.
@@ -399,49 +383,135 @@ public final class NotebookUiTest {
         }while(SystemClock.uptimeMillis()<end);
         QaTrace.require(false,missing);return null;
     }
-    private static boolean shownEnabled(UiObject2 node){
-        Rect bounds=node.getVisibleBounds();return bounds.width()>0&&bounds.height()>0&&node.isEnabled();
+    // Android 15 DocumentsUI item_root.xml binds the root label to
+    // android:id/title inside fragment_roots.xml's roots_list. A matching
+    // document or toolbar title must NEVER authorize a root selection.
+    private static final Set<String> PICKER_PACKAGES=Set.of("com.android.documentsui","com.google.android.documentsui");
+    private static final java.util.regex.Pattern ROOT_LIST_ID=java.util.regex.Pattern.compile("(?:com\\.android\\.documentsui|com\\.google\\.android\\.documentsui):id/roots_list");
+
+    private static final class PickerWitness {
+        final QaNotebookHomePolicy.PickerChoice action;final UiObject2 node;final Rect bounds,scope,labelBounds;
+        final QaTrace.Reason reason;
+        PickerWitness(QaNotebookHomePolicy.PickerChoice a,UiObject2 n,Rect b,Rect sc,Rect lb,QaTrace.Reason r){action=a;node=n;bounds=b;scope=sc;labelBounds=lb;reason=r;}
+        static PickerWitness fail(QaTrace.Reason r){return new PickerWitness(null,null,null,null,null,r);}
+        boolean same(PickerWitness other){return node!=null&&other.node!=null&&QaNotebookHomePolicy.samePickerAction(action,other.action,bounds.equals(other.bounds)&&labelBounds.equals(other.labelBounds),scope.equals(other.scope));}
     }
-    private String exportPickerRoot(){
-        Set<String> allowed=Set.of("com.android.documentsui","com.google.android.documentsui");
+    private static QaNotebookHomePolicy.State pickerState(List<UiObject2> matches,Rect scope){
+        if(matches.isEmpty())return QaNotebookHomePolicy.State.ABSENT;
+        if(matches.size()!=1)return QaNotebookHomePolicy.State.AMBIGUOUS;
+        UiObject2 n=matches.get(0);
+        if(!inside(n.getVisibleBounds(),scope))return QaNotebookHomePolicy.State.BAD_GEOMETRY;
+        return n.isEnabled()?QaNotebookHomePolicy.State.READY:QaNotebookHomePolicy.State.DISABLED;
+    }
+    private static final class PickerControl {
+        final QaNotebookHomePolicy.State state;final UiObject2 action;final Rect labelBounds;
+        PickerControl(QaNotebookHomePolicy.State s,UiObject2 a,Rect b){state=s;action=a;labelBounds=b;}
+        static PickerControl no(QaNotebookHomePolicy.State s){return new PickerControl(s,null,null);}
+    }
+    // Android's AbsListView exposes ACTION_CLICK on enabled actionable list
+    // items; RootsFragment registers an item click listener. Therefore resolve
+    // an exact passive root title to its nearest real row action. Do not tap the
+    // entire list, an ancestor escaping the row scope, or a different root.
+    private PickerControl pickerControl(String pkg,List<UiObject2> matches,Rect scope,boolean root){
+        QaNotebookHomePolicy.State state=pickerState(matches,scope);
+        if(state!=QaNotebookHomePolicy.State.READY&&state!=QaNotebookHomePolicy.State.DISABLED)return PickerControl.no(state);
+        UiObject2 label=matches.get(0);Rect labelBounds=label.getVisibleBounds();
+        UiObject2 node=label;
+        for(int depth=0;node!=null&&depth<=3;depth++,node=node.getParent()){
+            Rect bounds=node.getVisibleBounds();
+            if(!pkg.equals(node.getApplicationPackage())||!inside(bounds,scope)||!inside(labelBounds,bounds)||bounds.equals(scope))return PickerControl.no(QaNotebookHomePolicy.State.BAD_CHILD);
+            if(node.isClickable()){
+                if(!node.isEnabled())return PickerControl.no(QaNotebookHomePolicy.State.DISABLED);
+                if(depth>0){
+                    List<UiObject2> owned=root?node.findObjects(By.pkg(pkg).res("android:id/title")):node.findObjects(By.pkg(pkg).desc(label.getContentDescription()));
+                    if(!root){
+                        // Refuse a common ancestor containing both accepted
+                        // drawer descriptions, even if only one label matched.
+                        List<UiObject2> all=new ArrayList<>(node.findObjects(By.pkg(pkg).desc("Open navigation drawer")));
+                        all.addAll(node.findObjects(By.pkg(pkg).desc("Show roots")));
+                        if(all.size()!=1)return PickerControl.no(QaNotebookHomePolicy.State.BAD_CHILD);
+                    }
+                    if(owned.size()!=1||!labelBounds.equals(owned.get(0).getVisibleBounds())||
+                        (root&&!NotebookOutputProvider.TITLE.equals(owned.get(0).getText())))return PickerControl.no(QaNotebookHomePolicy.State.BAD_CHILD);
+                }
+                return new PickerControl(QaNotebookHomePolicy.State.READY,node,new Rect(labelBounds));
+            }
+            if(depth==3)break;
+        }
+        return PickerControl.no(QaNotebookHomePolicy.State.NOT_CLICKABLE);
+    }
+    private PickerWitness observePicker(String pkg,boolean drawerUsed){
+        if(!pkg.equals(device.getCurrentPackageName()))return PickerWitness.fail(NB_PICKER_FOREGROUND_CHANGED);
+        try{
+            Rect screen=new Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight());
+            List<UiObject2> lists=device.findObjects(By.pkg(pkg).res(ROOT_LIST_ID));
+            QaNotebookHomePolicy.State listState=pickerState(lists,screen);
+            List<UiObject2> roots=new ArrayList<>(),drawers=new ArrayList<>();
+            Rect scope=screen;
+            if(listState==QaNotebookHomePolicy.State.READY){
+                UiObject2 list=lists.get(0);scope=list.getVisibleBounds();
+                roots=list.findObjects(By.pkg(pkg).res("android:id/title").text(NotebookOutputProvider.TITLE));
+            }else if(listState==QaNotebookHomePolicy.State.ABSENT&&!drawerUsed){
+                drawers.addAll(device.findObjects(By.pkg(pkg).desc("Open navigation drawer")));
+                drawers.addAll(device.findObjects(By.pkg(pkg).desc("Show roots")));
+            }
+            PickerControl rootAction=pickerControl(pkg,roots,scope,true),drawerAction=pickerControl(pkg,drawers,screen,false);
+            QaNotebookHomePolicy.PickerChoice choice=QaNotebookHomePolicy.pickerChoice(pkg.equals(device.getCurrentPackageName()),drawerUsed,listState,rootAction.state,drawerAction.state);
+            if(choice!=QaNotebookHomePolicy.PickerChoice.ROOT&&choice!=QaNotebookHomePolicy.PickerChoice.DRAWER)return PickerWitness.fail(QaTrace.Reason.valueOf(choice.name()));
+            PickerControl selected=choice==QaNotebookHomePolicy.PickerChoice.ROOT?rootAction:drawerAction;
+            UiObject2 node=selected.action;
+            if(!pkg.equals(node.getApplicationPackage())||!pkg.equals(device.getCurrentPackageName()))return PickerWitness.fail(NB_PICKER_FOREGROUND_CHANGED);
+            return new PickerWitness(choice,node,new Rect(node.getVisibleBounds()),new Rect(scope),selected.labelBounds,NONE);
+        }catch(StaleObjectException stale){return PickerWitness.fail(NB_PICKER_STALE);}
+    }
+    private PickerWitness awaitPickerWitness(String pkg,boolean drawerUsed){
         long end=SystemClock.uptimeMillis()+WAIT;
-        String pkg=null;
+        QaTrace.Reason last=NB_PICKER_STALE;
         do{
-            String actual=device.getCurrentPackageName();
-            if(actual!=null&&allowed.contains(actual)){pkg=actual;break;}
+            PickerWitness before=observePicker(pkg,drawerUsed);last=before.reason;
+            if(before.node!=null){
+                PickerWitness fresh=observePicker(pkg,drawerUsed);
+                if(before.same(fresh)&&pkg.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end)return fresh;
+                last=fresh.reason==NONE?NB_PICKER_FRESH_CHANGED:fresh.reason;
+            }
             SystemClock.sleep(150);
         }while(SystemClock.uptimeMillis()<end);
-        QaTrace.require(pkg!=null,PICKER_ROOT_MISSING);
-        // Picker may take time to settle after foreground transition. Only
-        // observations can be retried; one root or one drawer is chosen.
-        UiObject2 root=null,drawer=null;
-        long choiceEnd=SystemClock.uptimeMillis()+WAIT;
+        QaTrace.require(false,last);return null;
+    }
+    private void pickerTap(String pkg,PickerWitness selected,boolean drawerUsed){
+        // Revalidate the fresh witness and perform exactly one action. Never
+        // retry a tap: its effect may already have happened.
+        try{
+            PickerWitness fresh=observePicker(pkg,drawerUsed);
+            QaTrace.require(selected.same(fresh)&&pkg.equals(device.getCurrentPackageName())&&pkg.equals(fresh.node.getApplicationPackage())&&fresh.node.isEnabled()&&fresh.node.isClickable()&&fresh.bounds.equals(fresh.node.getVisibleBounds()),NB_PICKER_FRESH_CHANGED);
+            fresh.node.click();
+        }catch(StaleObjectException stale){QaTrace.require(false,NB_PICKER_ACTION_STALE);}
+    }
+    private String pickerRoot(){
+        long end=SystemClock.uptimeMillis()+WAIT;
+        String pkg=null;
+        QaTrace.Reason last=NB_PICKER_FOREGROUND_OTHER;
         do{
-            if(pkg.equals(device.getCurrentPackageName()))try{
-                List<UiObject2> roots=device.findObjects(By.pkg(pkg).text(NotebookOutputProvider.TITLE));
-                if(roots.size()==1&&shownEnabled(roots.get(0)))root=roots.get(0);
-                else if(roots.isEmpty()){
-                    List<UiObject2> choices=new ArrayList<>(device.findObjects(By.pkg(pkg).desc("Open navigation drawer")));
-                    choices.addAll(device.findObjects(By.pkg(pkg).desc("Show roots")));
-                    if(choices.size()==1&&shownEnabled(choices.get(0)))drawer=choices.get(0);
-                }
-            }catch(StaleObjectException stale){root=null;drawer=null;}
-            if(root!=null||drawer!=null)break;
+            String actual=device.getCurrentPackageName();
+            if(actual!=null&&PICKER_PACKAGES.contains(actual)){pkg=actual;break;}
+            last=APP.equals(actual)?NB_PICKER_FOREGROUND_APP:NB_PICKER_FOREGROUND_OTHER;
             SystemClock.sleep(150);
-        }while(SystemClock.uptimeMillis()<choiceEnd);
-        if(root==null){
-            QaTrace.require(drawer!=null&&pkg.equals(device.getCurrentPackageName()),PICKER_ROOT_MISSING);
-            drawer.click();
-            root=freshExportControl(pkg,By.pkg(pkg).text(NotebookOutputProvider.TITLE),WAIT,PICKER_ROOT_MISSING);
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(pkg!=null,last);
+        PickerWitness selected=awaitPickerWitness(pkg,false);
+        boolean drawerUsed=selected.action==QaNotebookHomePolicy.PickerChoice.DRAWER;
+        if(drawerUsed){
+            pickerTap(pkg,selected,false);
+            selected=awaitPickerWitness(pkg,true);
         }
-        QaTrace.require(pkg.equals(device.getCurrentPackageName()),PICKER_ROOT_MISSING);
-        root.click();
+        QaTrace.require(selected.action==QaNotebookHomePolicy.PickerChoice.ROOT,NB_PICKER_LIST_ABSENT_AFTER_DRAWER);
+        pickerTap(pkg,selected,drawerUsed);
         return pkg;
     }
     private Export export(Saved expected,String name)throws Exception{
         trace.stage(NB_EXPORT_CONTROL);Set<String> before=outputs();
         trace.stage(NB_EXPORT_OPEN);freshExportControl(APP,By.pkg(APP).text("Save copy"),WAIT,CONTROL_MISSING).click();
-        trace.stage(NB_EXPORT_PICKER_ROOT);String pkg=exportPickerRoot();
+        trace.stage(NB_EXPORT_PICKER_ROOT);String pkg=pickerRoot();
         // Exact fresh file name; provider only creates new UUIDs for ONB copies.
         trace.stage(NB_EXPORT_FILENAME);
         UiObject2 filename=freshExportControl(pkg,By.pkg(pkg).clazz("android.widget.EditText"),WAIT,CONTROL_MISSING);

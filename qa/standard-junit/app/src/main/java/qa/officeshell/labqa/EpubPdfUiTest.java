@@ -293,19 +293,84 @@ public final class EpubPdfUiTest {
             fresh.object.click(); // exactly one attempted input; no retry
         }catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.UI_NODE_STALE);}
     }
+    // Replacement is the next OutlinedTextField in the same lazy authoring
+    // item. Entering the first value can recompose both fields and resize
+    // the IME viewport. A previously located element is not an input receipt.
+    private EpubNode awaitEpubInput(String label){
+        long end=SystemClock.uptimeMillis()+WAIT;int down=0,up=0;boolean reverse=false;
+        QaTrace.Reason last=QaTrace.Reason.CONTROL_MISSING;
+        while(SystemClock.uptimeMillis()<end){
+            EpubNode scroll=null;
+            try{
+                EpubNode first=epubFieldNode(label);
+                if(first.object!=null){
+                    SystemClock.sleep(200);
+                    EpubNode fresh=epubFieldNode(label);
+                    if(fresh.object!=null&&first.bounds.equals(fresh.bounds)&&APP.equals(device.getCurrentPackageName())&&
+                            APP.equals(fresh.object.getApplicationPackage())&&EPUB_FIELD.equals(fresh.object.getClassName())&&
+                            fresh.object.isEnabled()&&fresh.bounds.equals(fresh.object.getVisibleBounds())&&SystemClock.uptimeMillis()<end)return fresh;
+                    last=QaTrace.Reason.CONTROL_LABEL;
+                }else if(first.ambiguous)last=QaTrace.Reason.CONTROL_LABEL;
+                else if(first.disabled)last=QaTrace.Reason.CONTROL_DISABLED;
+                else{
+                    // Wait for another missing observation before any search
+                    // gesture; don't scroll on a transient IME/layout change.
+                    last=QaTrace.Reason.CONTROL_MISSING;
+                    SystemClock.sleep(200);
+                    EpubNode next=epubFieldNode(label);
+                    if(next.object==null&&!next.ambiguous&&!next.disabled&&
+                            ((!reverse&&down<8)||(reverse&&up<8))){
+                        EpubNode a=epubScrollPane(EPUB_EDITOR),b=epubScrollPane(EPUB_EDITOR);
+                        if(a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&APP.equals(device.getCurrentPackageName())&&
+                                b.object.isScrollable()&&b.bounds.equals(b.object.getVisibleBounds()))scroll=b;
+                    }
+                }
+            }catch(StaleObjectException stale){
+                // All operations in this block are observations only.
+                last=QaTrace.Reason.EPUB_FIELD_PREINPUT_STALE;scroll=null;
+            }
+            if(scroll!=null&&SystemClock.uptimeMillis()<end){
+                final boolean more;
+                try{more=scroll.object.scroll(reverse?Direction.UP:Direction.DOWN,.75f);}
+                catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_SCROLL_ATTEMPT_STALE);return EpubNode.missing();}
+                if(reverse)up++;else down++;
+                if(!reverse&&(!more||down>=8))reverse=true;
+                else if(reverse&&!more)up=8;
+            }
+            SystemClock.sleep(150);
+        }
+        QaTrace.require(false,last);return EpubNode.missing();
+    }
     private void epubField(String label,String value){
-        EpubNode n=awaitEpubNode(()->epubFieldNode(label),EPUB_EDITOR,true);
-        QaTrace.require(APP.equals(device.getCurrentPackageName())&&APP.equals(n.object.getApplicationPackage())&&
-                EPUB_FIELD.equals(n.object.getClassName())&&n.object.isEnabled()&&n.bounds.equals(n.object.getVisibleBounds()),QaTrace.Reason.CONTROL_LABEL);
-        n.object.setText(value);
-        // Verify the exact value in a real editable field, not a document
-        // paragraph or aggregate containing the string.
-        awaitEpubNode(()->{
-            EpubNode root=epubRoot(EPUB_EDITOR);if(root.object==null)return root;
-            EpubNode field=epubNode(root.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD).text(value)),false,root.bounds);
-            if(field.object!=null&&!field.object.isEnabled())return new EpubNode(null,null,false,true);
-            return field;
-        },null,false);
+        EpubNode n=awaitEpubInput(label);
+        // Preflight getters already ran inside the bounded, read-only retry
+        // loop. No extra throwable getters between that witness and input.
+        // Even a stale exception *inside* setText cannot certify no action.
+        try{n.object.setText(value);}
+        catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_INPUT_ATTEMPT_STALE);return;}
+        // Verify exact value in a real editable field, never a paragraph.
+        // Reacquiring this witness is observation only; setText is not retried.
+        long end=SystemClock.uptimeMillis()+WAIT;
+        QaTrace.Reason last=QaTrace.Reason.CONTROL_MISSING;
+        while(SystemClock.uptimeMillis()<end){
+            try{
+                EpubNode first=epubFieldValue(value),fresh=epubFieldValue(value);
+                if(first.object!=null&&fresh.object!=null&&first.bounds.equals(fresh.bounds)&&APP.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end)return;
+                last=first.ambiguous||fresh.ambiguous?QaTrace.Reason.CONTROL_LABEL:
+                        first.disabled||fresh.disabled?QaTrace.Reason.CONTROL_DISABLED:QaTrace.Reason.CONTROL_MISSING;
+            }catch(StaleObjectException stale){last=QaTrace.Reason.EPUB_FIELD_VALUE_STALE;}
+            SystemClock.sleep(150);
+        }
+        QaTrace.require(false,last);
+    }
+    private EpubNode epubFieldValue(String value){
+        EpubNode root=epubRoot(EPUB_EDITOR);if(root.object==null)return root;
+        EpubNode exact=epubNode(root.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD).text(value)),false,root.bounds);
+        if(exact.object!=null&&!exact.object.isEnabled())return new EpubNode(null,null,false,true);
+        // Preserve the already exercised exact unique editable-value gate.
+        // The source label was established before input; floating label and
+        // IME recomposition need not preserve an identical AX node/bounds.
+        return exact;
     }
     private EpubNode epubTagged(EpubNode root,String tag,String label){
         if(root.object==null)return root;
@@ -436,13 +501,48 @@ public final class EpubPdfUiTest {
         }
         if(banner.ambiguous)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_BANNER_AMBIGUOUS);
         if(banner.object==null){
-            boolean mismatch=surface.retained()&&scope.object.getText()!=null&&scope.object.getText().startsWith("Could not open file:");
+            String own=surface.retained()?scope.object.getText():null;
             EpubNode other=epubVisibleNodes(scope.object.findObjects(By.pkg(APP).textStartsWith("Could not open file:")),scope.bounds);
-            if(mismatch||other.object!=null||other.ambiguous)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_OTHER_BANNER);
+            if(other.ambiguous)return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_BANNER_AMBIGUOUS);
+            String observed=own!=null&&own.startsWith("Could not open file:")?own:other.object!=null?other.object.getText():null;
+            if(observed!=null)return RefusalObservation.reject(epubOtherRefusal(observed,exact));
             return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_BANNER_MISSING);
         }
         if(!APP.equals(device.getCurrentPackageName()))return RefusalObservation.reject(QaTrace.Reason.EPUB_REFUSAL_FOREGROUND);
         return new RefusalObservation(banner,QaTrace.Reason.NONE);
+    }
+    // Fixed source-owned diagnostic buckets only. No document text,
+    // exception payload, filename, URI, or other banner is ever emitted.
+    // These are failure classifications, NOT alternative successful refusals.
+    private static QaTrace.Reason epubOtherRefusal(String observed,String exact){
+        if(observed.equals(exact)||observed.contains(exact))return QaTrace.Reason.EPUB_REFUSAL_EXPECTED_PROJECTION;
+        if(observed.equals("Could not open file: ")||observed.equals("Could not open file:"))return QaTrace.Reason.EPUB_REFUSAL_EMPTY_ERROR;
+        if(observed.equals("Could not open file: EPUB3 only"))return QaTrace.Reason.EPUB_REFUSAL_EARLIER_BANNER;
+        if(observed.equals("Could not open file: DRM/scripts/unsupported"))return QaTrace.Reason.EPUB_REFUSAL_OTHER_BANNER;
+        if(observed.equals("Could not open file: Another tab operation is pending")||
+                observed.equals("Could not open file: Tab checkpoint failed; current editor kept open")||
+                observed.equals("Could not open file: Private tabs unavailable; cannot safely open editable Office documents.")||
+                observed.equals("Could not open file: 20 private documents maximum. Discard confirmed old recovery or keep it and cancel.")||
+                observed.equals("Could not open file: Recovery session limit (20) reached; close/clean old private sessions after verified export")||
+                observed.equals("Could not open file: Recovery index already in use")||
+                observed.equals("Could not open file: Recovery session already open"))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_ERROR;
+        if(observed.equals("Could not open file: Cannot read selected document; grant may have expired")||
+                observed.equals("Could not open file: Document read stalled")||
+                observed.equals("Could not open file: Read failed")||
+                observed.equals("Could not open file: Provider and supplied file types disagree")||
+                observed.equals("Could not open file: File name and MIME type disagree")||
+                observed.equals("Could not open file: File exceeds 4 MiB limit")||
+                observed.equals("Could not open file: Document exceeds the supported size limit"))
+            return QaTrace.Reason.EPUB_REFUSAL_SOURCE_ERROR;
+        if(observed.equals("Could not open file: Unsafe ZIP")||
+                observed.equals("Could not open file: Compressed cap")||
+                observed.equals("Could not open file: Expanded entry cap")||
+                observed.equals("Could not open file: mimetype first/stored")||
+                observed.equals("Could not open file: ZIP expansion cap")||
+                observed.equals("Could not open file: EPUB compressed limit 4 MiB"))
+            return QaTrace.Reason.EPUB_REFUSAL_ZIP_ERROR;
+        return QaTrace.Reason.EPUB_REFUSAL_OTHER_BANNER;
     }
     private void epubRefusal(RefusalSurface surface,String reason){
         final String exact="Could not open file: "+reason;
@@ -519,6 +619,10 @@ public final class EpubPdfUiTest {
         trace.stage(FORMAT_REFUSAL_ONE);
         trace.stage(EPUB_REFUSAL_ONE_VISIBLE);epubRefusal(prior,"EPUB3 only");
         trace.stage(EPUB_REFUSAL_ONE_NOSAVE);epubNoSave(prior,"EPUB3 only");
+        // Preserve an independent first-case integrity gate even when the
+        // distinct second invalid package never displays its expected result.
+        assertArrayEquals(a,bytes("format-source","epub2.epub"));
+        assertArrayEquals(b,bytes("format-source","drm.epub"));assertEquals(before,outputs());
         trace.stage(FORMAT_REFUSAL_TWO);launch("drm.epub");
         trace.stage(EPUB_REFUSAL_TWO_VISIBLE);epubRefusal(prior,"DRM/scripts/unsupported");
         trace.stage(EPUB_REFUSAL_TWO_NOSAVE);epubNoSave(prior,"DRM/scripts/unsupported");

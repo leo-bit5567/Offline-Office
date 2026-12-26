@@ -69,6 +69,21 @@ public final class NotebookHomePolicyHostTest {
                     need(QaTrace.Reason.valueOf(code)!=null);
                 }
             }
+        // Exhaust every finite picker state; no duplicate, invalid, foreign,
+        // or post-drawer missing state can authorize a click.
+        for(boolean fg:new boolean[]{false,true})for(boolean used:new boolean[]{false,true})
+            for(QaNotebookHomePolicy.State list:QaNotebookHomePolicy.State.values())
+                for(QaNotebookHomePolicy.State root:QaNotebookHomePolicy.State.values())
+                    for(QaNotebookHomePolicy.State drawer:QaNotebookHomePolicy.State.values()){
+                        QaNotebookHomePolicy.PickerChoice c=QaNotebookHomePolicy.pickerChoice(fg,used,list,root,drawer);
+                        need((c==QaNotebookHomePolicy.PickerChoice.ROOT)==(fg&&list==R&&root==R));
+                        need((c==QaNotebookHomePolicy.PickerChoice.DRAWER)==(fg&&!used&&list==A&&drawer==R));
+                        if(c!=QaNotebookHomePolicy.PickerChoice.ROOT&&c!=QaNotebookHomePolicy.PickerChoice.DRAWER)need(QaTrace.Reason.valueOf(c.name())!=null);
+                    }
+        for(QaNotebookHomePolicy.PickerChoice a:QaNotebookHomePolicy.PickerChoice.values())
+            for(QaNotebookHomePolicy.PickerChoice b:QaNotebookHomePolicy.PickerChoice.values())
+                for(boolean bounds:new boolean[]{false,true})for(boolean scope:new boolean[]{false,true})
+                    need(QaNotebookHomePolicy.samePickerAction(a,b,bounds,scope)==(a==b&&bounds&&scope&&(a==QaNotebookHomePolicy.PickerChoice.ROOT||a==QaNotebookHomePolicy.PickerChoice.DRAWER)));
         System.out.println(checked+" exact notebook home policy assertions passed");
     }
 }

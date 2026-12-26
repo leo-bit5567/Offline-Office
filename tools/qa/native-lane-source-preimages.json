@@ -1031,7 +1031,7 @@
       "before": null
     },
     "host-test/NotebookHomePolicyHostTest.java": {
-      "after": "926a65269c656a5e0e9ccb3fc81edf3a18ca01b3e5ed5099ac00522e8309e78d",
+      "after": "743e5a7bbaefca83ca84bddb3c4cb8a891f68e4e45c65f5f173b6cb5ecf3c724",
       "before": null
     },
     "host-test/NotebookIndependentCheck.java": {
@@ -1051,7 +1051,7 @@
       "before": "8147cf94f623a10072374007e406974a1da33eafcf9006bb9e78b467f32e8795"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubPdfUiTest.java": {
-      "after": "720631952e83eb4010b4a461914b30da3b900863d83b95b5775b7f241c0702b7",
+      "after": "30ad8dd3cc37ce25d34f56bfb40edb38987a620e91c7cd6fb068c2aafbb4bf41",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/FormatIndependent.java": {
@@ -1075,7 +1075,7 @@
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookUiTest.java": {
-      "after": "07d68b4cc0ab991a59aa5a6f053be1bc94b2b18a6c6f5c1bfebd2495f4883828",
+      "after": "68a53e105e49df72d555493a12e317d31eb742ce5a24011eedf2a35aa2651926",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaLaunchProtocol.java": {
@@ -1083,11 +1083,11 @@
       "before": "38a107d577e731616814339a5be453fac161f69e9ce2493141305eafd6fc5693"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaNativeLaunch.java": {
-      "after": "1ffaef88e22e9c0c9e155e2753ab1eeb384ddcf7680c451909f6290b150d5409",
+      "after": "1ed0310285ea4d131f3a77ab1c88f98212101547d6d8cc444dbfef7b679094e7",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaNotebookHomePolicy.java": {
-      "after": "267e9ac5421da70ba04c5f5931e7dd643eb86e16601ae3fbf6a5b7cc3ac0c905",
+      "after": "36c395b59edc2e6c0aa9d1186c37afdb2682bf7f458121a1f9e315e7d279e59e",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaShellLaunch.java": {
@@ -1095,7 +1095,7 @@
       "before": "2dec33979ccb6fae4ca9bbb75b9e9429d0facae329d32c407e5a8330a659a114"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java": {
-      "after": "a4e7028fd7bae23b5f67e7a41bd704bce5d506297e83d080b1af7b59dc3e7646",
+      "after": "9a9d685326e8e19212a0df5df82b587c11f9551a818c8312aea4e4fda09f1818",
       "before": "1e915396c7c0f2da1b4a145330d0c06e3eda02e85ec30a26db95bcebba8fb5f1"
     },
     "tools/qa/NATIVE-FORMAT-FIXTURE-SHA256.json": {
@@ -1107,7 +1107,7 @@
       "before": null
     },
     "tools/qa/test-native-followup-parser.py": {
-      "after": "4df7d47d9ca3a0145e98d3be9c6f7cf9ff79166611f54f00945452a865749fd8",
+      "after": "b89f4c8cf6fbd93bd30089874188397a334200c81e50e7060c3c1916eee1d4f2",
       "before": null
     },
     "tools/qa/test-native-format-fixtures.py": {
@@ -1119,7 +1119,7 @@
       "before": null
     },
     "tools/qa/verify-instrumentation.py": {
-      "after": "1f03c403ab433d9950fecb9ac71f274684c6189d74ff40bae6506b45a6686d47",
+      "after": "9e4c305c5a9e9abda2e83f230b01ee52547cb859463aa4cf0d19ab2c985fda0b",
       "before": "1e2e01258e7be9b307e827f9147ac46946af39ba9001d1c7fe07f23cb67fd3e3"
     },
     "tools/qa/verify-native-format-fixtures.py": {
