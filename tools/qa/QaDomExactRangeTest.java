@@ -22,6 +22,63 @@ final class QaDomExactRangeTest {
         return QaDomExactRange.mapProof(w,leaf,axClip,iw,ih,vw,vh,scale,node,clip,glyphs,glyphs.size());
     }
     private static QaExactMarkerGeometry.Box read(Scanner s){return b(s.nextFloat(),s.nextFloat(),s.nextFloat(),s.nextFloat());}
+    private static QaDomExactRange.Decoded inline(QaExactMarkerGeometry.Box leaf,QaExactMarkerGeometry.Box clip,
+            QaExactMarkerGeometry.Box line,List<QaExactMarkerGeometry.Box> all,List<QaExactMarkerGeometry.Box> nodes,List<Integer> lengths,int at){
+        var w=b(0,0,525,525);var p=b(10,20.2f,180,27.8f);
+        return QaDomExactRange.mapInlineProof(w,leaf,w,200,200,200,200,2.625,p,clip,
+            all.subList(0,11),line,all,nodes,lengths,at,11);
+    }
+    private static QaColorMarkerGeometry.Pixels painted(int[][] points,int color){
+        return new QaColorMarkerGeometry.Pixels(){
+            public int width(){return 525;}public int height(){return 525;}
+            public void row(int y,int x,int n,int[] out){
+                java.util.Arrays.fill(out,0,n,0xffffffff);
+                for(int[] p:points)if(p[1]==y&&p[0]>=x&&p[0]<x+n)out[p[0]-x]=color;
+            }
+        };
+    }
+    private static void inlineControls(){
+        int length="EDIT-ME-001: replace this sentence.".length();var all=new ArrayList<QaExactMarkerGeometry.Box>();
+        for(int i=0;i<length;i++)all.add(b(12+4*i,20,16+4*i,28));
+        var line=b(12,20,12+4*length,28);
+        var leaf=b(20,40,500,100);var clip=b(5,20,190,100);
+        var proof=inline(leaf,clip,line,all,List.of(line),List.of(length),0);check(proof!=null&&proof.inline!=null);
+        check(proof.inline.same(proof.inline));
+        check(QaDomExactRange.windowRange(proof.hit,proof.inline).exact(proof.inline.extent));
+        check(QaDomExactRange.windowRange(proof.hit,null).exact(proof.hit.range));
+        check(inline(b(20,53,500,100),clip,line,all,List.of(line),List.of(length),0)==null);
+        check(inline(leaf,b(5,20.3f,190,100),line,all,List.of(line),List.of(length),0)==null);
+        check(inline(leaf,clip,b(12,20,12+4*length,29),all,List.of(line),List.of(length),0)==null);
+        check(inline(leaf,clip,line,all,List.of(line),List.of(length-1),0)==null);
+        check(inline(leaf,clip,line,all,List.of(line),List.of(length),1)==null);
+        var repeated=new ArrayList<QaExactMarkerGeometry.Box>(all);repeated.set(1,repeated.get(0));
+        check(inline(leaf,clip,line,repeated,List.of(line),List.of(length),0)==null);
+        var misplaced=new ArrayList<QaExactMarkerGeometry.Box>(all);misplaced.set(length-1,b(150,19,154,27));
+        check(inline(leaf,clip,line,misplaced,List.of(line),List.of(length),0)==null);
+        var suffixDuplicate=new ArrayList<QaExactMarkerGeometry.Box>(all);suffixDuplicate.set(length-1,suffixDuplicate.get(length-2));
+        check(inline(leaf,clip,line,suffixDuplicate,List.of(line),List.of(length),0)==null);
+        check(!QaDomExactRange.matchingMarker(0xfffffeff)); // faint near-white chroma alone cannot corroborate.
+        var altered=new ArrayList<QaExactMarkerGeometry.Box>(all);altered.set(length-1,b(12+4*(length-1),20,12+4*length-.1f,28));
+        var stale=inline(leaf,clip,line,altered,List.of(line),List.of(length),0);check(stale!=null&&!stale.inline.same(proof.inline));
+        int[][] points=new int[22][2];int i=0;
+        for(var g:proof.hit.characters){int x=(int)Math.ceil(g.l)+2,y=(int)Math.ceil(g.t)+3;points[i++]=new int[]{x,y};points[i++]=new int[]{x+1,y};}
+        check(QaDomExactRange.inlinePixels(painted(points,0xffd000a0),proof.hit,proof.inline)==DomRefusal.NONE);
+        check(QaDomExactRange.inlinePixels(painted(new int[0][0],0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_MISSING);
+        check(QaDomExactRange.inlinePixels(painted(points,0xff9020f0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_MISSING);
+        int[][] outside=java.util.Arrays.copyOf(points,23);
+        outside[22]=new int[]{(int)Math.floor(proof.inline.extent.l)-2,60};
+        check(QaDomExactRange.inlinePixels(painted(outside,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_OUTSIDE);
+        int[][] crossing=java.util.Arrays.copyOf(points,23);
+        crossing[22]=new int[]{40,52}; // center within line but full square crosses true clip at 52.5.
+        check(QaDomExactRange.pixelCenter(proof.inline.extent,40,52)&&!QaDomExactRange.pixelSquare(proof.inline.clip,40,52));
+        check(QaDomExactRange.inlinePixels(painted(crossing,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_CLIP);
+        int[][] beyondLeaf=java.util.Arrays.copyOf(points,23);beyondLeaf[22]=new int[]{19,60};
+        check(QaDomExactRange.inlinePixels(painted(beyondLeaf,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_AX);
+        // Non-clipping identity extent: center membership is exact, never expansion.
+        check(QaDomExactRange.pixelCenter(b(1.5f,1.5f,2.5f,2.5f),1,1));
+        check(!QaDomExactRange.pixelCenter(b(1.51f,1.5f,2.5f,2.5f),1,1));
+        check(!QaDomExactRange.pixelSquare(b(1.5f,1.5f,2.5f,2.5f),1,1));
+    }
     public static void main(String[] args)throws Exception{
         if(args.length==1&&args[0].equals("host")){
             try(Scanner s=new Scanner(System.in)){
@@ -40,12 +97,28 @@ final class QaDomExactRangeTest {
                 check(QaMarkerPixelEvidence.check(blank,hit,token)!=QaMarkerPixelEvidence.Code.CORROBORATED);
             }
         }else{
+            inlineControls();
             // 100x100 CSS maps to 263x263 physical pixels at calibrated density.
             QaExactMarkerGeometry.Box w=b(5,9,268,272),leaf=b(20,25,200,90),node=b(5,6,75,31),clip=b(0,0,100,100);
             List<QaExactMarkerGeometry.Box> chars=List.of(b(10,10,14,18),b(15,10,19,18),b(20,10,24,18));
             var h=map(w,leaf,w,100,100,100,100,2.625,node,clip,chars);check(h!=null);
             check(h.x==50&&h.y==46);
             check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_CLIPPED\"")==DomRefusal.DOM_GLYPH_CLIPPED);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_ANCESTOR_BOTH\"")==DomRefusal.DOM_GLYPH_ANCESTOR_BOTH);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_ANCESTOR_X\"")==DomRefusal.DOM_GLYPH_ANCESTOR_X);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_ANCESTOR_Y\"")==DomRefusal.DOM_GLYPH_ANCESTOR_Y);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_INVALID\"")==DomRefusal.DOM_GLYPH_INVALID);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_BOTH\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_BOTH);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_BOTTOM_FAR\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_BOTTOM_FAR);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_BOTTOM_NEAR\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_BOTTOM_NEAR);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_TOP_FAR\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_TOP_FAR);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_TOP_NEAR\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_TOP_NEAR);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_X\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_X);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_Y_FAR\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_Y_FAR);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_PARAGRAPH_Y_NEAR\"")==DomRefusal.DOM_GLYPH_PARAGRAPH_Y_NEAR);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_VIEWPORT_BOTH\"")==DomRefusal.DOM_GLYPH_VIEWPORT_BOTH);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_VIEWPORT_X\"")==DomRefusal.DOM_GLYPH_VIEWPORT_X);
+            check(QaDomExactRange.scriptRefusal("\"DOM_GLYPH_VIEWPORT_Y\"")==DomRefusal.DOM_GLYPH_VIEWPORT_Y);
             check(QaDomExactRange.scriptRefusal("\"DOM_HIT\"")==DomRefusal.DOM_HIT);
             check(QaDomExactRange.scriptRefusal("\"NATIVE_GLOBAL_FRAME\"")==null);
             check(QaDomExactRange.scriptRefusal("\"DOM_HIT private\"")==null);

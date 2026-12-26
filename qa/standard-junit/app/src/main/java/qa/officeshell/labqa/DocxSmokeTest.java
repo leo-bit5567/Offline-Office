@@ -274,11 +274,11 @@ public final class DocxSmokeTest {
                 if(attempt==0)firstDomCandidate=ax;
                 else if(firstDomCandidate!=null&&SystemClock.elapsedRealtime()<deadline){
                     domHit=QaCharacterMarkerLocator.proveDomStable(instr.getUiAutomation(),token,originalFixtureSha,firstDomCandidate,ax,deadline,domDiagnostic);
-                    domProof=domHit!=null&&SystemClock.elapsedRealtime()<deadline?"CORROBORATED":"REFUSED";
+                    domProof=domHit!=null&&SystemClock.elapsedRealtime()<deadline?(domDiagnostic.inlineCorroborated?"INLINE_CORROBORATED":"CORROBORATED"):"REFUSED";
                     if(domHit!=null&&domProof.equals("REFUSED"))domDiagnostic.reason=QaCharacterMarkerLocator.DomRefusal.DEADLINE;
                 }
             }
-            Log.i("OfflineOfficeMarker","QA_MARKER5 phase="+phase.name()+" ax="+ax.code.name()+
+            Log.i("OfflineOfficeMarker","QA_MARKER6 phase="+phase.name()+" ax="+ax.code.name()+
                 " color="+(color==null?"NOT_CHECKED":color.code.name())+
                 " ax_path="+ax.path.name()+" ax_pixels="+ax.pixel.name()+
                 " color_shape="+(color==null?"NOT_CHECKED":color.shape.name())+
@@ -288,7 +288,7 @@ public final class DocxSmokeTest {
             // Never resume an interaction after the accessibility state is unrestored or a
             // bounded worker may still be in flight, even if an earlier optional scan succeeded.
             if(unsafeAx(ax.code)||unsafeColor(color)||navigation.unsafe()){safeDiagnostic=false;break;}
-            if(domProof.equals("CORROBORATED")){if(SystemClock.elapsedRealtime()<deadline)return new MarkerPoint(domHit.x,domHit.y);safeDiagnostic=false;break;}
+            if(domProof.equals("CORROBORATED")||domProof.equals("INLINE_CORROBORATED")){if(SystemClock.elapsedRealtime()<deadline)return new MarkerPoint(domHit.x,domHit.y);safeDiagnostic=false;break;}
             if(domProof.equals("REFUSED")){safeDiagnostic=false;break;}
             finalObservation=SystemClock.elapsedRealtime();
             if(initial&&colorEligible&&!revealRequested){

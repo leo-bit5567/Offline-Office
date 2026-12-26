@@ -147,3 +147,50 @@ artifacts. Independent review reproduced the source checks, 17 classifier
 and 10 static tests (plus 20 adversarial cases), and all seven observed
 build-gate checks. This verifies narrow repository routing, not remote
 plugin resolution or the Android product. Runtime QA remains necessary.
+
+## Follow-up after Run 26: exact inline geometry witness
+
+[Run 26](https://github.com/leo-bit5567/Offline-Office/actions/runs/51910861932)
+completed the build and Android boot and passed 117 JVM, 6 SAF and 2/3
+DOCX cases. The original marker's second proof refused specifically with
+DOM_GLYPH_CLIPPED. The guard conflates invalid glyph ranges, true clipping,
+and containment in the paragraph border box. No Android edit/save/reopen
+or output package was verified; the actual subguard is still unknown.
+
+Exact pinned 16 DOCX assets and synthetic fixture were rebuilt on host.
+With official Android 15 Noto Serif fallback, all 15 Fit observations
+reproduced logical character-range overhang at the visible, non-clipping
+paragraph border box. This is host geometry/paint evidence, not a device
+measurement. The paragraph border box is not necessarily a clipping
+surface. A separately reviewed exact proof uses an independently measured
+whole-paragraph text Range and exact per-text-node Range union, with no
+geometric tolerance or inflated rectangle. Only a unique, uniform single
+line with exact source text, source color, visible non-clipping styles,
+actual fully contained viewport/ancestor clip and native AX leaf qualifies.
+Every full glyph bounds, same source range, hit, active-window clearance
+across the full inline extent, repeated exact samples, unchanged raster
+contrast, mode restoration and existing deadlines are mandatory. Paint
+containment, clipping/rounded surfaces, masks and other uncertain style
+conditions refuse. Both original raster observations additionally check
+source-compatible marker color in every glyph; all full marker-like pixel
+squares must fit the true clip and AX bounds, and the integer sample centers
+must fit the independently measured non-clipping inline extent. This is a
+precise sampling convention for identity, not a tolerance at a real clip.
+The original standard proof path is unchanged. QA_MARKER6/schema12 records
+INLINE_CORROBORATED distinctly. It cannot turn a JUnit failure into a pass;
+actual editing, original preservation, save/reopen and independent package
+verification remain mandatory.
+
+Independent exact source review: 25 QA Java files compiled, 499 host
+assertions, 53 Python controls, 18 real Chromium controls passed. Integrated
+host renders with exact candidate code and a simulated wide AX leaf
+corroborated 9/15 (344/359/360 CSS widths, original/edit/reopen); all three
+phases at 320 refused AX and 352 refused outside-ink. Five narrower simulated
+leaf cases refused. Actual host blank, tinted, outside-ink, clipped, duplicate,
+occluded, multi-line and paint-contained cases refused. Five actual host
+saved packages pass independent exact package/paragraph/color checks; at
+359/360 additional actual mapped-integer-pointer click, typing, safe export
+and reopen passed six proof stages and both independent package checks.
+No claims about actual Android AX leaf, raster, window, edit or save until
+runtime tests. Production code, assets, workflow and dependency pins remain
+unchanged.
