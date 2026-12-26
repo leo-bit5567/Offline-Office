@@ -142,7 +142,7 @@ finish(){
   fi
  fi
  if [[ -n "$WORK" && ( -e "$WORK/postboot-status.txt" || -L "$WORK/postboot-status.txt" ) ]];then
-  postboot=$(timeout -k 1 5 python3 "$HERE/report-postboot-status.py" "$WORK/postboot-status.txt" 3>&- 2>/dev/null || printf '%s' "- Synthetic postboot: unavailable")
+  postboot=$(timeout -k 1 5 python3 "$HERE/report-postboot-status.py" "$WORK/postboot-status.txt" "$WORK/postboot-provenance.txt" 3>&- 2>/dev/null || printf '%s' "- Synthetic postboot: unavailable")
  elif [[ "$PHASE" == emulator_postboot ]];then
   postboot="- Synthetic postboot: unavailable"
  fi
@@ -608,7 +608,7 @@ PHASE=emulator_postboot
 qa_phase emulator_postboot
 # Bounded readiness, unlock, connectivity disable/readback and exact active WebView gate.
 # Helper writes only a finite private stage/reason marker; raw outputs stay private.
-qa_bounded 600 python3 tools/qa/synthetic-avd-postboot.py "$ADB" "$WORK/webview.txt" "$WORK/postboot-status.txt" >>"$LOG" 2>&1
+QA_NATIVE_POSTBOOT_PROVENANCE_WINDOW=$((QA_WORK_DEADLINE-SECONDS)) qa_bounded 600 python3 tools/qa/synthetic-avd-postboot.py "$ADB" "$WORK/webview.txt" "$WORK/postboot-status.txt" >>"$LOG" 2>&1
 PHASE=install
 qa_phase install
 qa_substage install app_install

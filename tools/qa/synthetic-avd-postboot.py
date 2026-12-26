@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fail-closed, bounded postboot gate for one fresh synthetic API35 AVD."""
+import hashlib
 import os
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -27,6 +29,10 @@ RADIO_UNKNOWN_PROOF = " mode=airplane_radio_isolated mobile_setting=setting_nonz
 LEGACY_STATES = {"-1":"unknown", "0":"disconnected", "1":"connecting", "2":"connected",
                  "3":"suspended", "4":"disconnecting", "5":"handover"}
 MAX = 131072
+PROVENANCE_CAP = 2.0
+PROVENANCE_RESERVE = 15.0
+USER_STATES = {x: x.lower() for x in ("BOOTING", "RUNNING_LOCKED", "RUNNING_UNLOCKING",
+                                         "RUNNING_UNLOCKED", "STOPPING", "SHUTDOWN")}
 FAILURES = {'ACTIVE_MISSING', 'ACTIVE_MALFORMED', 'ACTIVE_AMBIGUOUS',
             'VERSION_BELOW_MINIMUM', 'OUTPUT_LIMIT', 'DECODE_FAILED', 'INPUT_REFUSED'}
 
@@ -42,13 +48,15 @@ class Reply:
     err: str = ''
 
 
-def invoke(argv):
+def invoke(argv, timeout=10, capture_limit=None):
     try:
         # Temporary file capture avoids an unbounded allocation by subprocess.PIPE.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-            p = subprocess.run(argv, stdout=out, stderr=err, timeout=10, check=False)
+            p = subprocess.run(argv, stdout=out, stderr=err, timeout=timeout, check=False)
             cap = RADIO_DUMP_MAX if tuple(argv[3:]) in RADIO_DUMPS else MAX
-            if out.tell() > cap or err.tell() > MAX:
+            if capture_limit is not None:
+                cap = min(cap, capture_limit)
+            if out.tell() > cap or err.tell() > (MAX if capture_limit is None else cap):
                 return Reply(1, '', 'limit')
             out.seek(0)
             err.seek(0)
@@ -58,6 +66,10 @@ def invoke(argv):
         return Reply(124, '')
     except (OSError, UnicodeError):
         return Reply(1, '', 'refused')
+
+
+def invoke_observation(argv, timeout):
+    return invoke(argv, timeout=timeout, capture_limit=512)
 
 
 def atomic(path, content):
@@ -73,12 +85,141 @@ def atomic(path, content):
 
 
 class Gate:
-    def __init__(self, adb, webview, status, run=invoke, pause=time.sleep):
+    def __init__(self, adb, webview, status, run=invoke, pause=time.sleep,
+                 provenance_window=0, observe_run=invoke_observation, clock=time.monotonic):
         self.adb, self.webview, self.status = adb, webview, status
         self.run, self.pause = run, pause
         self.radio_isolated = False
         self.radio_legacy = None
         self.airplane_attempted = False
+        self.clock, self.observe_run = clock, observe_run
+        self.provenance_deadline = clock() + min(600, provenance_window)
+        self.provenance = ({
+            'precheck': 'not_checked', 'current_user': 'unknown', 'user_zero': 'unknown',
+            'provisioned': 'invalid', 'recorded_initial_pair': 'not_attempted', 'recorded_replay': 'not_eligible',
+            'first_recorded_initial_observation': 'not_checked', 'last_recorded_initial_observation': 'not_checked',
+            'recorded_convergence': 'not_checked'
+        } if provenance_window > 0 else None)
+
+    def record(self, **fields):
+        # Optional telemetry stays in memory through the original gate. Never
+        # create a partial sidecar or perform I/O during its convergence loop.
+        if self.provenance is not None:
+            self.provenance.update(fields)
+
+    def finalize_provenance(self):
+        # Called only after genuine success or original Refused terminal mark.
+        # No partial record on a hard timeout, host failure, or exhausted budget.
+        end = self.provenance_deadline - PROVENANCE_RESERVE
+        if self.provenance is None or self.clock() >= end:
+            return
+        fd = None
+        try:
+            fd = os.open(self.status, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as f:
+                fd = None
+                before = os.fstat(f.fileno())
+                if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > 512:
+                    return
+                raw = f.read(513)
+                after = os.fstat(f.fileno())
+            def identity(st):
+                return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+            if (identity(before) != identity(after) or len(raw) != before.st_size
+                    or not re.fullmatch(rb'[a-z_]+ (?!pending(?: |\n))[A-Za-z_]+[^\r\n]*\n', raw)
+                    or self.clock() >= end):
+                return
+            # The digest is a private host receipt, not guest data or a public
+            # report field. Exact same open FD snapshot is required at readout.
+            binding = hashlib.sha256(repr(identity(before)).encode('ascii') + b'\0' + raw).hexdigest()
+            content = 'record=terminal binding=' + binding + ' ' + ' '.join(k + '=' + v for k,v in self.provenance.items()) + '\n'
+            if len(content) > 768:
+                return
+            sidecar = self.status.with_name('postboot-provenance.txt')
+            # Exclusive publish within the private fresh work directory: do not
+            # overwrite, read, or repair any preexisting sidecar, even a symlink.
+            with tempfile.NamedTemporaryFile(dir=sidecar.parent, delete=False) as f:
+                temp = Path(f.name)
+                try:
+                    f.write(content.encode('ascii'))
+                    f.flush()
+                    os.fsync(f.fileno())
+                    if self.clock() < end:
+                        os.link(temp, sidecar, follow_symlinks=False)
+                finally:
+                    temp.unlink(missing_ok=True)
+        except (OSError, ValueError, UnicodeError):
+            pass
+        finally:
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+
+    @staticmethod
+    def exact_scalar(reply):
+        if not Gate.clean(reply) or len(reply.out) > 128:
+            return None
+        # Do not accept duplicate lines, padding, or Unicode line separators.
+        match = re.fullmatch(r'([^\r\n]+)\r?\n', reply.out)
+        return match.group(1) if match else None
+
+    def pre_setter_provenance(self):
+        if self.provenance is None:
+            return
+        start = self.clock()
+        end = min(start + PROVENANCE_CAP, self.provenance_deadline - PROVENANCE_RESERVE)
+        if end - start < PROVENANCE_CAP:
+            self.record(precheck='budget_skipped')
+            return
+        def probe(*args):
+            remaining = end - self.clock()
+            if remaining <= 0:
+                raise TimeoutError()
+            reply = self.observe_run([str(self.adb), '-s', SERIAL, *args], timeout=remaining)
+            if self.clock() >= end:
+                raise TimeoutError()
+            return reply
+        try:
+            if self.identity_detail(probe) != 'verified':
+                self.record(precheck='identity_unverified')
+                return
+            current = self.exact_scalar(probe('shell','am','get-current-user'))
+            user = self.exact_scalar(probe('shell','am','get-started-user-state','0'))
+            provisioned = self.exact_scalar(probe('shell','settings','get','global','device_provisioned'))
+            if self.identity_detail(probe) != 'verified':
+                self.record(precheck='identity_unverified')
+                return
+        except TimeoutError:
+            self.record(precheck='budget_skipped')
+            return
+        except (OSError, UnicodeError):
+            self.record(precheck='unavailable')
+            return
+        # Exact int syntax, no numeric user ID retained or emitted.
+        current = ('zero' if current == '0' else 'other' if current is not None
+                   and re.fullmatch(r'[1-9][0-9]{0,9}', current) and int(current) <= 2147483647
+                   else 'unknown')
+        user = 'not_started' if user == 'User is not started: 0' else USER_STATES.get(user, 'unknown')
+        provisioned = {'0':'zero','1':'one','null':'null'}.get(provisioned,'invalid')
+        self.record(precheck='observed', current_user=current, user_zero=user, provisioned=provisioned)
+
+    def initial_commands(self):
+        self.record(recorded_initial_pair='attempt_started')
+        try:
+            self.command('wifi_disable', 'shell', 'svc', 'wifi', 'disable')
+            self.command('data_disable', 'shell', 'svc', 'data', 'disable')
+        except Refused:
+            self.record(recorded_initial_pair='attempt_failed')
+            raise
+        self.record(recorded_initial_pair='shell_pair_completed')
+
+    def initial_observation(self, attempt, observation, convergence):
+        fields = dict(last_recorded_initial_observation=observation, recorded_convergence=convergence)
+        if attempt == 0:
+            fields['first_recorded_initial_observation'] = observation
+        self.record(**fields)
 
     def mark(self, stage, reason, details=None):
         # Only internally classified finite fields, never command output.
@@ -108,7 +249,8 @@ class Gate:
             return 'command_failed'
         return None
 
-    def identity_detail(self):
+    def identity_detail(self, call=None):
+        call = self.adb_call if call is None else call
         for name, args, lines in [
             ('avd_name', ('emu', 'avd', 'name'), ['office-synthetic', 'OK']),
             ('device_state', ('get-state',), ['device']),
@@ -118,7 +260,7 @@ class Gate:
             ('display_size', ('shell', 'wm', 'size'), ['Physical size: 944x1890']),
             ('display_density', ('shell', 'wm', 'density'), ['Physical density: 420']),
         ]:
-            reply = self.adb_call(*args)
+            reply = call(*args)
             failure = self.reply_failure(reply)
             if failure is not None:
                 return name + '_' + failure
@@ -459,6 +601,8 @@ class Gate:
                                sim_topology='not_checked', convergence='one_read' if consecutive else 'none',
                                observation='identity_abort',
                                seen_failures=','.join(k for k in OFFLINE_PROBE_FIELDS if k in seen_failures))
+                if allow_airplane:
+                    self.initial_observation(attempt, 'identity_abort', 'one_read' if consecutive else 'none')
                 # Preserve the original identity gate and top-level failure reason.
                 self.fail('offline_verify', 'verification_failed', details)
             wifi = self.adb_call('shell', 'cmd', 'wifi', 'status')
@@ -492,6 +636,10 @@ class Gate:
             if not known or good:
                 reassert_allowed = False
             on_streak = on_streak + 1 if reassert_allowed and all_on else 0
+            if allow_airplane:
+                observed = 'both_off' if good else 'both_on' if all_on else 'mixed' if known else 'unknown'
+                convergence = ('two_reads' if consecutive else 'one_read') if good else 'none'
+                self.initial_observation(attempt, observed, convergence)
             if good:
                 consecutive += 1
                 if consecutive == 2:
@@ -515,8 +663,14 @@ class Gate:
                 reassert_allowed = False
                 # command() revalidates exact synthetic identity before EACH
                 # action; attempts=1 makes failure/timeout terminal.
-                self.command('wifi_disable', 'shell', 'svc', 'wifi', 'disable', attempts=1)
-                self.command('data_disable', 'shell', 'svc', 'data', 'disable', attempts=1)
+                self.record(recorded_replay='attempt_started')
+                try:
+                    self.command('wifi_disable', 'shell', 'svc', 'wifi', 'disable', attempts=1)
+                    self.command('data_disable', 'shell', 'svc', 'data', 'disable', attempts=1)
+                except Refused:
+                    self.record(recorded_replay='attempt_failed')
+                    raise
+                self.record(recorded_replay='shell_pair_completed')
                 self.mark('offline_verify', 'pending')
             if attempt + 1 < OFFLINE_ATTEMPTS:
                 self.pause(2)
@@ -536,10 +690,18 @@ class Gate:
         self.fail('offline_verify', reason, details)
 
     def execute(self):
+        try:
+            self.execute_gate()
+        except Refused:
+            self.finalize_provenance()
+            raise
+        self.finalize_provenance()
+
+    def execute_gate(self):
         self.ready()
+        self.pre_setter_provenance()
         self.command('unlock', 'shell', 'input', 'keyevent', '82')
-        self.command('wifi_disable', 'shell', 'svc', 'wifi', 'disable')
-        self.command('data_disable', 'shell', 'svc', 'data', 'disable')
+        self.initial_commands()
         self.offline(allow_airplane=True)
         # AOSP API35 WebViewUpdateServiceImpl can explicitly report no current
         # package during bring-up. Retry only absence, never an old/ambiguous or
@@ -581,7 +743,14 @@ def main():
                 or any(p.is_symlink() for p in (status.parent, *status.parent.parents))
                 or status.exists() or webview.exists() or status.is_symlink() or webview.is_symlink()):
             return 1
-        Gate(adb, webview, status).execute()
+        # Only the native runner supplies the remaining existing work window.
+        # No cap is extended; malformed/short budgets simply omit observation.
+        raw = os.environ.get('QA_NATIVE_POSTBOOT_PROVENANCE_WINDOW', '')
+        window = min(600, int(raw)) if re.fullmatch(r'[1-9][0-9]{0,3}', raw) else 0
+        sidecar = status.with_name('postboot-provenance.txt')
+        if sidecar.exists() or sidecar.is_symlink():
+            window = 0
+        Gate(adb, webview, status, provenance_window=window).execute()
         return 0
     except (Refused, KeyError, OSError):
         return 1

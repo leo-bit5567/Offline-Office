@@ -26,6 +26,9 @@ BASE = {
     ('shell','wm','size'): 'Physical size: 944x1890\n',
     ('shell','wm','density'): 'Physical density: 420\n',
     ('shell','cmd','-l'): 'Currently running services:\n' + '\n'.join('  '+x for x in sorted(m.SERVICES))+'\n',
+    ('shell','am','get-current-user'): '0\n',
+    ('shell','am','get-started-user-state','0'): 'RUNNING_UNLOCKED\n',
+    ('shell','settings','get','global','device_provisioned'): '1\n',
     ('shell','input','keyevent','82'): '',
     ('shell','svc','wifi','disable'): '',
     ('shell','svc','data','disable'): '',
@@ -323,6 +326,238 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.writes(),MUTATIONS)
         self.assertEqual(self.calls.count(self.WIFI_GET),2+m.OFFLINE_ATTEMPTS)
 
+    PROBES = [('shell','am','get-current-user'),('shell','am','get-started-user-state','0'),
+              ('shell','settings','get','global','device_provisioned')]
+
+    def enable_provenance(self, responses=None, window=600, latency=0.01):
+        self.optional_calls=[];self.optional_timeouts=[];self.now=0.0
+        (self.root/'postboot-provenance.txt').unlink(missing_ok=True)
+        replies=responses or {}
+        def observer(argv, timeout):
+            self.assertEqual(argv[:3], ['/mock/adb','-s','emulator-5554'])
+            key=tuple(argv[3:]);self.optional_calls.append(key);self.optional_timeouts.append(timeout)
+            self.assertIn(key,self.IDENTITY+self.PROBES)
+            self.assertGreater(timeout,0);self.assertLessEqual(timeout,m.PROVENANCE_CAP)
+            self.now+=latency
+            return replies.get(key,[m.Reply(0,BASE[key])]).pop(0) if key in replies else m.Reply(0,BASE[key])
+        self.gate=m.Gate(Path('/mock/adb'),self.root/'webview.txt',self.root/'postboot-status.txt',
+                         self.mock,self.pauses.append,window,observer,lambda:self.now)
+
+    def provenance(self):
+        return report.read_provenance(self.root/'postboot-provenance.txt',report.read_status(self.gate.status,bind=True)[1])
+
+    def test_optional_provenance_exact_and_baseline_transport_unchanged(self):
+        self.gate.execute();baseline=self.calls[:]
+        self.assertFalse((self.root/'postboot-provenance.txt').exists())
+        self.calls.clear();self.enable_provenance()
+        self.gate.execute()
+        self.assertEqual(self.calls,baseline)
+        self.assertEqual(self.optional_calls,self.IDENTITY+self.PROBES+self.IDENTITY)
+        self.assertEqual(self.writes(),MUTATIONS)
+        self.assertEqual(self.provenance(),dict(precheck='observed',current_user='zero',user_zero='running_unlocked',
+            provisioned='one',recorded_initial_pair='shell_pair_completed',recorded_replay='not_eligible',first_recorded_initial_observation='both_off',
+            last_recorded_initial_observation='both_off',recorded_convergence='two_reads'))
+
+    def test_optional_read_exact_scalar_enum_closed_and_no_raw(self):
+        for current,user,provision,want in [
+            (m.Reply(0,'1987654\n'),m.Reply(0,'User is not started: 0\n'),m.Reply(0,'null\n'),('other','not_started','null')),
+            (m.Reply(0,'0\n0\n'),m.Reply(0,'RUNNING_LOCKED\nRUNNING_LOCKED\n'),m.Reply(0,'1\n0\n'),('unknown','unknown','invalid')),
+            (m.Reply(0,'2147483648\n'),m.Reply(0,'PRIVATE_ACCOUNT\n'),m.Reply(0,'PRIVATE_DATA\n'),('unknown','unknown','invalid')),
+            (m.Reply(124,'0\n'),m.Reply(0,'RUNNING_LOCKED\n','PRIVATE'),m.Reply(0,'1\n','PRIVATE'),('unknown','unknown','invalid')),
+            (m.Reply(0,' 0\n'),m.Reply(0,'RUNNING_UNLOCKED '),m.Reply(0,'١\n'),('unknown','unknown','invalid')),
+            (m.Reply(0,'0'),m.Reply(0,'RUNNING_UNLOCKED'),m.Reply(0,'1'),('unknown','unknown','invalid')),
+            (m.Reply(0,'0\r'),m.Reply(0,'RUNNING_UNLOCKED\r'),m.Reply(0,'1\r'),('unknown','unknown','invalid')),
+            (m.Reply(0,'0\r\n'),m.Reply(0,'RUNNING_UNLOCKED\r\n'),m.Reply(0,'1\r\n'),('zero','running_unlocked','one')),
+        ]:
+            with self.subTest(want=want):
+                self.calls.clear();self.enable_provenance(dict(zip(self.PROBES,([current],[user],[provision]))))
+                self.gate.execute();p=self.provenance()
+                self.assertEqual((p['current_user'],p['user_zero'],p['provisioned']),want)
+                raw=(self.root/'postboot-provenance.txt').read_text()
+                for secret in ('1987654','PRIVATE','2147483648'):self.assertNotIn(secret,raw)
+                self.assertEqual(self.writes(),MUTATIONS)
+        for state in m.USER_STATES:
+            self.enable_provenance({self.PROBES[1]:[m.Reply(0,state+'\n')]})
+            self.gate.pre_setter_provenance();self.assertEqual(self.gate.provenance['user_zero'],state.lower())
+            self.assertFalse((self.root/'postboot-provenance.txt').exists())
+
+    def test_optional_budget_and_stale_identity_do_not_change_gate(self):
+        cases=[(dict(window=16),'budget_skipped',0),
+               (dict(latency=0.6),'budget_skipped',4),
+               (dict(responses={self.IDENTITY[0]:[m.Reply(0,'other\nOK\n')]}),'identity_unverified',1),
+               (dict(responses={self.IDENTITY[0]:[m.Reply(0,BASE[self.IDENTITY[0]]),m.Reply(0,'other\nOK\n')]}),'identity_unverified',11)]
+        for args,reason,count in cases:
+            with self.subTest(reason=reason,count=count):
+                self.calls.clear();self.enable_provenance(**args);self.gate.execute()
+                self.assertEqual(len(self.optional_calls),count)
+                p=self.provenance();self.assertEqual(p['precheck'],reason)
+                self.assertEqual((p['current_user'],p['user_zero'],p['provisioned']),('unknown','unknown','invalid'))
+                self.assertEqual(p['recorded_convergence'],'two_reads')
+                self.assertEqual(self.writes(),MUTATIONS);self.assert_identity_before_writes()
+
+    def test_provenance_replay_never_changes_eligibility_or_poll_count(self):
+        for count,expected,final in ((2,'complete','two_reads'),(9,'offline_verify','one_read'),(10,'offline_verify','none')):
+            with self.subTest(count=count):
+                self.calls.clear();self.responses.clear();self.full_on(count);self.enable_provenance()
+                if expected=='complete':self.gate.execute()
+                else:self.refusal(expected,'verification_failed')
+                p=self.provenance();self.assertEqual(p['recorded_replay'],'shell_pair_completed');self.assertEqual(p['recorded_convergence'],final)
+                self.assertEqual(p['first_recorded_initial_observation'],'both_on')
+                self.assertEqual(self.calls.count(self.WIFI_GET),4 if count==2 else 10)
+                self.assertEqual(self.writes(),MUTATIONS+MUTATIONS[1:]);self.assert_identity_before_writes()
+        for variant in ('unknown','late','successful','recheck'):
+            with self.subTest(variant=variant):
+                self.calls.clear();self.responses.clear();self.full_on(10);self.enable_provenance()
+                if variant=='unknown':self.responses[self.WIFI_ON_GET][0]=m.Reply(0,'2\n')
+                elif variant=='late':
+                    self.responses[self.WIFI_GET]=[m.Reply(0,BASE[self.WIFI_GET])]*8+self.responses[self.WIFI_GET][:2]
+                    self.responses[self.WIFI_ON_GET]=[m.Reply(0,'0\n')]*8+self.responses[self.WIFI_ON_GET][:2]
+                elif variant=='successful':
+                    for key in (self.WIFI_GET,self.WIFI_ON_GET,DATA_GET):self.responses[key][0]=m.Reply(0,BASE[key])
+                elif variant=='recheck':
+                    self.responses[('parser',)]=[m.Reply(1,'ACTIVE_MISSING\n')]
+                    for key in (self.WIFI_GET,self.WIFI_ON_GET,DATA_GET):self.responses[key]=[m.Reply(0,BASE[key])]*2+self.responses[key]
+                self.refusal('offline_verify','verification_failed')
+                p=self.provenance();self.assertEqual(p['recorded_replay'],'not_eligible')
+                self.assertEqual(self.writes(),MUTATIONS)
+                self.assertEqual(self.calls.count(self.WIFI_GET),12 if variant=='recheck' else 10)
+
+    def test_provenance_initial_and_replay_failed_no_write_retry(self):
+        for initial in (True,False):
+            self.calls.clear();self.responses.clear();self.enable_provenance()
+            if initial:self.responses[MUTATIONS[1]]=[m.Reply(0,'PRIVATE')]
+            else:
+                self.full_on(2);self.responses[MUTATIONS[1]]=[m.Reply(0,''),m.Reply(124,'')]
+            self.refusal('wifi_disable','command_failed' if initial else 'timeout')
+            p=self.provenance();self.assertEqual(p['recorded_initial_pair'],'attempt_failed' if initial else 'shell_pair_completed')
+            self.assertEqual(p['recorded_replay'],'not_eligible' if initial else 'attempt_failed')
+            self.assertEqual(self.writes(),MUTATIONS[:2] if initial else MUTATIONS+[MUTATIONS[1]])
+
+    def test_optional_subprocess_cap_and_late_budget(self):
+        import time
+        start=time.monotonic()
+        timed=m.invoke_observation([sys.executable,'-c','import time; time.sleep(5)'],timeout=0.05)
+        self.assertEqual((timed.code,timed.out),(124,''))
+        self.assertLess(time.monotonic()-start,2)
+        large=m.invoke_observation([sys.executable,'-c','print("PRIVATE"*1000)'],timeout=1)
+        self.assertEqual((large.code,large.out,large.err),(1,'','limit'))
+        self.enable_provenance(window=600)
+        self.gate.pre_setter_provenance()
+        self.assertFalse((self.root/'postboot-provenance.txt').exists())
+        self.now=590
+        self.gate.execute()
+        self.assertFalse((self.root/'postboot-provenance.txt').exists())
+        self.status('complete verified')
+
+    def test_optional_sidecar_write_failure_does_not_change_gate(self):
+        self.enable_provenance()
+        (self.root/'postboot-provenance.txt').mkdir()
+        self.gate.execute();self.assertEqual(self.writes(),MUTATIONS);self.status('complete verified')
+
+    def test_provenance_strict_sidecar_report_and_raw_refusal(self):
+        self.enable_provenance();self.gate.execute()
+        path=self.root/'postboot-provenance.txt';raw=path.read_bytes();binding=report.read_status(self.gate.status,bind=True)[1]
+        for bad in (raw[:-1]+b' path=PRIVATE\n',raw.replace(b'current_user=zero',b'current_user=123'),raw.replace(b'user_zero=running_unlocked',b'user_zero=PRIVATE'),
+                    raw.replace(b'precheck=observed',b'precheck=identity_unverified'),raw.replace(b'recorded_convergence=two_reads',b'recorded_convergence=none'),
+                    raw.replace(b'recorded_replay=not_eligible',b'recorded_replay=shell_pair_completed'),raw.replace(b'recorded_initial_pair=shell_pair_completed',b'recorded_initial_pair=attempt_failed'),
+                    raw.replace(b'first_recorded_initial_observation=both_off',b'first_recorded_initial_observation=not_checked'),
+                    raw.replace(b'record=terminal',b'record=partial'),raw.replace(binding.encode(),b'0'*64),
+                    raw.replace(b'recorded_initial_pair=shell_pair_completed',b'recorded_initial_pair=attempt_started'),
+                    raw+raw,b'X'*769):
+            with self.assertRaises((ValueError,UnicodeError)):report.parse_provenance(bad,binding)
+        argv=[sys.executable,str(Path(m.__file__).with_name('report-postboot-status.py')),str(self.gate.status),str(path)]
+        out=subprocess.run(argv,capture_output=True,text=True)
+        self.assertEqual(out.returncode,0);self.assertIn('Synthetic initial radio terminal provenance: precheck=observed',out.stdout)
+        path.write_bytes(b'PRIVATE')
+        out=subprocess.run(argv,capture_output=True,text=True)
+        self.assertEqual(out.returncode,0);self.assertEqual(out.stdout,'- Synthetic postboot: complete / verified\n- Synthetic initial radio terminal provenance: unavailable\n')
+        self.assertNotIn('PRIVATE',out.stdout+out.stderr)
+        path.unlink();path.symlink_to(self.gate.status)
+        with self.assertRaises(OSError):report.read_provenance(path,binding)
+
+
+    def test_terminal_provenance_stale_receipt_same_status_content_and_replacement(self):
+        self.enable_provenance();self.gate.execute()
+        path=self.root/'postboot-provenance.txt';status=self.gate.status
+        raw=path.read_bytes();status_raw=status.read_bytes();binding=report.read_status(status,bind=True)[1]
+        self.assertIn(binding.encode(),raw)
+        argv=[sys.executable,str(Path(m.__file__).with_name('report-postboot-status.py')),str(status),str(path)]
+        result=subprocess.run(argv,capture_output=True,text=True)
+        self.assertNotIn(binding,result.stdout+result.stderr)
+        self.assertIn('precheck=observed',result.stdout)
+        # Replace status with byte-identical new inode; old sidecar must refuse.
+        old=status.stat();m.atomic(status,status_raw.decode())
+        self.assertNotEqual(status.stat().st_ino,old.st_ino)
+        self.assertEqual(status.read_bytes(),status_raw)
+        self.assertNotEqual(report.read_status(status,bind=True)[1],binding)
+        out=subprocess.run(argv,capture_output=True,text=True)
+        self.assertEqual(out.returncode,0);self.assertIn('terminal provenance: unavailable',out.stdout)
+        # Stale existing receipt stays untouched even after a new successful gate.
+        self.gate.execute();self.assertEqual(path.read_bytes(),raw)
+        with self.assertRaises(ValueError):self.provenance()
+        # Same inode, same bytes, changed mtime -> refuse binding.
+        path.unlink();self.gate.execute();old=status.stat();raw=path.read_bytes()
+        os.utime(status,ns=(old.st_atime_ns,old.st_mtime_ns+100000000))
+        self.assertEqual(status.stat().st_ino,old.st_ino)
+        with self.assertRaises(ValueError):self.provenance()
+        # Even reset mtime cannot restore ctime after intentional same-byte write.
+        os.utime(status,ns=(old.st_atime_ns,old.st_mtime_ns))
+        self.assertEqual(status.read_bytes(),status_raw)
+        with self.assertRaises(ValueError):self.provenance()
+
+    def test_terminal_provenance_snapshot_mismatch_and_receipt_io_fail_closed(self):
+        from unittest import mock
+        from types import SimpleNamespace
+        self.enable_provenance()
+        with mock.patch.object(m.os,'link',side_effect=OSError('PRIVATE_IO')):
+            self.gate.execute()
+        self.status('complete verified')
+        self.assertFalse((self.root/'postboot-provenance.txt').exists())
+        self.gate.execute()
+        st=self.gate.status.stat()
+        changed=SimpleNamespace(**{k:getattr(st,k) for k in
+            ('st_mode','st_nlink','st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')})
+        changed.st_mtime_ns+=1
+        with mock.patch.object(report.os,'fstat',side_effect=[st,changed]):
+            details,binding=report.read_status(self.gate.status,bind=True)
+        self.assertEqual(details[:2],('complete','verified'))
+        self.assertIsNone(binding)
+        with mock.patch.object(report.os,'fstat',return_value=st) as fstat:
+            self.assertEqual(report.read(self.gate.status),('complete','verified'))
+            self.assertEqual(fstat.call_count,1) # default legacy unchanged
+        with mock.patch.object(report.os,'open',side_effect=AssertionError('no binding, no read')):
+            with self.assertRaises(ValueError):report.read_provenance(self.root/'postboot-provenance.txt',None)
+        path=self.root/'postboot-provenance.txt';old=path.read_bytes();path.unlink()
+        with mock.patch.object(m.os,'fstat',side_effect=[st,changed]):
+            self.gate.finalize_provenance()
+        self.assertFalse(path.exists())
+        # Receipt hardlink and symlink are independently refused.
+        path.write_bytes(old);alias=self.root/'alias';os.link(path,alias)
+        with self.assertRaises(ValueError):self.provenance()
+        alias.unlink()
+        self.assertEqual(self.provenance()['recorded_convergence'],'two_reads')
+
+    def test_terminal_provenance_no_partial_timeout_or_preexisting_output(self):
+        self.enable_provenance()
+        self.gate.pre_setter_provenance();path=self.root/'postboot-provenance.txt'
+        self.gate.record(recorded_initial_pair='attempt_started')
+        self.assertFalse(path.exists())
+        # Host interruption is not a genuine terminal mark; never publish a receipt.
+        self.gate.execute_gate=lambda: (_ for _ in ()).throw(TimeoutError())
+        with self.assertRaises(TimeoutError):self.gate.execute()
+        self.assertFalse(path.exists())
+        self.enable_provenance();self.gate.execute()
+        old=path.read_bytes()
+        # Pending status cannot accept even a well-formed former receipt.
+        m.atomic(self.gate.status,'offline_verify pending\n')
+        self.assertIsNone(report.read_status(self.gate.status,bind=True)[1])
+        with self.assertRaises(ValueError):self.provenance()
+        self.gate.execute();self.assertEqual(path.read_bytes(),old)
+        with self.assertRaises(ValueError):self.provenance()
+        # Symlink preexistence is not overwritten by optional publication.
+        path.unlink();path.symlink_to(self.gate.status)
+        self.gate.execute();self.assertTrue(path.is_symlink());self.status('complete verified')
+
     def test_actual_reviewed_postboot_stanza_with_effective_and_ineffective_reassert(self):
         # Exercise the actual helper CLI AND unchanged native runner postboot
         # through install stanza; fake adb records attempted install commands.
@@ -344,8 +579,9 @@ class GateTests(unittest.TestCase):
         runner=path.read_text();lines=runner.splitlines(keepends=True)
         self.assertEqual(lines.count('exec 3>&1\n'),1);self.assertEqual(lines.count('finish(){\n'),1)
         checkpoints=runner.split('exec 3>&1\n',1)[1].split('finish(){\n',1)[0]
+        prefix='QA_NATIVE_POSTBOOT_PROVENANCE_WINDOW=$((QA_WORK_DEADLINE-SECONDS)) ' if path==native else ''
         expected=['PHASE=emulator_postboot','qa_phase emulator_postboot',
-                  'qa_bounded 600 python3 tools/qa/synthetic-avd-postboot.py "$ADB" "$WORK/webview.txt" "$WORK/postboot-status.txt" >>"$LOG" 2>&1',
+                  prefix+'qa_bounded 600 python3 tools/qa/synthetic-avd-postboot.py "$ADB" "$WORK/webview.txt" "$WORK/postboot-status.txt" >>"$LOG" 2>&1',
                   'PHASE=install','qa_phase install','qa_substage install app_install',
                   'qa_bounded 120 "$ADB" -s emulator-5554 install "$APP" >>"$LOG" 2>&1',
                   'qa_substage install test_install',
@@ -379,6 +615,14 @@ class GateTests(unittest.TestCase):
                 self.assertEqual([x for x in calls if x[:1]==('install',)],[('install','fake-app.apk'),('install','fake-test.apk')] if effective=='1' else [])
                 self.assertEqual(report.read(work/'postboot-status.txt'),('complete','verified') if effective=='1' else ('offline_verify','verification_failed'))
                 self.assertEqual((work/'webview.txt').exists(),effective=='1')
+                if path==native:
+                    proof=report.read_provenance(work/'postboot-provenance.txt',report.read_status(work/'postboot-status.txt',bind=True)[1])
+                    self.assertEqual(proof['recorded_initial_pair'],'shell_pair_completed')
+                    self.assertEqual(proof['recorded_replay'],'shell_pair_completed')
+                    self.assertEqual(proof['first_recorded_initial_observation'],'both_on')
+                    self.assertEqual(proof['last_recorded_initial_observation'],'both_off' if effective=='1' else 'both_on')
+                    self.assertEqual(proof['recorded_convergence'],'two_reads' if effective=='1' else 'none')
+
 
     def test_wifi_readback_failure(self):
         self.responses[('shell','cmd','wifi','status')] = [m.Reply(0,'Wifi is enabled\n')]*m.OFFLINE_ATTEMPTS

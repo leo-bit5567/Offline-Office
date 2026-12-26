@@ -272,6 +272,20 @@ NATIVE172_RUNNER_DELTA={
 NATIVE172_SEAL_CONTROL_DELTA={
     'tools/qa/test-native-lane.py': {'before': '5fba6c62820435e5a655e713f051579b13a037283922b733017fe5db3d852add', 'after': 'b5bc93d612f2f5f6110e32bf30d3ffde7cf05b155e5cd049319cfa35af80d2e3'},
 }
+EPUB_IMAGE_ACTION_QA_DELTA={
+    'host-test/EpubImageActionPolicyTest.java': {'before': None, 'after': '8f9157152b7931b27b66ad37c19e13e2e7808d7de693a650ad63f23f9d3efad4'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageActionPolicy.java': {'before': None, 'after': '9bfd230e05288615f08c424d7e8763c57ebf33543a4cd01074a1d9c2a398b02a'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java': {'before': 'e0b85bec80a042eed382a597027297af39cd06c16388b3855e9a76cfccdc266f', 'after': 'd27daa976215b3381c843b762df84944792e151a5a10916237fa790caef57eb8'},
+}
+RADIO_PROVENANCE_DELTA={
+    'tools/qa/report-postboot-status.py': {'before': 'dae1b7a69eddadf87bddf2f7f6b4790e19a57b3f8e9a6fb925fb9be3b3938c6b', 'after': '6febebd6ba8f47705d74194609cf07ee41803fb1931fe68eb2012271596af011'},
+    'tools/qa/run-native-public-qa.sh': {'before': '263b9e3499083954e1a98fbd2451e69023d709fe2810d89d4be59a646ce461ad', 'after': 'cffb358e0b250aa13b38d6523f642beea829c72b22ca9004de77a93a81403499'},
+    'tools/qa/synthetic-avd-postboot.py': {'before': '1158b1df78be490e973491b127860e47c5a5973e61260dc9afc4c5a3c40f1b15', 'after': 'cf5990155ce65e4c083fba4efc85d00d274b86e6f6c36107142a9c9c31f3942f'},
+    'tools/qa/test-synthetic-avd-postboot.py': {'before': '5335a61278942eda77fe8d3fbbf80f3e97acb9ee128b47f5e82efee1dc25d721', 'after': '28a1677d27788aaa4c3f9172d17e3e42832afad389d29405ebe773752f305626'},
+}
+NATIVE172_ACTION_PROVENANCE_SEAL_CONTROL_DELTA={
+    'tools/qa/test-native-lane.py': {'before': 'b5bc93d612f2f5f6110e32bf30d3ffde7cf05b155e5cd049319cfa35af80d2e3', 'after': 'cf82e327f006f637c448209ae1ad326db8dbc9e7a275811339fdab183f5d2296'},
+}
 FIXED_LANE_ADDITIONS={
     'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
     '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
@@ -296,7 +310,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','reviewed_native_regression_product_delta','reviewed_native_regression_qa_delta','reviewed_notebook_canvas_resource_delta','reviewed_native166_runner_delta','reviewed_native166_seal_control_delta','reviewed_notebook_adaptive_product_delta','reviewed_epub_image_reveal_qa_delta','reviewed_native172_runner_delta','reviewed_native172_seal_control_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','reviewed_native_regression_product_delta','reviewed_native_regression_qa_delta','reviewed_notebook_canvas_resource_delta','reviewed_native166_runner_delta','reviewed_native166_seal_control_delta','reviewed_notebook_adaptive_product_delta','reviewed_epub_image_reveal_qa_delta','reviewed_native172_runner_delta','reviewed_native172_seal_control_delta','reviewed_epub_image_action_qa_delta','reviewed_radio_provenance_delta','reviewed_native172_action_provenance_seal_control_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -494,6 +508,23 @@ def validate(lock,m):
     for layer in (adaptive,reveal,native172_runner,native172_control):
         for path,entry in layer.items():
             need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml','tools/qa/verify-notebook-canvas-resource.py','tools/qa/synthetic-avd-postboot.py') and entry['before']==expected.get(path))
+            need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
+            expected[path]=entry['after']
+    # Exact independently reviewed EPUB action projection and optional
+    # radio provenance over native172. The old radio write/replay/convergence
+    # gate and mandatory Android acceptance are retained by exact postimages.
+    image_action=m['reviewed_epub_image_action_qa_delta'];need(type(image_action) is dict and image_action==EPUB_IMAGE_ACTION_QA_DELTA)
+    provenance=m['reviewed_radio_provenance_delta'];need(type(provenance) is dict and provenance==RADIO_PROVENANCE_DELTA)
+    action_provenance_control=m['reviewed_native172_action_provenance_seal_control_delta'];need(type(action_provenance_control) is dict and action_provenance_control==NATIVE172_ACTION_PROVENANCE_SEAL_CONTROL_DELTA)
+    need(not set(image_action)&set(provenance) and not set(image_action|provenance)&set(action_provenance_control))
+    need(set(action_provenance_control)=={'tools/qa/test-native-lane.py'})
+    need(set(provenance)=={'tools/qa/report-postboot-status.py','tools/qa/run-native-public-qa.sh','tools/qa/synthetic-avd-postboot.py','tools/qa/test-synthetic-avd-postboot.py'})
+    need(image_action['qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java']['before']==reveal['qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java']['after'])
+    need(provenance['tools/qa/run-native-public-qa.sh']['before']==native172_runner['tools/qa/run-native-public-qa.sh']['after'])
+    need(action_provenance_control['tools/qa/test-native-lane.py']['before']==native172_control['tools/qa/test-native-lane.py']['after'])
+    for layer in (image_action,provenance,action_provenance_control):
+        for path,entry in layer.items():
+            need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml','tools/qa/verify-notebook-canvas-resource.py','tools/web-assets/candidate/README.md') and entry['before']==expected.get(path))
             need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
             expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)

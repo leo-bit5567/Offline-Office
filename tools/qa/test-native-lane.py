@@ -13,7 +13,7 @@ GENERATED=Path(sys.argv.pop(1)).absolute(); NF=Path(sys.argv.pop(1)).absolute();
 
 def lock():
     d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_epub_save_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d.update({k:v['after'] for k,v in m['reviewed_xlsx_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_diagnostic_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_breadcrumb_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_phase_timeout_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_surface_observation_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_short_height_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_zero_height_layout_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_document_root_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_supplemental_product_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_supplemental_qa_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_supplemental_runner_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_supplemental_workflow_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_supplemental_seal_control_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_structural_product_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_structural_qa_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_structural_runner_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_structural_workflow_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_structural_seal_control_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_native_regression_product_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_native_regression_qa_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_notebook_canvas_resource_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_native166_runner_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_native166_seal_control_delta'].items()})
-    for revision in ('reviewed_notebook_adaptive_product_delta','reviewed_epub_image_reveal_qa_delta','reviewed_native172_runner_delta','reviewed_native172_seal_control_delta'):
+    for revision in ('reviewed_notebook_adaptive_product_delta','reviewed_epub_image_reveal_qa_delta','reviewed_native172_runner_delta','reviewed_native172_seal_control_delta','reviewed_epub_image_action_qa_delta','reviewed_radio_provenance_delta','reviewed_native172_action_provenance_seal_control_delta'):
         d.update({k:v['after'] for k,v in m[revision].items()})
     d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
     outputs=copy.deepcopy(m['baseline_outputs']);outputs['web'].update({k:v['after'] for k,v in m['reviewed_xlsx_short_height_output_delta'].items()});outputs['web'].update({k:v['after'] for k,v in m['reviewed_xlsx_document_root_output_delta'].items()})
@@ -271,6 +271,41 @@ class Source(unittest.TestCase):
         self.assertEqual(m['reviewed_native172_runner_delta']['tools/qa/test-native-lane.py']['before'],m['reviewed_native166_seal_control_delta']['tools/qa/test-native-lane.py']['after'])
         self.assertEqual(m['reviewed_native172_seal_control_delta']['tools/qa/test-native-lane.py']['before'],m['reviewed_native172_runner_delta']['tools/qa/test-native-lane.py']['after'])
         self.assertFalse(set(m['reviewed_notebook_adaptive_product_delta'])&set(m['reviewed_epub_image_reveal_qa_delta']))
+    def test_native172_action_provenance_exact_layers(self):
+        revisions=(('reviewed_epub_image_action_qa_delta',3),('reviewed_radio_provenance_delta',4),('reviewed_native172_action_provenance_seal_control_delta',1))
+        forbidden=('extra.txt','tools/qa/run-public-qa.sh','app/src/main/AndroidManifest.xml','tools/qa/preflight.py',
+                   '.github/workflows/native-synthetic-qa.yml','tools/web-assets/candidate/README.md',
+                   'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java',
+                   'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxHostControlTest.java',
+                   'tools/qa/verify-notebook-canvas-resource.py','tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json')
+        for revision,count in revisions:
+            self.assertEqual(len(m[revision]),count)
+            for key,entry in m[revision].items():
+                for side in ('before','after'):
+                    bad=copy.deepcopy(m);x=lock();bad[revision][key][side]='0'*64
+                    if side=='after':x['source_sha256'][key]='0'*64
+                    with self.assertRaises(ValueError):lane.validate(x,bad)
+                bad=copy.deepcopy(m);x=lock();del bad[revision][key]
+                if entry['before'] is None:del x['source_sha256'][key]
+                else:x['source_sha256'][key]=entry['before']
+                with self.assertRaises(ValueError):lane.validate(x,bad)
+                x=lock()
+                if entry['before'] is None:del x['source_sha256'][key]
+                else:x['source_sha256'][key]=entry['before']
+                with self.assertRaises(ValueError):lane.validate(x,m)
+            for key in forbidden:
+                bad=copy.deepcopy(m);x=lock();bad[revision][key]={'before':x['source_sha256'].get(key),'after':'0'*64};x['source_sha256'][key]='0'*64
+                with self.assertRaises(ValueError):lane.validate(x,bad)
+            bad=copy.deepcopy(m);del bad[revision]
+            with self.assertRaises(ValueError):lane.validate(lock(),bad)
+        image='qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java'
+        runner='tools/qa/run-native-public-qa.sh'
+        report='tools/qa/test-native-lane.py'
+        self.assertEqual(m['reviewed_epub_image_action_qa_delta'][image]['before'],m['reviewed_epub_image_reveal_qa_delta'][image]['after'])
+        self.assertEqual(m['reviewed_radio_provenance_delta'][runner]['before'],m['reviewed_native172_runner_delta'][runner]['after'])
+        self.assertEqual(m['reviewed_native172_action_provenance_seal_control_delta'][report]['before'],m['reviewed_native172_seal_control_delta'][report]['after'])
+        self.assertFalse(set(m['reviewed_epub_image_action_qa_delta'])&set(m['reviewed_radio_provenance_delta']))
+        self.assertEqual(lock()['source_sha256']['tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json'],'11f9c9d709cd039f0fd25e41552d69ae692368430655f9f6cce57eab8c50e8f0')
     def test_xlsx_only_one_exact_output_change(self):
         revision='reviewed_xlsx_short_height_output_delta';self.assertEqual(len(m[revision]),1)
         name,entry=next(iter(m[revision].items()));self.assertEqual(name,'sheet/assets/index-BtshtH98.css')
