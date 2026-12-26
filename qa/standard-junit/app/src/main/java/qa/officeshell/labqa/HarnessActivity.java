@@ -17,6 +17,7 @@ public final class HarnessActivity extends Activity {
         String nonce=getIntent().getStringExtra("launchNonce");
         if(nonce==null){legacy();return;}
         if(!QaLaunchProtocol.validNonce(nonce)||!LaunchReceipt.begin(this,nonce)){finish();return;}
+        if(getIntent().hasExtra("xlsxFixture")){xlsxLaunch(nonce);return;}
         if(getIntent().hasExtra("formatFixture")){formatLaunch(nonce);return;}
         if(getIntent().getBooleanExtra("controlOnly",false)){
             // Nonce-bound SAF control-only path never forwards a URI or starts the candidate.
@@ -61,6 +62,21 @@ public final class HarnessActivity extends Activity {
         if(!LaunchReceipt.advance(this,nonce,Receipt.CONTROL_GRANT_READY)){finish();return;}
         Uri u=FormatQaProvider.uri(id);Intent to=new Intent(Intent.ACTION_VIEW).setDataAndType(u,FormatQaProvider.mime(id)).setPackage(ControlProvider.CANDIDATE);
         to.setClipData(ClipData.newRawUri("Synthetic format",u));to.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        try{startActivity(to);}catch(SecurityException denied){LaunchReceipt.advance(this,nonce,Receipt.TARGET_START_DENIED);finish();return;}catch(RuntimeException refused){LaunchReceipt.advance(this,nonce,Receipt.TARGET_START_FAILED);finish();return;}
+        LaunchReceipt.advance(this,nonce,Receipt.DISPATCHED);
+    }
+    /** Separate, nonce-bound XLSX source/output only; existing format launch is unchanged. */
+    private void xlsxLaunch(String nonce){
+        String id=getIntent().getStringExtra("xlsxFixture");
+        if(!QaLaunchProtocol.validXlsxId(id)||getIntent().hasExtra("formatFixture")||getIntent().hasExtra("fixture")||getIntent().hasExtra("generic")||getIntent().hasExtra("chooser")||getIntent().hasExtra("controlOnly")){
+            LaunchReceipt.advance(this,nonce,Receipt.INVALID_REQUEST);finish();return;
+        }
+        try{XlsxQaProvider.prepareOriginal(this);if(XlsxQaProvider.output(id))XlsxQaProvider.existingOutput(this,id);}
+        catch(IOException|RuntimeException refused){LaunchReceipt.advance(this,nonce,Receipt.SOURCE_PREPARE_FAILED);finish();return;}
+        try{grantControl();}catch(SecurityException denied){LaunchReceipt.advance(this,nonce,Receipt.CONTROL_GRANT_DENIED);finish();return;}catch(RuntimeException refused){LaunchReceipt.advance(this,nonce,Receipt.CONTROL_GRANT_FAILED);finish();return;}
+        if(!LaunchReceipt.advance(this,nonce,Receipt.CONTROL_GRANT_READY)){finish();return;}
+        Uri u=XlsxQaProvider.uri(id);Intent to=new Intent(Intent.ACTION_VIEW).setDataAndType(u,XlsxQaProvider.MIME).setPackage(ControlProvider.CANDIDATE);
+        to.setClipData(ClipData.newRawUri("Synthetic XLSX",u));to.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
         try{startActivity(to);}catch(SecurityException denied){LaunchReceipt.advance(this,nonce,Receipt.TARGET_START_DENIED);finish();return;}catch(RuntimeException refused){LaunchReceipt.advance(this,nonce,Receipt.TARGET_START_FAILED);finish();return;}
         LaunchReceipt.advance(this,nonce,Receipt.DISPATCHED);
     }

@@ -12,7 +12,7 @@ import java.util.Set;
 /** Fixed, small diagnostic vocabulary carried in standard instrumentation status bundles.
  * No exception messages, user data, file paths, URLs, hashes, screenshots or hierarchy text. */
 final class QaTrace extends TestWatcher {
-    enum Group { DOCX, SAF, NOTEBOOK, FORMAT }
+    enum Group { DOCX, SAF, NOTEBOOK, FORMAT, XLSX }
     enum Stage {
         CASE_START, SETUP_CONTEXT, SETUP_EVIDENCE, IDENTITY_PACKAGE, IDENTITY_PERMISSIONS,
         IDENTITY_APK, IDENTITY_SIGNER, IDENTITY_WEBVIEW, RESOLVE_EXACT, RESOLVE_GENERIC,
@@ -39,9 +39,25 @@ final class QaTrace extends TestWatcher {
         PDF_REOPEN_NAME, PDF_REOPEN_TITLE, PDF_REOPEN_PAGE_ONE, PDF_REOPEN_PREVIEW_ONE, PDF_REOPEN_REFUSAL,
         PDF_REOPEN_NOSAVE, PDF_REOPEN_NEXT, PDF_REOPEN_PAGE_TWO, PDF_REOPEN_PREVIEW_TWO,
         PDF_ROTATED_REFUSAL, PDF_ROTATED_NOSAVE,
+        XLSX_RESOLVE_EXACT, XLSX_RESOLVE_GENERIC, XLSX_RESOLVE_UNRELATED, XLSX_RESOLVE_SEND, XLSX_LAUNCH,
+        XLSX_READY, XLSX_DATA_TAB, XLSX_ORIGINAL_QUANTITY, XLSX_ORIGINAL_AMOUNT, XLSX_ORIGINAL_TOTAL,
+        XLSX_EDIT_QUANTITY, XLSX_NUMERIC_RECOVERY_BASELINE, XLSX_COMMIT_QUANTITY, XLSX_NUMERIC_RECOVERY_TRANSITION,
+        XLSX_COMMIT_QUANTITY_VALUE, XLSX_NUMERIC_RECOVERY, XLSX_RECALC_AMOUNT, XLSX_RECALC_TOTAL,
+        XLSX_EDIT_ARABIC, XLSX_ARABIC_RECOVERY_BASELINE, XLSX_COMMIT_ARABIC, XLSX_ARABIC_RECOVERY_TRANSITION,
+        XLSX_COMMIT_ARABIC_VALUE, XLSX_ARABIC_RECOVERY, XLSX_SAVE_READY, XLSX_PICKER_FOREGROUND,
+        XLSX_PICKER_ROOT, XLSX_PICKER_FILENAME, XLSX_PICKER_FILENAME_VALUE, XLSX_PICKER_CONFIRM, XLSX_SAVE_STATUS,
+        XLSX_OUTPUT_COUNT, XLSX_OUTPUT_GRANTS, XLSX_OUTPUT_READ, XLSX_VERIFY, XLSX_SOURCE_UNCHANGED,
+        XLSX_REOPEN, XLSX_REOPEN_READY, XLSX_REOPEN_QUANTITY, XLSX_REOPEN_AMOUNT, XLSX_REOPEN_TOTAL,
+        XLSX_REOPEN_ARABIC, XLSX_REOPEN_SECOND, XLSX_EVIDENCE,
         CLEANUP, COMPLETE
     }
     enum Reason {
+        XLSX_AX_FOREGROUND, XLSX_AX_LIMIT, XLSX_AX_WEB_MISSING, XLSX_AX_WEB_AMBIGUOUS,
+        XLSX_AX_CONTROL_MISSING, XLSX_AX_CONTROL_AMBIGUOUS, XLSX_AX_CONTROL_DISABLED, XLSX_AX_VALUE,
+        XLSX_AX_FOCUS, XLSX_AX_TAB_STATE, XLSX_AX_EDITOR_IDENTITY, XLSX_AX_STALE,
+        XLSX_AX_CHANGED, XLSX_AX_ACTION_UNAVAILABLE, XLSX_ACTION_FAILED, XLSX_ACTION_STALE,
+        XLSX_EDITOR_NOT_READY, XLSX_RECOVERY_BASELINE_UNAVAILABLE, XLSX_COMMIT_PREFLIGHT_EXPIRED, XLSX_RECOVERY_TRANSITION_UNOBSERVED, XLSX_RECOVERY_NOT_VERIFIED, XLSX_SAVE_NOT_READY, XLSX_PICKER_FOREGROUND_UNAVAILABLE,
+        XLSX_PICKER_ROOT_UNAVAILABLE, XLSX_PICKER_FILENAME_UNAVAILABLE, XLSX_PICKER_CONFIRM_UNAVAILABLE,
         NB_PICKER_FOREGROUND_APP, NB_PICKER_FOREGROUND_OTHER, NB_PICKER_FOREGROUND_CHANGED, NB_PICKER_LIST_AMBIGUOUS, NB_PICKER_LIST_DISABLED,
         NB_PICKER_LIST_ABSENT_AFTER_DRAWER, NB_PICKER_ROOT_ABSENT, NB_PICKER_ROOT_AMBIGUOUS, NB_PICKER_ROOT_GEOMETRY, NB_PICKER_ROOT_DISABLED,
         NB_PICKER_DRAWER_ABSENT, NB_PICKER_DRAWER_AMBIGUOUS, NB_PICKER_DRAWER_GEOMETRY, NB_PICKER_DRAWER_DISABLED, NB_PICKER_STALE, NB_PICKER_FRESH_CHANGED, NB_PICKER_ACTION_STALE,
@@ -138,6 +154,7 @@ final class QaTrace extends TestWatcher {
     private static final Set<String> SAF=Set.of("exactFixtureGrantNegativeThenPositive","grantedWriteRefusalDoesNotVerifyOrModifyOriginal","readbackMismatchAndNondeletableOutputNeverVerify","revokedDestinationRefusedBeforeWrite","sameStagedBytesRetryInNewGrantedOutput","originalAndFileUriRefusedBeforeAnyWrite");
     private static final Set<String> NOTEBOOK=Set.of("actualHandwritingUndoRedoErasePagesReopenAndExport","actualImportedEditableCopyKeepsOriginalAndExportsNew");
     private static final Set<String> FORMAT=Set.of("actualEpub3RtlReadEditSaveCopyReopen","actualEpub2AndDrmRefused","actualSupportedPdfPreviewEditVerifySaveCopyReopen","actualUnsupportedRotatedPdfReadOnlyPreview","actualFakePdfRefused");
+    private static final Set<String> XLSX=Set.of("actualXlsxNumericArabicRecalculateSaveCopyReopen");
     private final Group group;
     private String method;
     private Stage current=Stage.CASE_START;
@@ -152,7 +169,7 @@ final class QaTrace extends TestWatcher {
     }
     @Override protected void starting(Description description){
         method=description.getMethodName();
-        if(!(group==Group.DOCX?DOCX:group==Group.SAF?SAF:group==Group.NOTEBOOK?NOTEBOOK:FORMAT).contains(method))throw new AssertionError("Unexpected QA test method");
+        if(!(group==Group.DOCX?DOCX:group==Group.SAF?SAF:group==Group.NOTEBOOK?NOTEBOOK:group==Group.FORMAT?FORMAT:XLSX).contains(method))throw new AssertionError("Unexpected QA test method");
         active=true;current=Stage.CASE_START;send("BEGIN",Reason.NONE);
     }
     void stage(Stage stage){

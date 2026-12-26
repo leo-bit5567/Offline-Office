@@ -13,6 +13,7 @@ COHORT="${4:?exact native cohort required}"
 case "$COHORT" in
  NOTEBOOK) NATIVE_CLASS=qa.officeshell.labqa.NotebookUiTest;NATIVE_TOTAL=2;NATIVE_CAP=600;;
  FORMAT) NATIVE_CLASS=qa.officeshell.labqa.EpubPdfUiTest;NATIVE_TOTAL=5;NATIVE_CAP=900;;
+ XLSX) NATIVE_CLASS=qa.officeshell.labqa.XlsxUiTest;NATIVE_TOTAL=1;NATIVE_CAP=900;;
  *) exit 2;;
 esac
 PHASE=review
@@ -332,11 +333,19 @@ FIXTURE="$PWD/qa/standard-junit/app/src/main/assets/office-rich.docx"
 ORIGINAL_SHA=$(sha256sum "$FIXTURE" 3>&- | cut -d' ' -f1 3>&-)
 [[ "$ORIGINAL_SHA" == 6ddfdcd0bf94b4ba8a5f39d6f5f8abe57c056f16b6752dde23604323dbf0adbf ]]
 NATIVE_FIXTURES="$PWD/qa/standard-junit/app/src/main/assets/format-fixtures"
-[[ ! -e "$NATIVE_FIXTURES" && ! -L "$NATIVE_FIXTURES" ]]
-qa_substage fixture native_generate
-qa_bounded 120 "$PY" tools/qa/generate-epub-pdf-fixtures.py app/src/test/resources/book.epub "$NATIVE_FIXTURES" >>"$LOG" 2>&1
-qa_substage fixture native_verify
-qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
+XLSX_FIXTURES="$PWD/qa/standard-junit/app/src/main/assets/xlsx-fixtures"
+[[ ! -e "$NATIVE_FIXTURES" && ! -L "$NATIVE_FIXTURES" && ! -e "$XLSX_FIXTURES" && ! -L "$XLSX_FIXTURES" ]]
+if [[ "$COHORT" == XLSX ]];then
+ qa_substage fixture native_generate
+ qa_bounded 120 "$PY" tools/qa/prepare-xlsx-fixture.py app/src/test/resources/complex.xlsx "$XLSX_FIXTURES" >>"$LOG" 2>&1
+ qa_substage fixture native_verify
+ qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-fixture "$XLSX_FIXTURES" >>"$LOG" 2>&1
+else
+ qa_substage fixture native_generate
+ qa_bounded 120 "$PY" tools/qa/generate-epub-pdf-fixtures.py app/src/test/resources/book.epub "$NATIVE_FIXTURES" >>"$LOG" 2>&1
+ qa_substage fixture native_verify
+ qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
+fi
 PHASE=web_asset_build
 qa_phase web_asset_build
 mkdir "$WORK/web-build" 3>&-
@@ -488,8 +497,13 @@ qa_bounded 120 python3 tools/qa/verify-apk-assets.py tools/qa/review-lock.json "
 qa_substage sign native_fixture_assets
 qa_bounded 60 "$BT/aapt" dump permissions "$TEST" >"$WORK/test-permissions.txt"
 if grep -Eq 'android.permission\.(INTERNET|ACCESS_NETWORK_STATE)' "$WORK/test-permissions.txt" 3>&-; then exit 1;fi
-qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
-qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py "$TEST" >>"$LOG" 2>&1
+if [[ "$COHORT" == XLSX ]];then
+ qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-fixture "$XLSX_FIXTURES" >>"$LOG" 2>&1
+ qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-apk "$TEST" >>"$LOG" 2>&1
+else
+ qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
+ qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py "$TEST" >>"$LOG" 2>&1
+fi
 [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
 # The exact APKs are already aligned/signed and verified; no further Gradle build.
 # Remove only this run's generated build outputs/caches, never runner preinstalled SDKs.
@@ -575,7 +589,7 @@ if [[ "$native_rc" == 124 ]];then NATIVE_COMMAND=TIMEOUT;elif [[ "$native_rc" !=
 qa_bounded 60 python3 tools/qa/verify-instrumentation.py diagnose "$WORK/native-test.txt" "$NATIVE_TOTAL" "$NATIVE_CLASS" "$native_rc" "$WORK/native-summary.json" >>"$LOG" 2>&1 || parser_rc=$?
 passed=0
 if ! passed=$(qa_bounded 15 python3 tools/qa/verify-instrumentation.py count "$WORK/native-summary.json" "$NATIVE_CLASS" 2>/dev/null);then passed=0;parser_rc=1;fi
-case "$COHORT:$passed" in NOTEBOOK:0|NOTEBOOK:1|NOTEBOOK:2|FORMAT:0|FORMAT:1|FORMAT:2|FORMAT:3|FORMAT:4|FORMAT:5)PASSED_NATIVE="$passed";;*)PASSED_NATIVE=0;parser_rc=1;;esac
+case "$COHORT:$passed" in NOTEBOOK:0|NOTEBOOK:1|NOTEBOOK:2|FORMAT:0|FORMAT:1|FORMAT:2|FORMAT:3|FORMAT:4|FORMAT:5|XLSX:0|XLSX:1)PASSED_NATIVE="$passed";;*)PASSED_NATIVE=0;parser_rc=1;;esac
 NATIVE_PARSER=PASS
 if [[ "$parser_rc" != 0 ]];then NATIVE_PARSER=REFUSED;fi
 [[ "$native_rc" == 0 ]] || exit "$native_rc"
@@ -595,15 +609,31 @@ if [[ "$COHORT" == FORMAT ]];then
  qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
  qa_bounded 120 "$PY" tools/qa/verify-epub-pdf-results.py "$NATIVE_FIXTURES/book.epub" "$WORK/native-exports/epub-output.epub" "$NATIVE_FIXTURES/edit-supported.pdf" "$WORK/native-exports/pdf-output.pdf" >>"$LOG" 2>&1
  NATIVE_INDEPENDENT=host_export_verified
+elif [[ "$COHORT" == XLSX ]];then
+ PHASE=native_independent_export
+ qa_phase native_independent_export
+ NATIVE_INDEPENDENT=not_verified
+ qa_substage export pull
+ mkdir "$WORK/native-exports" 3>&-
+ qa_bounded 120 "$ADB" -s emulator-5554 pull "/sdcard/Android/data/org.example.officeshell.office.qa/files/qa-junit-results/xlsx-output.xlsx" "$WORK/native-exports/xlsx-output.xlsx" >>"$LOG" 2>&1
+ qa_substage export verify
+ qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-export "$WORK/native-exports" >>"$LOG" 2>&1
+ qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-fixture "$XLSX_FIXTURES" >>"$LOG" 2>&1
+ qa_bounded 120 "$PY" tools/qa/verify-xlsx-results.py "$XLSX_FIXTURES/complex.xlsx" "$WORK/native-exports/xlsx-output.xlsx" >>"$LOG" 2>&1
+ NATIVE_INDEPENDENT=host_export_verified
 else
  # Both complete in-device traces require independently decoded ONB1 and exact SAF bytes.
  NATIVE_INDEPENDENT=onb_in_device_verified
 fi
-qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
+if [[ "$COHORT" == XLSX ]];then
+ qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py xlsx-fixture "$XLSX_FIXTURES" >>"$LOG" 2>&1
+else
+ qa_bounded 60 "$PY" tools/qa/verify-native-format-fixtures.py "$NATIVE_FIXTURES" >>"$LOG" 2>&1
+fi
 [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
 PHASE=complete
 qa_phase complete
 [[ "$PASSED_JVM" == 125 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
-[[ "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK:onb_in_device_verified || "$COHORT:$NATIVE_INDEPENDENT" == FORMAT:host_export_verified ]]
+[[ "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK:onb_in_device_verified || "$COHORT:$NATIVE_INDEPENDENT" == FORMAT:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == XLSX:host_export_verified ]]
 qa_budget_check
 STATUS=PASS

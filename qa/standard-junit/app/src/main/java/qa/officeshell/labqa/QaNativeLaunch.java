@@ -53,4 +53,15 @@ final class QaNativeLaunch {
    return direct.length>0&&Arrays.equals(direct,independent)&&(source?FormatQaProvider.SHA.get(id).equals(DocxSmokeTest.sha(direct)):Arrays.equals(expectedOutput,direct));});
   try{QaTrace.require(read.get(10,TimeUnit.SECONDS),LAUNCH_SOURCE_BYTES_MISMATCH);}catch(TimeoutException timeout){QaTrace.require(false,LAUNCH_SOURCE_READ_TIMEOUT);}catch(ExecutionException e){QaTrace.require(false,LAUNCH_SOURCE_READ_FAILED);}finally{read.cancel(true);worker.shutdownNow();}
  }
+ byte[] xlsxRead(Uri u)throws IOException{try(InputStream in=d.ctx.getContentResolver().openInputStream(u)){if(in==null)throw new IOException("Synthetic XLSX unavailable");return XlsxIndependent.read(in,XlsxIndependent.CAP);}}
+ void xlsx(String id,byte[] expectedOutput)throws Exception{
+  QaTrace.require(QaLaunchProtocol.validXlsxId(id),LAUNCH_FAILED);boolean source=XlsxQaProvider.source(id);QaTrace.require(source==(expectedOutput==null),CONTENT_REJECTED);
+  Uri u=XlsxQaProvider.uri(id);String n=nonce();QaShellLaunch.runXlsx(d.instr.getUiAutomation(),id,n);d.awaitDispatch(n);Intent incoming=actual(u);
+  QaTrace.require(XlsxQaProvider.MIME.equals(incoming.getType())&&(incoming.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&grant(u,Intent.FLAG_GRANT_READ_URI_PERMISSION),LAUNCH_SOURCE_GRANT_MISSING);
+  ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-xlsx-source");t.setDaemon(true);return t;});Future<Boolean> read=worker.submit(()->{
+   byte[] direct=xlsxRead(u),independent=xlsxRead(Uri.withAppendedPath(Uri.withAppendedPath(ControlProvider.BASE,source?"xlsx-source":"xlsx-output"),id));String name=source?id:control("xlsx-output-name",id).getString("name");
+   try(Cursor c=d.ctx.getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c==null||!c.moveToFirst()||name==null||!name.equals(c.getString(0))||c.moveToNext())return false;}
+   return direct.length>0&&Arrays.equals(direct,independent)&&(source?XlsxIndependent.SOURCE_SHA.equals(XlsxIndependent.sha(direct)):Arrays.equals(expectedOutput,direct));});
+  try{QaTrace.require(read.get(10,TimeUnit.SECONDS),LAUNCH_SOURCE_BYTES_MISMATCH);}catch(TimeoutException timeout){QaTrace.require(false,LAUNCH_SOURCE_READ_TIMEOUT);}catch(ExecutionException refused){QaTrace.require(false,LAUNCH_SOURCE_READ_FAILED);}finally{read.cancel(true);worker.shutdownNow();}
+ }
 }

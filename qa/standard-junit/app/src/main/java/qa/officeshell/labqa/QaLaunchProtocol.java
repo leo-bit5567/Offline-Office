@@ -31,6 +31,12 @@ final class QaLaunchProtocol {
         return "am start -n "+COMPONENT+" --activity-clear-task --es formatFixture "+id+" --es launchNonce "+nonce+"\n"+
                 "qa_rc=$?\nprintf '\\nOFFICE_QA_AM_EXIT=%d\\n' \"$qa_rc\"\nexit \"$qa_rc\"\n";
     }
+    static boolean validXlsxId(String id){return id!=null&&(id.equals("complex.xlsx")||id.matches("xlsx-[0-9a-f]{32}\\.xlsx"));}
+    static String xlsxScript(String id,String nonce){
+        if(!validXlsxId(id)||!validNonce(nonce))throw new IllegalArgumentException("Invalid synthetic XLSX request");
+        return "am start -n "+COMPONENT+" --activity-clear-task --es xlsxFixture "+id+" --es launchNonce "+nonce+"\n"+
+                "qa_rc=$?\nprintf '\\nOFFICE_QA_AM_EXIT=%d\\n' \"$qa_rc\"\nexit \"$qa_rc\"\n";
+    }
     static ShellResult shellResult(String stdout,String stderr){
         if(stdout==null||stderr==null)return ShellResult.RESULT_MALFORMED;
         if(stdout.length()>MAX_OUTPUT||stderr.length()>MAX_OUTPUT)return ShellResult.OUTPUT_LIMIT;

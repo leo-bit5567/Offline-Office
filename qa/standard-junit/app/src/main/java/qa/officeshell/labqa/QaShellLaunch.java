@@ -38,6 +38,10 @@ final class QaShellLaunch {
         QaTrace.require(Build.VERSION.SDK_INT>=34,LAUNCH_SHELL_API_UNSUPPORTED);
         if(Build.VERSION.SDK_INT>=34)runRwe(automation,QaLaunchProtocol.formatScript(id,nonce));
     }
+    static void runXlsx(UiAutomation automation,String id,String nonce)throws Exception{
+        QaTrace.require(Build.VERSION.SDK_INT>=34,LAUNCH_SHELL_API_UNSUPPORTED);
+        if(Build.VERSION.SDK_INT>=34)runRwe(automation,QaLaunchProtocol.xlsxScript(id,nonce));
+    }
     @android.annotation.TargetApi(34)
     private static void runRwe(UiAutomation automation,String script)throws Exception{
         ParcelFileDescriptor[] fds=null;ExecutorService readers=Executors.newFixedThreadPool(2,r->{Thread t=new Thread(r,"qa-launch-pipe");t.setDaemon(true);return t;});

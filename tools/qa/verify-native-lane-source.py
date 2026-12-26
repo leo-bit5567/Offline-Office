@@ -29,13 +29,30 @@ RADIO_DELTA={
     'tools/qa/synthetic-avd-postboot.py': {"before":'a6f55ea0857688b5a7f06174d458f5a77437302666c4a9e064920764dba0b349',"after":'1158b1df78be490e973491b127860e47c5a5973e61260dc9afc4c5a3c40f1b15'},
     'tools/qa/test-synthetic-avd-postboot.py': {"before":'d40b175088bb2c3f2c4d9d76aae48a030dafaf81f2c066e50f6d1d38ecb53760',"after":'5335a61278942eda77fe8d3fbbf80f3e97acb9ee128b47f5e82efee1dc25d721'},
  }
+XLSX_QA_DELTA={
+    'qa/standard-junit/app/src/main/AndroidManifest.xml': {"before":'ead07b92aa6948d4203d4e864800df5bcf2e82437216be7f019a4e4f03044e2a',"after":'07cb29e507e0d4176fedd1af6613018e2a6a7409caafd5256920e43727084eb0'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/ControlProvider.java': {"before":'246050ae5bbfb2475ec06452f20dd1c3f9bf841c35f768657dfbc9ebaba32fa7',"after":'82ff6d0878cdb8962da11ecf3b8897e5e46346a5de01ad62f91934bf345db9e7'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/HarnessActivity.java': {"before":'faeeea4779b6c0056b9a953c881a6b44e90c770bcdc207d48d79ffdb2ca69b55',"after":'ef9611db6457f210d6ea49d597216477b0b9f2870a8fe9a1003651ad776c6ade'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaLaunchProtocol.java': {"before":'d76d268363dde007eed0a854bbb5c01bada287d25406c2fe482e5fc5efd0e5ac',"after":'91bc117c001e1c726c2df9cc9b21dce5512da514ccd1ab7d90f00c3a251518ea'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaNativeLaunch.java': {"before":'1ed0310285ea4d131f3a77ab1c88f98212101547d6d8cc444dbfef7b679094e7',"after":'9fba27486c882630fc7fb4c7047cd905557e909de1a63875dc69eb4abe05e5db'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaShellLaunch.java': {"before":'9a24eeb49145e595bcac1e889cae7990f9f4a2b9145b15f614e3a1238fd649cd',"after":'235cee4324eacf9c7c6fe050973b04cf5ba8001faf51db7c3c0472a4b3660fa6'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java': {"before":'3e7ff4de8a25200c7910da64388c8b98045750698825090110ac9b8ec46e53d1',"after":'203ca9f0f9156a21e1c243de81bc4a8be5d559697e84aa6542a724732647803f'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxIndependent.java': {"before":None,"after":'fdf2da7b09d583f025076ba12291eb7cc2648107e16e5f3be2865324d6cbc1d3'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxQaProvider.java': {"before":None,"after":'81a0410f4cff6b1b06c5fad2bb7fce18545ff872ec4d3a2e9f77d301e145b361'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java': {"before":None,"after":'38cb561b7041c14a2513de77c7ab4ca983f37f307a912f4aa7360cdcf399145b'},
+    'tools/qa/prepare-xlsx-fixture.py': {"before":None,"after":'1ee44b06f622bfb2e91e34d6987ecca1ccff6819b2747ada8186d56d8cf9bdfc'},
+    'tools/qa/test-xlsx-primary.py': {"before":None,"after":'69cd1a86f029fba2a166b2b58bd80124cbb14cabc0f1e63dad89441f27a9b4d5'},
+    'tools/qa/verify-instrumentation.py': {"before":'6c6f99d63db87c82f90d51a66a4b92e1fad5e1695589e0861b203f1a05d2cf6b',"after":'49c3da381db7a72e30540263750d15bb9b3aa41a44224217cb00f2dec59f673c'},
+    'tools/qa/verify-xlsx-results.py': {"before":None,"after":'d301cf5e646bbdd0d04c02f5af411701129ee608723ab94b921a5d92acf5cd56'},
+ }
 FIXED_LANE_ADDITIONS={
-    '.github/workflows/native-synthetic-qa.yml': 'cb5f576fd7e44a7b1897a17f65fd35c2d146fbf9a6570a48bd3f9f961e2def75',
+    'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
+    '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
     'tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json': '942e8dbf64d913aeacaa86937110821b386374c3e93b4405ffb85ae3cf6293a9',
-    'tools/qa/run-native-public-qa.sh': 'b56f2128137b4851434aaf5c06de35c2266810928c9a0cd31ccc2157d485d6fd',
-    'tools/qa/test-native-lane.py': '7d49d6614de1c42c68cadd8a49bf83afee691b2639b95ddb6ad42f9f4c6135cd',
+    'tools/qa/run-native-public-qa.sh': 'b99e47379752d3f7d78ba5c2eca3f5ad5ea7ff78e3f1ec16b6e507b6369c2404',
+    'tools/qa/test-native-lane.py': 'cc20e689211bda3848b92dca3559c21365ce03d41412dfbc87458ddd7ccccebc',
     'tools/qa/verify-native-jvm-results.py': 'f2d5274ca25ae651defa98ea4321f6c66be5cb09640a8d304aad2978321d9e95',
-    'tools/qa/verify-native-runner-assets.py': 'bd3d69143ecffd241278b41d18c3a171c854e90b1d5c435eb452799c141e5f59',
+    'tools/qa/verify-native-runner-assets.py': '05b3b6ad1510b8b78b720b279bfe8a7e3bc01eda321958df5da1e8e44938d972',
  }
 VALIDATOR='tools/qa/verify-native-lane-source.py'
 def canonical_hash(value):
@@ -52,7 +69,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'] and lock['outputs']==m['baseline_outputs'])
@@ -114,6 +131,12 @@ def validate(lock,m):
     need(set(delta)==set(FIXED_LANE_ADDITIONS)|{VALIDATOR})
     need(all(delta[k]==v for k,v in FIXED_LANE_ADDITIONS.items()))
     expected.update(delta)
+    # Exact independently reviewed XLSX QA layer, over the immutable v6 native overlay.
+    # Only eight known existing QA postimages and six new QA paths are accepted.
+    xlsx=m['reviewed_xlsx_delta'];need(type(xlsx) is dict and xlsx==XLSX_QA_DELTA)
+    for path,entry in xlsx.items():
+        need(path.startswith(('qa/standard-junit/','tools/qa/')) and path not in delta and path not in recovery and path not in save and path not in radio and entry['before']==expected.get(path))
+        expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).
     # A tracked self-reference would be impossible; all other source paths must match exactly.
