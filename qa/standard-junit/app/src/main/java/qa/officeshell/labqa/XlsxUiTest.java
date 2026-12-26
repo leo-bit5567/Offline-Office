@@ -118,7 +118,7 @@ public final class XlsxUiTest {
         MESSAGE_ABSENT,MESSAGE_AMBIGUOUS,MESSAGE_SCOPE,MESSAGE_GEOMETRY,MESSAGE_LABEL,
         GATE_NOW_MATCHES,STALE,UNAVAILABLE,LIMIT }
     enum ReadyMessage { READY,OPENING_LOCAL,MODULE_LOADING,DOCUMENT_OPENING,SURFACE_PREPARING,
-        OPEN_FAILED,OPEN_EVAL,TIMEOUT,TIMEOUT_LOADING_MODULE,TIMEOUT_OPENING_DOCUMENT,TIMEOUT_WAITING_FOR_SURFACE,TIMEOUT_SURFACE_NO_REPLY,TIMEOUT_SURFACE_MISSING_PRIMARY,TIMEOUT_SURFACE_ZERO_WIDTH,TIMEOUT_SURFACE_ZERO_HEIGHT,TIMEOUT_SURFACE_ZERO_BOTH,TIMEOUT_SURFACE_INVALID_REPLY,MODULE_ERROR,RENDERER_GONE,STAGED_READ,ASSET_MISSING,
+        OPEN_FAILED,OPEN_EVAL,TIMEOUT,TIMEOUT_LOADING_MODULE,TIMEOUT_OPENING_DOCUMENT,TIMEOUT_WAITING_FOR_SURFACE,TIMEOUT_SURFACE_NO_REPLY,TIMEOUT_SURFACE_MISSING_PRIMARY,TIMEOUT_SURFACE_ZERO_WIDTH,TIMEOUT_SURFACE_ZERO_HEIGHT,TIMEOUT_SURFACE_ZERO_HEIGHT_NATIVE, TIMEOUT_SURFACE_ZERO_HEIGHT_VIEWPORT, TIMEOUT_SURFACE_ZERO_HEIGHT_SHORT, TIMEOUT_SURFACE_ZERO_HEIGHT_DOCUMENT, TIMEOUT_SURFACE_ZERO_HEIGHT_MOUNT, TIMEOUT_SURFACE_ZERO_HEIGHT_WRAPPER, TIMEOUT_SURFACE_ZERO_HEIGHT_AREA, TIMEOUT_SURFACE_ZERO_HEIGHT_COLUMN,TIMEOUT_SURFACE_ZERO_BOTH,TIMEOUT_SURFACE_INVALID_REPLY,MODULE_ERROR,RENDERER_GONE,STAGED_READ,ASSET_MISSING,
         LOCAL_LOAD,LOCAL_HTTP,STAGED_MISSING,WEBVIEW_SETUP,WEBVIEW_TOO_OLD,OTHER,AMBIGUOUS,UNAVAILABLE,
         HOME_OPEN_ERROR,HOME_RECOVERY_ERROR,HOME_TABS_ERROR,HOME_SOURCE_REFUSED,HOME_OTHER,HOME_AMBIGUOUS }
     enum ReadySaveState { ORIGINAL,WORKING,DIRTY,VERIFIED_COPY,OTHER,AMBIGUOUS,UNAVAILABLE }
@@ -168,6 +168,14 @@ public final class XlsxUiTest {
         Map.entry("The XLSX grid was not found during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_MISSING_PRIMARY),
         Map.entry("The XLSX grid had no width during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_WIDTH),
         Map.entry("The XLSX grid had no height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT),
+        Map.entry("The XLSX Android editor reported a zero height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_NATIVE),
+        Map.entry("The XLSX editor viewport had no height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_VIEWPORT),
+        Map.entry("The XLSX editor had a very short display and no grid height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_SHORT),
+        Map.entry("The XLSX document display had no height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_DOCUMENT),
+        Map.entry("The XLSX editor workspace had no height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_MOUNT),
+        Map.entry("The XLSX spreadsheet container had no height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_WRAPPER),
+        Map.entry("The XLSX grid area had no height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_AREA),
+        Map.entry("The XLSX spreadsheet column area had no height during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_HEIGHT_COLUMN),
         Map.entry("The XLSX grid had no display size during the last display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_ZERO_BOTH),
         Map.entry("The XLSX editor returned an unrecognized display check. Retry or open another file. Your original is unchanged.",ReadyMessage.TIMEOUT_SURFACE_INVALID_REPLY),
         Map.entry("Could not initialize the XLSX editor. Retry or open another file.",ReadyMessage.MODULE_ERROR),

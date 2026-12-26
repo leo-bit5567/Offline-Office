@@ -61,6 +61,34 @@ class Checks(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             with self.assertRaises(c.Refused):c.report(w)
         self.assertEqual(out.getvalue(),'')
+    def test_zero_height_layout_vector_same_session_and_visible_failure_only(self):
+        vectors={
+            'T:T:N:PPPPPP:PZPZ':'NATIVE','Z:Z:N:ZZZZZZ:PPPP':'VIEWPORT',
+            'S:S:N:PPPPZZ:PPPP':'SHORT','T:T:N:ZZZZZZ:PPPP':'DOCUMENT',
+            'T:T:N:PPZZZZ:STALE':'MOUNT','T:T:N:PPPZZZ:UNAVAILABLE':'WRAPPER',
+            'C:C:Y:PPPPZZ:PPPP':'AREA','C:C:Y:PPPPPZ:PPPP':'COLUMN',
+            'T:T:N:PPPPPP:PPPP':'','C:C:Y:PPXPZZ:PPPP':''}
+        prefix='TIMEOUT_SURFACE_ZERO_HEIGHT'
+        before=state('OPENING_DOCUMENT')+state('WAITING_FOR_SURFACE')
+        after=fail('TIMEOUT')+state('FAILED')
+        def log(layout,pid=PID):return f'12-26 12:00:00.001 {pid} 654 I OfflineOfficeWeb: XLSX zero_height_layout={layout}\n'
+        for vector,suffix in vectors.items():
+            message=prefix+('_'+suffix if suffix else '')
+            raw=before+log(vector)+after
+            pair=c.parse(raw,PID);self.assertEqual(pair,('FAILED','TIMEOUT'))
+            self.assertEqual(c.layout_message(vector),message);self.assertEqual(c.parse_layout(raw,PID,pair,message),vector)
+            self.assertIsNone(c.parse_layout(raw,PID,pair,'TIMEOUT'))
+            for bad in (before+log(vector,'444')+after,before+log(vector)+log(vector)+after,before+after+log(vector),log(vector)+before+after,before+log(vector)+fail('OPEN_FAILED')+state('FAILED'),before+log(vector)+after+READY):
+                self.assertIsNone(c.parse_layout(bad,PID,c.parse(bad,PID),message))
+            w=self.work(d.failure(extra=d.W.replace('TIMEOUT',message)));old=(w/'native-summary.json').read_bytes()
+            c.write_result(w,pair,vector)
+            with contextlib.redirect_stdout(io.StringIO()) as out:c.report(w)
+            self.assertIn('FAILED / TIMEOUT',out.getvalue());self.assertIn('primary=ZERO_HEIGHT',out.getvalue())
+            self.assertNotIn(vector,out.getvalue());self.assertEqual((w/'native-summary.json').read_bytes(),old)
+        for malformed in ('T:T:N:PPPPZZ:9999','T:T:N:PPPPZZ:PPPP:EXTRA','T:0:N:PPPPZZ:PPPP','T:T:N:raw text:PPPP','T:T:N:PPPPZZ:raw'):
+            raw=before+log(malformed)+after;self.assertIsNone(c.parse_layout(raw,PID,c.parse(raw,PID),prefix));self.assertIsNone(c.layout_message(malformed))
+            with self.assertRaises(c.Refused):c.write_result(self.work(),('FAILED','TIMEOUT'),malformed)
+        with self.assertRaises(c.Refused):c.write_result(self.work(),('FAILED','TIMEOUT'),'T:T:N:PPPPPP:PPPP')
     def test_real_tail_optional_capture_never_changes_failure_or_pull(self):
         script=(HERE/'run-native-public-qa.sh').read_text();tail=script[script.index('PHASE=native_runtime\n'):];prefix='''set -euo pipefail
 exec 3>/dev/null

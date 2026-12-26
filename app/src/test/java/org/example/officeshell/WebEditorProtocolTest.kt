@@ -88,4 +88,58 @@ class WebEditorProtocolTest {
     val q=waiting();q.observeXlsxSurfaceReply(pending,"\"ZERO_HEIGHT\"")
     assertEquals("The XLSX grid did not become ready in time. Retry or open another file. Your original is unchanged.",q.startupTimeoutMessage("XLSX"))
  }
+ @Test fun xlsxZeroHeightLayoutClassifiesOnlyObservedAreasAndPreservesFailure(){
+    val p=waiting();val positive=XlsxNativeSurfaceSize(944,1000,944,1000)
+    val zero=XlsxNativeSurfaceSize(944,0,944,0)
+    val vectors=listOf(
+        Triple("T:T:N:PPPPPP",zero,"Android editor reported a zero height"),
+        Triple("T:T:N:PPPPPP",positive.copy(measuredHeight=0),"Android editor reported a zero height"),
+        Triple("T:T:N:PPPPPP",positive.copy(height=0),"Android editor reported a zero height"),
+        Triple("Z:Z:N:ZZZZZZ",positive,"editor viewport had no height"),
+        Triple("S:S:N:PPPPZZ",positive,"editor had a very short display and no grid height"),
+        Triple("T:T:N:ZPPPPP",positive,"document display had no height"),
+        Triple("T:T:N:PZZZZZ",positive,"document display had no height"),
+        Triple("T:T:N:PPZZZZ",positive,"editor workspace had no height"),
+        Triple("T:T:N:PPPZZZ",positive,"spreadsheet container had no height"),
+        Triple("C:C:Y:PPPPZZ",positive,"grid area had no height"),
+        Triple("C:C:Y:PPPPPZ",positive,"spreadsheet column area had no height"),
+        Triple("T:T:N:PPPPPP",positive,"grid had no height"),
+        Triple("C:C:Y:PPXPZZ",positive,"grid had no height"),
+        Triple("S:T:N:PPPPZZ",positive,"grid area had no height"))
+    for((vector,native,label) in vectors){
+        val id=p.beginXlsxSurfaceObservation();p.observeXlsxSurfaceReply(id,"\"ZERO_HEIGHT|$vector\"",native,native)
+        assertEquals(vector+":"+native.stability(native),p.xlsxZeroHeightLayout())
+        assertTrue(p.startupTimeoutMessage("XLSX").contains(label));assertEquals(WebEditorPhase.WAITING_FOR_SURFACE,p.phase)
+        assertEquals("The DOCX editor did not finish loading. Retry or open another file.",p.startupTimeoutMessage("DOCX"))
+    }
+    assertTrue(p.fail());assertNull(p.xlsxZeroHeightLayout());assertFalse(p.surfaceVisible())
+ }
+ @Test fun xlsxZeroHeightLayoutStaleMalformedOrFallbackNeverFabricateNativeSize(){
+    val p=waiting();val positive=XlsxNativeSurfaceSize(944,1000,944,1000);val changed=positive.copy(height=999)
+    val wire="\"ZERO_HEIGHT|T:T:N:PPPPZZ\""
+    val id=p.beginXlsxSurfaceObservation();p.observeXlsxSurfaceReply(id,wire,positive,changed)
+    assertEquals("T:T:N:PPPPZZ:STALE",p.xlsxZeroHeightLayout())
+    val pending=p.beginXlsxSurfaceObservation()
+    p.observeXlsxSurfaceReply(id,"\"ZERO_HEIGHT|Z:Z:N:ZZZZZZ\"",positive,positive)
+    assertEquals("T:T:N:PPPPZZ:STALE",p.xlsxZeroHeightLayout())
+    p.observeXlsxSurfaceReply(pending,wire,null,positive);assertEquals("T:T:N:PPPPZZ:UNAVAILABLE",p.xlsxZeroHeightLayout())
+    for(bad in listOf("ZERO_HEIGHT|T:T:N:PPPPZZ","\"ZERO_HEIGHT|T:T:N:PPPPZ\"","\"ZERO_HEIGHT|T:T:N:PPPPZZ:PPPP\"","\"ZERO_HEIGHT|999:0:Y:PPPPZZ\"","\"ZERO_HEIGHT|T:T:OTHER:PPPPZZ\"","\"ZERO_HEIGHT|T:T:N:secret\"")){
+        val next=p.beginXlsxSurfaceObservation();p.observeXlsxSurfaceReply(next,bad,positive,positive)
+        assertNull(p.xlsxZeroHeightLayout());assertTrue(p.startupTimeoutMessage("XLSX").contains("unrecognized"))
+    }
+    val next=p.beginXlsxSurfaceObservation();p.observeXlsxSurfaceReply(next,"\"ZERO_HEIGHT\"",positive,positive)
+    assertNull(p.xlsxZeroHeightLayout());assertTrue(p.startupTimeoutMessage("XLSX").contains("grid had no height"))
+    val late=p.beginXlsxSurfaceObservation();p.close();p.observeXlsxSurfaceReply(late,wire,positive,positive);assertNull(p.xlsxZeroHeightLayout())
+ }
+ @Test fun xlsxZeroHeightLayoutNativeDimensionsNeverLeaveFiniteStableClassifier(){
+    val a=XlsxNativeSurfaceSize(1,0,1,2)
+    assertEquals("PZPP",a.stability(a));assertEquals("STALE",a.stability(a.copy(width=2)))
+    assertEquals("UNAVAILABLE",a.stability(null));assertEquals("UNAVAILABLE",a.stability(a.copy(height=-1)))
+    val invalid=a.copy(height=-1);assertEquals("UNAVAILABLE",invalid.stability(invalid))
+    for(bits in 0..15){
+        val values=(0..3).map{if(bits and (1 shl it)==0)0 else Int.MAX_VALUE}
+        val native=XlsxNativeSurfaceSize(values[0],values[1],values[2],values[3])
+        assertEquals(values.joinToString(""){if(it==0)"Z" else "P"},native.stability(native))
+    }
+ }
 }

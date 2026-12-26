@@ -56,7 +56,7 @@ class Gate(unittest.TestCase):
         product=(HERE.parents[1]/'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt').read_text()
         ui=(HERE.parents[1]/'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java').read_text()
         for enum,label in messages.items():
-            self.assertIn('XlsxSurfaceObservation.'+enum.removeprefix('TIMEOUT_SURFACE_')+'->"'+label+'"',product)
+            self.assertIn('XlsxSurfaceObservation.'+enum.removeprefix('TIMEOUT_SURFACE_')+'->'+('xlsxZeroHeightMessage(lastZeroHeightLayout) ?: ' if enum=='TIMEOUT_SURFACE_ZERO_HEIGHT' else '')+'"'+label+'"',product)
             self.assertIn('Map.entry("'+label+'",ReadyMessage.'+enum+')',ui)
             wire=W.replace('TIMEOUT',enum);report=m.diagnose(failure(extra=wire),1,K);m.validate_summary(report,K)
             self.assertEqual(report['passed'],0);self.assertEqual(report['result'],'TEST_FAILURE')
@@ -75,13 +75,43 @@ class Gate(unittest.TestCase):
         self.assertIn('if(result=="true"&&protocol.surfaceVisible())update(',body)
         self.assertIn('if(!live()||phase!=WebEditorPhase.WAITING_FOR_SURFACE)return@evaluateJavascript',body)
         self.assertIn("""if(kind==OfficeKind.XLSX)XLSX_SURFACE_PROBE else "(function(){const e=document.querySelector('$selector');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0;})()" """.strip(),body)
-        self.assertIn('fun startDeadline(){view.postDelayed({if(live()&&!ready&&phase!=WebEditorPhase.FAILED)fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))},30_000)}',source)
+        deadline=source.split('fun startDeadline()',1)[1].split('fun requestSave()',1)[0]
+        self.assertEqual(deadline.count('view.postDelayed('),1);self.assertIn('},30_000)}',deadline)
+        self.assertIn('fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))',deadline)
+        self.assertIn('if(kind==OfficeKind.XLSX)protocol.xlsxZeroHeightLayout()?.let',deadline)
+        self.assertEqual(deadline.count('Log.i('),1)
         js=pure.split('internal const val XLSX_SURFACE_PROBE = "',1)[1].split('"',1)[0]
         self.assertEqual(js.count("document.querySelector('.sheetedit-grid')"),1)
-        self.assertEqual(js.count('getBoundingClientRect()'),1)
+        self.assertEqual(js.count('e.getBoundingClientRect()'),1)
+        self.assertEqual(js.count('n.getBoundingClientRect()'),1)
+        self.assertIn("if(r.height===0){try{const band=e.parentElement",js)
         self.assertIn('if(r.width>0&&r.height>0)return true;',js)
         for forbidden in ('querySelectorAll','setTimeout','requestAnimationFrame','scroll','innerText','textContent'):
             self.assertNotIn(forbidden,js)
+    def test_zero_height_layout_visible_classes_failure_only(self):
+        product=(HERE.parents[1]/'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt').read_text()
+        ui=(HERE.parents[1]/'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java').read_text()
+        labels={
+            'NATIVE':'Android editor reported a zero height',
+            'VIEWPORT':'editor viewport had no height',
+            'SHORT':'editor had a very short display and no grid height',
+            'DOCUMENT':'document display had no height',
+            'MOUNT':'editor workspace had no height',
+            'WRAPPER':'spreadsheet container had no height',
+            'AREA':'grid area had no height',
+            'COLUMN':'spreadsheet column area had no height'}
+        for suffix,label in labels.items():
+            enum='TIMEOUT_SURFACE_ZERO_HEIGHT_'+suffix
+            message='The XLSX '+label+' during the last display check. Retry or open another file. Your original is unchanged.'
+            self.assertIn('"'+message+'"',product);self.assertIn('Map.entry("'+message+'",ReadyMessage.'+enum+')',ui)
+            wire=W.replace('TIMEOUT',enum);report=m.diagnose(failure(extra=wire),1,K);m.validate_summary(report,K)
+            self.assertEqual(report['passed'],0);self.assertEqual(report['result'],'TEST_FAILURE')
+            self.assertIn('message='+enum,m.public_report(report,K))
+            self.assertEqual(m.diagnose(failure('XLSX_REOPEN_READY',extra=wire),1,K)['protocol'],'INVALID')
+            raw=full(K).replace(trace(K,N,'PASS','COMPLETE'),trace(K,N,'PASS','COMPLETE',extra=wire),1)
+            self.assertEqual(m.diagnose(raw,1,K)['protocol'],'INVALID')
+        for forged in ('TIMEOUT_SURFACE_ZERO_HEIGHT_RAW','TIMEOUT_SURFACE_ZERO_HEIGHT_AREA extra','TIMEOUT_SURFACE_ZERO_HEIGHT_PASS'):
+            self.assertEqual(m.diagnose(failure(extra=W.replace('TIMEOUT',forged)),1,K)['protocol'],'INVALID')
     def test_invalid_payloads_and_wrong_stages(self):
         for payload in ('',W+':EXTRA',W.replace('TIMEOUT','private message'),W.replace('MESSAGE_LABEL','ROOT_ABSENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','ABSENT:PRESENT:PRESENT'),W.replace('TIMEOUT','abc 123'),W.replace('ORIGINAL:ABSENT','ORIGINAL:PRESENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','DISABLED:UNAVAILABLE:UNAVAILABLE'),W.removesuffix('DISABLED')+'NOT_SELECTED',W+'\nINSTRUMENTATION_STATUS: office_xlsx_ready_witness='+W):
             report=m.diagnose(failure(extra=payload),1,K);self.assertEqual(report['protocol'],'INVALID');self.assertNotIn(KEY,report)

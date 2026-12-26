@@ -321,6 +321,18 @@
       "xlsxSurfaceObserverRejectsStaleAndClosedTransactions"
     ],
     [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "xlsxZeroHeightLayoutClassifiesOnlyObservedAreasAndPreservesFailure"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "xlsxZeroHeightLayoutNativeDimensionsNeverLeaveFiniteStableClassifier"
+    ],
+    [
+      "org.example.officeshell.WebEditorProtocolTest",
+      "xlsxZeroHeightLayoutStaleMalformedOrFallbackNeverFabricateNativeSize"
+    ],
+    [
       "org.example.officeshell.WebLocalResourcePolicyTest",
       "classificationNeverLeaksPath"
     ],

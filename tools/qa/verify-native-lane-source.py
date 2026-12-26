@@ -89,6 +89,22 @@ XLSX_SHORT_HEIGHT_DELTA={
     'tools/web-assets/candidate/build-candidate.sh': {'after': '5baa3a3dfe6f21e5e294fd3631ff10a000d80bbf4f3c0c8df8704b900028dff1', 'before': '6fd773a96046ac2ea121de8c73b4a88933be7a99d80699ac6e5cefe68cd48325'},
     'tools/web-assets/candidate/sheet-short-height.css': {'after': '1a7ba4a26a84a4f30517d5615e47669d94303e9bea6fd817918df3ae3e77f879', 'before': None},
  }
+XLSX_ZERO_HEIGHT_LAYOUT_DELTA={
+    'app/src/main/java/org/example/officeshell/DocxEditor.kt': {'before': '0f57337a8f6893c4285072bee749bcea92c3b6f3d80d8b44dd28c242c542754e', 'after': '07559155a5ae36b4e95c22c72b4f1416646a95a968ad2834933a29ba734475c4'},
+    'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt': {'before': 'b418e2aa59b9625082d0eff64567d1844e01dc423c2f9d64da86e24ba5d08195', 'after': '050b7221a178e42eec4d57d998d874d28bc4d7588015664f92d4054bc9e19dff'},
+    'app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt': {'before': '8752b3abf2e7a9d8904f89665eeacc9310ef0d49bf03c527c5b90d988726e85b', 'after': '19eea70e3c02e5cb9bde7d6fa2c96b8d10185c90cbd986e3e76e4a3185307b78'},
+    'host-test/XlsxZeroHeightLayoutProbeTest.js': {'before': None, 'after': 'b16cf27a6d3114f7ebf6b174f01e100dc18635a582f3faf6c37fc2dd341c02d4'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java': {'before': '35715da75f4ee7207a1b7ec9d86517c57c430c2385f883f0f58eb3237fa3360e', 'after': '1d6fca13eda899d72b353fd387ef4c673f1d4db7bdd0d7ceef783ba7c0f28845'},
+    'tools/qa/capture-xlsx-ready-breadcrumb.py': {'before': '93c48d4aa94ce737c7d2cf145322a06a6108689c38d5c405f3696f3066db99c0', 'after': 'f072c1cfce77bc95783fb369c04fdba7b8daa3842b3036e524ce7e714d6186a4'},
+    'tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json': {'before': '376bb146a0bc0fbadecec9e86415927d3aba221de079b7628da707a662b229fc', 'after': 'c89566a45d2d53ba5409b43c09ddd092e4a9e09c7efad1ee66281e1b8f35bf5c'},
+    'tools/qa/run-native-public-qa.sh': {'before': 'fe463521cd7777d22a48070b5190418d064867a3b60250fdfe3dab913e2463d1', 'after': '28bb3b1045068c91ebe61d6fe889585dab11de4d0786a1ab32c405cb7e30708e'},
+    'tools/qa/test-native-lane.py': {'before': '76a98a4924bd04a1885f8532b30f6667fe7226edf050d4b74d9644d08be61f02', 'after': '00c164b7af84d7e8cb41493b8c0beecf79ad13dd2dc21797dad6dc7edf7377a5'},
+    'tools/qa/test-xlsx-lane.py': {'before': 'bb49cfad541e67ad717eca9d7b398192643889367742cd71e5cd0ab880f794d6', 'after': 'db176842a061021f2430010f70e9c9f63f0867e458fac36b30f432971eaa7280'},
+    'tools/qa/test-xlsx-ready-breadcrumb.py': {'before': 'a5f8e807ad87271f9b0cb7761a4d4a423b80303c9c726d5776e0dbadf3ab57d5', 'after': '9459443a31af4ce563fac3dc9baec260ab675ab8dcd5885dfba42e482baf3737'},
+    'tools/qa/test-xlsx-ready-diagnostic.py': {'before': 'c53241a6e0a9da7243828ead9d08e5477732468cc0d45a3d5cd598e1421128c1', 'after': '01bfe5c9ba63d7df169b1086bd3332abb1a97cf18740d5ced039726857333ac5'},
+    'tools/qa/verify-instrumentation.py': {'before': '19aa610326587bca18838fd70806bc08435df1cc3cab695b38f0104a9e4e9680', 'after': '14b9da7164ce3a281e224960ef8cd3ff537f35c4197f0de0f5e4dba17556c3d2'},
+    'tools/qa/verify-native-jvm-results.py': {'before': 'aa16c9c30b25b9654860f9eeeec5a0d98227de7bd81f4fd5de3f70693cd5e933', 'after': '80000f89de6c1447c6077111d1a18bc1fb300fa8a2db58370509a982814c4ef9'},
+}
 XLSX_SHORT_HEIGHT_OUTPUT_DELTA={
     'sheet/assets/index-BtshtH98.css': {'after': '325e55e62e4560e79563b1fd9947bc6341f9565f5c9e51cb3371f87c8efdca89', 'before': '73549232f665e8652417442bac4b544489ea4d73614b075a57bd0a14009b8c56'},
  }
@@ -116,7 +132,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -224,6 +240,13 @@ def validate(lock,m):
         need(path.startswith('tools/web-assets/candidate/') and entry['before']==expected.get(path))
         need((path in old and entry['before']==old[path]) or (path not in expected and entry['before'] is None))
         expected[path]=entry['after']
+    # Exact nine approved failed-layout observations and five native 134 count/host gates.
+    # This layer cannot change any baseline, asset, tool, workflow or unrelated path.
+    chain=m['reviewed_xlsx_zero_height_layout_delta'];need(type(chain) is dict and chain==XLSX_ZERO_HEIGHT_LAYOUT_DELTA)
+    for path,entry in chain.items():
+        need(path not in recovery and path not in save and path not in radio and path not in short and entry['before']==expected.get(path))
+        need((path in expected and entry['before'] is not None) or (path=='host-test/XlsxZeroHeightLayoutProbeTest.js' and path not in expected and entry['before'] is None))
+        expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).
     # A tracked self-reference would be impossible; all other source paths must match exactly.
@@ -233,7 +256,8 @@ def validate(lock,m):
     need(not set(phase_product)&(set(RECOVERY_DELTA)|set(EPUB_SAVE_DELTA)))
     observation_product={k:observation[k] for k in ['app/src/main/java/org/example/officeshell/DocxEditor.kt', 'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt', 'app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt']}
     need(set(observation_product)==set(phase_product))
-    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product
+    chain_product={k:chain[k] for k in phase_product};need(set(chain_product)==set(phase_product))
+    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product
     need(not set(RECOVERY_DELTA)&set(EPUB_SAVE_DELTA))
     need(all(actual[k]==(product[k]['after'] if k in product else v) for k,v in old.items() if k.startswith(('app/','gradle/','native/','.github/workflows/')) or k in ('build.gradle.kts','settings.gradle.kts','gradle.properties')))
     return True

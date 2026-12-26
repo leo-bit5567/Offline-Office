@@ -66,18 +66,24 @@ class DocxController(private val view: WebView, private val kind:OfficeKind, pri
     }
     fun opened(received:String){if(!live()||received!=token||!protocol.documentOpened())return;update("Preparing the document view…");probeSurface()}
     fun openFailed(received:String){if(received==token)fail("OPEN_FAILED","This ${kind.label} could not be opened safely. Try another local file or retry.")}
+    private fun xlsxNativeSize():XlsxNativeSurfaceSize? =
+        if(view.isAttachedToWindow&&!view.isLayoutRequested)XlsxNativeSurfaceSize(view.measuredWidth,view.measuredHeight,view.width,view.height) else null
     private fun probeSurface(){
         if(!live()||phase!=WebEditorPhase.WAITING_FOR_SURFACE)return
         val selector=when(kind){OfficeKind.DOCX,OfficeKind.ODT->".docxedit-doc";OfficeKind.XLSX,OfficeKind.ODS->".sheetedit-grid";OfficeKind.PPTX->"#preview"}
         val observation=if(kind==OfficeKind.XLSX)protocol.beginXlsxSurfaceObservation() else null
+        val issued=if(kind==OfficeKind.XLSX&&observation!=null)xlsxNativeSize() else null
         val probe=if(kind==OfficeKind.XLSX)XLSX_SURFACE_PROBE else "(function(){const e=document.querySelector('$selector');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0;})()"
         view.evaluateJavascript(probe) { result ->
             if(!live()||phase!=WebEditorPhase.WAITING_FOR_SURFACE)return@evaluateJavascript
-            if(kind==OfficeKind.XLSX)protocol.observeXlsxSurfaceReply(observation,result)
+            if(kind==OfficeKind.XLSX)protocol.observeXlsxSurfaceReply(observation,result,issued,if(result?.startsWith("\"ZERO_HEIGHT|")==true)xlsxNativeSize() else null)
             if(result=="true"&&protocol.surfaceVisible())update("${kind.label} ready. Save a separate copy when finished.") else view.postDelayed({probeSurface()},250)
         }
     }
-    fun startDeadline(){view.postDelayed({if(live()&&!ready&&phase!=WebEditorPhase.FAILED)fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))},30_000)}
+    fun startDeadline(){view.postDelayed({if(live()&&!ready&&phase!=WebEditorPhase.FAILED){
+        if(kind==OfficeKind.XLSX)protocol.xlsxZeroHeightLayout()?.let{Log.i(TAG,"XLSX zero_height_layout=$it")}
+        fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))
+    }},30_000)}
     fun requestSave(){if(snapshotId!=null){status("Finishing a local recovery checkpoint. Please wait a moment.");return};if(!ready||awaitingSave||!live())return;awaitingSave=true;val generation=++saveGeneration;val id=UUID.randomUUID().toString();saveId=id;view.postDelayed({if(live()&&awaitingSave&&generation==saveGeneration){awaitingSave=false;saveId=null;status("Save timed out. Your document is still open; retry Save copy.");Log.w(TAG,"${kind.label} save timeout")}},30_000)
         view.evaluateJavascript("(function(){Promise.resolve().then(()=>window.OfficeDoc.save('$id')).catch(()=>window.AndroidDocChannel.postMessage(JSON.stringify({type:'saveFailed',requestId:'$id'})));return true;})()") { ack -> if(live()&&awaitingSave&&ack!="true")saveFailed(id) }
     }
