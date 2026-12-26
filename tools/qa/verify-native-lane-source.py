@@ -45,12 +45,23 @@ XLSX_QA_DELTA={
     'tools/qa/verify-instrumentation.py': {"before":'6c6f99d63db87c82f90d51a66a4b92e1fad5e1695589e0861b203f1a05d2cf6b',"after":'49c3da381db7a72e30540263750d15bb9b3aa41a44224217cb00f2dec59f673c'},
     'tools/qa/verify-xlsx-results.py': {"before":None,"after":'d301cf5e646bbdd0d04c02f5af411701129ee608723ab94b921a5d92acf5cd56'},
  }
+XLSX_READY_DIAGNOSTIC_DELTA={
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java': {"before":'203ca9f0f9156a21e1c243de81bc4a8be5d559697e84aa6542a724732647803f',"after":'87117fdcd134d07ca75b53725ed7e79f999962f296a35c1a2e8b4c05bf1294cf'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java': {"before":'38cb561b7041c14a2513de77c7ab4ca983f37f307a912f4aa7360cdcf399145b',"after":'d33169f042a0804244f2185da8ed02dcc73726f6a9ab95df253ab8ea87dfe279'},
+    'tools/qa/test-xlsx-ready-diagnostic.py': {"before":None,"after":'2c8c7a35cc39f7a0c2477a69799067b724299d3fb87962fed23b1ac6e63beb59'},
+    'tools/qa/verify-instrumentation.py': {"before":'49c3da381db7a72e30540263750d15bb9b3aa41a44224217cb00f2dec59f673c',"after":'5e461bebdff25f3305fbee750c05e58fc5841ef2a156f1e8cb0d1437bf38d153'},
+ }
+XLSX_READY_BREADCRUMB_DELTA={
+    'tools/qa/capture-xlsx-ready-breadcrumb.py': {"before":None,"after":'93c48d4aa94ce737c7d2cf145322a06a6108689c38d5c405f3696f3066db99c0'},
+    'tools/qa/run-native-public-qa.sh': {"before":'b99e47379752d3f7d78ba5c2eca3f5ad5ea7ff78e3f1ec16b6e507b6369c2404',"after":'d0fadc32e5f518f177915d7c281f8cfaf817e05053d5d9ef05e53b15fd1fe486'},
+    'tools/qa/test-xlsx-ready-breadcrumb.py': {"before":None,"after":'a5f8e807ad87271f9b0cb7761a4d4a423b80303c9c726d5776e0dbadf3ab57d5'},
+ }
 FIXED_LANE_ADDITIONS={
     'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
     '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
     'tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json': '942e8dbf64d913aeacaa86937110821b386374c3e93b4405ffb85ae3cf6293a9',
     'tools/qa/run-native-public-qa.sh': 'b99e47379752d3f7d78ba5c2eca3f5ad5ea7ff78e3f1ec16b6e507b6369c2404',
-    'tools/qa/test-native-lane.py': 'cc20e689211bda3848b92dca3559c21365ce03d41412dfbc87458ddd7ccccebc',
+    'tools/qa/test-native-lane.py': 'aca4c4a9701526684a50a09d89d78eb2dc771d634fb935b997df8d976384c491',
     'tools/qa/verify-native-jvm-results.py': 'f2d5274ca25ae651defa98ea4321f6c66be5cb09640a8d304aad2978321d9e95',
     'tools/qa/verify-native-runner-assets.py': '05b3b6ad1510b8b78b720b279bfe8a7e3bc01eda321958df5da1e8e44938d972',
  }
@@ -69,7 +80,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'] and lock['outputs']==m['baseline_outputs'])
@@ -136,6 +147,20 @@ def validate(lock,m):
     xlsx=m['reviewed_xlsx_delta'];need(type(xlsx) is dict and xlsx==XLSX_QA_DELTA)
     for path,entry in xlsx.items():
         need(path.startswith(('qa/standard-junit/','tools/qa/')) and path not in delta and path not in recovery and path not in save and path not in radio and entry['before']==expected.get(path))
+        expected[path]=entry['after']
+    # Only the four approved initial READY failure-observation files, applied
+    # over the exact prior XLSX v1 after-images. All prior layers remain pinned.
+    ready=m['reviewed_xlsx_ready_diagnostic_delta'];need(type(ready) is dict and ready==XLSX_READY_DIAGNOSTIC_DELTA)
+    for path,entry in ready.items():
+        need(path not in delta and path not in recovery and path not in save and path not in radio and entry['before']==expected.get(path))
+        need((path in xlsx and entry['before']==xlsx[path]['after']) or (path not in expected and entry['before'] is None))
+        expected[path]=entry['after']
+    # Only the independently approved XLSX terminal breadcrumb helper,
+    # its controls, and exact additive runner delta over the pinned v1 runner.
+    breadcrumb=m['reviewed_xlsx_ready_breadcrumb_delta'];need(type(breadcrumb) is dict and breadcrumb==XLSX_READY_BREADCRUMB_DELTA)
+    for path,entry in breadcrumb.items():
+        need(path not in xlsx and path not in ready and path not in recovery and path not in save and path not in radio and entry['before']==expected.get(path))
+        need((path=='tools/qa/run-native-public-qa.sh' and entry['before']==delta[path]) or (path not in expected and entry['before'] is None))
         expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).

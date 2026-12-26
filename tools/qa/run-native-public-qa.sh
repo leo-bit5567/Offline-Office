@@ -126,6 +126,14 @@ finish(){
  if [[ -n "$WORK" && -f "$WORK/native-summary.json" && ! -L "$WORK/native-summary.json" ]];then
   runtime_native=$(timeout -k 1 5 python3 "$HERE/verify-instrumentation.py" report "$WORK/native-summary.json" "$NATIVE_CLASS" 3>&- 2>/dev/null || printf '%s' "- Native runner diagnostics: $NATIVE_COMMAND / $NATIVE_PARSER / unavailable")
  fi
+ # Optional failure-only XLSX diagnostic. The helper validates the exact
+ # original failed summary and prints finite enums only; absence is not a gate.
+ if [[ "$COHORT" == XLSX && -n "$WORK" && "$NATIVE_COMMAND" == OK && "$NATIVE_PARSER" == REFUSED ]];then
+  local breadcrumb=""
+  if breadcrumb=$(timeout -k 1 5 python3 "$HERE/capture-xlsx-ready-breadcrumb.py" report "$WORK" 3>&- 2>/dev/null);then
+   runtime_native+=$'\n'"$breadcrumb"
+  fi
+ fi
  if [[ -n "$WORK" && ( -e "$WORK/postboot-status.txt" || -L "$WORK/postboot-status.txt" ) ]];then
   postboot=$(timeout -k 1 5 python3 "$HERE/report-postboot-status.py" "$WORK/postboot-status.txt" 3>&- 2>/dev/null || printf '%s' "- Synthetic postboot: unavailable")
  elif [[ "$PHASE" == emulator_postboot ]];then
@@ -592,6 +600,16 @@ if ! passed=$(qa_bounded 15 python3 tools/qa/verify-instrumentation.py count "$W
 case "$COHORT:$passed" in NOTEBOOK:0|NOTEBOOK:1|NOTEBOOK:2|FORMAT:0|FORMAT:1|FORMAT:2|FORMAT:3|FORMAT:4|FORMAT:5|XLSX:0|XLSX:1)PASSED_NATIVE="$passed";;*)PASSED_NATIVE=0;parser_rc=1;;esac
 NATIVE_PARSER=PASS
 if [[ "$parser_rc" != 0 ]];then NATIVE_PARSER=REFUSED;fi
+# After exact initial XLSX READY failure only, capture one read-only finite
+# breadcrumb on the same owned synthetic guest. Never change the gate variables.
+if [[ "$COHORT" == XLSX && "$native_rc" == 0 && "$parser_rc" == 1 && "$PASSED_NATIVE" == 0 && "${ACCEL:-0}" == 1 && "${DISPLAY_PROFILE:-not_run}" == verified && "${EMU_PID:-}" =~ ^[1-9][0-9]*$ ]];then
+ for owned_pid in $(jobs -pr);do
+  if [[ "$owned_pid" == "$EMU_PID" ]];then
+   qa_bounded 100 python3 tools/qa/capture-xlsx-ready-breadcrumb.py capture "$WORK" "$ADB" "$EMU_PID" >>"$LOG" 2>&1 || true
+   break
+  fi
+ done
+fi
 [[ "$native_rc" == 0 ]] || exit "$native_rc"
 [[ "$parser_rc" == 0 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
 # Independent package checks are demanded only for the exact actual tested cohort.

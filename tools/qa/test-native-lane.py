@@ -12,7 +12,7 @@ if len(sys.argv)!=3:raise SystemExit('usage: test-native-lane.py VERIFIED_GENERA
 GENERATED=Path(sys.argv.pop(1)).absolute(); NF=Path(sys.argv.pop(1)).absolute(); m=json.loads((HERE/'native-lane-source-preimages.json').read_text())
 
 def lock():
-    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_epub_save_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d.update({k:v['after'] for k,v in m['reviewed_xlsx_delta'].items()});d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
+    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_epub_save_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_radio_delta'].items()});d.update(m['lane_additions']);d.update({k:v['after'] for k,v in m['reviewed_xlsx_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_diagnostic_delta'].items()});d.update({k:v['after'] for k,v in m['reviewed_xlsx_ready_breadcrumb_delta'].items()});d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
     return {'source_sha256':d,'tools':copy.deepcopy(m['baseline_tools']),'outputs':copy.deepcopy(m['baseline_outputs'])}
 class Source(unittest.TestCase):
     def test_exact(self):self.assertTrue(lane.validate(lock(),m))
@@ -105,6 +105,43 @@ class Source(unittest.TestCase):
         for key in ('extra.txt','tools/qa/run-public-qa.sh',next(iter(m['reviewed_recovery_delta'])),next(iter(m['reviewed_radio_delta']))):
             bad=copy.deepcopy(m);x=lock();bad['reviewed_xlsx_delta'][key]={'before':x['source_sha256'].get(key),'after':'0'*64};x['source_sha256'][key]='0'*64
             with self.assertRaises(ValueError):lane.validate(x,bad)
+    def test_xlsx_ready_diagnostic_exact_revision_only(self):
+        revision='reviewed_xlsx_ready_diagnostic_delta'
+        self.assertEqual(len(m[revision]),4)
+        for key,entry in m[revision].items():
+            for side in ('before','after'):
+                bad=copy.deepcopy(m);x=lock();bad[revision][key][side]='0'*64
+                if side=='after':x['source_sha256'][key]='0'*64
+                else:
+                    if key in bad['reviewed_xlsx_delta']:bad['reviewed_xlsx_delta'][key]['after']='0'*64
+                with self.assertRaises(ValueError):lane.validate(x,bad)
+            bad=copy.deepcopy(m);x=lock();del bad[revision][key]
+            if entry['before'] is None:del x['source_sha256'][key]
+            else:x['source_sha256'][key]=entry['before']
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        for key in ('extra.txt','tools/qa/run-native-public-qa.sh','.github/workflows/native-synthetic-qa.yml','tools/qa/run-public-qa.sh','tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json',next(iter(m['reviewed_xlsx_delta'])),next(iter(m['reviewed_recovery_delta'])),next(iter(m['reviewed_radio_delta']))):
+            bad=copy.deepcopy(m);x=lock();bad[revision][key]={'before':x['source_sha256'].get(key),'after':'0'*64};x['source_sha256'][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        bad=copy.deepcopy(m);x=lock();del bad[revision]
+        with self.assertRaises(ValueError):lane.validate(x,bad)
+    def test_xlsx_ready_breadcrumb_exact_revision_only(self):
+        revision='reviewed_xlsx_ready_breadcrumb_delta'
+        self.assertEqual(len(m[revision]),3)
+        for key,entry in m[revision].items():
+            for side in ('before','after'):
+                bad=copy.deepcopy(m);x=lock();bad[revision][key][side]='0'*64
+                if side=='after':x['source_sha256'][key]='0'*64
+                elif key in bad['lane_additions']:bad['lane_additions'][key]='0'*64
+                with self.assertRaises(ValueError):lane.validate(x,bad)
+            bad=copy.deepcopy(m);x=lock();del bad[revision][key]
+            if entry['before'] is None:del x['source_sha256'][key]
+            else:x['source_sha256'][key]=entry['before']
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        for key in ('extra.txt','.github/workflows/native-synthetic-qa.yml','tools/qa/run-public-qa.sh','tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json',next(iter(m['reviewed_xlsx_delta'])),next(iter(m['reviewed_xlsx_ready_diagnostic_delta'])),next(iter(m['reviewed_recovery_delta'])),next(iter(m['reviewed_radio_delta']))):
+            bad=copy.deepcopy(m);x=lock();bad[revision][key]={'before':x['source_sha256'].get(key),'after':'0'*64};x['source_sha256'][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        bad=copy.deepcopy(m);x=lock();del bad[revision]
+        with self.assertRaises(ValueError):lane.validate(x,bad)
 class Jvm(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)

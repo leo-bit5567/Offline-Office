@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Host-only finite diagnostic protocol controls; no device/ADB access."""
+import importlib.util,pathlib,re,unittest,copy
+HERE=pathlib.Path(__file__).parent
+sp=importlib.util.spec_from_file_location('m',HERE/'verify-instrumentation.py');m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m)
+K=m.XLSX;N=next(iter(m.SEQUENCES[K]));SEQ=m.SEQUENCES[K][N];KEY=m.XLSX_READY_KEY
+W='MESSAGE_LABEL:TIMEOUT:ORIGINAL:ABSENT:READY:ABSENT:UNAVAILABLE:UNAVAILABLE:DISABLED'
+def bundle(values,code):return ''.join(f'INSTRUMENTATION_STATUS: {k}={v}\n' for k,v in values.items())+f'INSTRUMENTATION_STATUS_CODE: {code}\n'
+def trace(k,n,e,s,r='NONE',extra=None):
+    v=dict(office_protocol='OFFICE_QA1',office_group=m.group(k),office_case=n,office_event=e,office_stage=s,office_reason=r)
+    if extra is not None:v[KEY]=extra
+    return bundle(v,2)
+def failure(stage='XLSX_READY',extra=W,k=K,r='XLSX_EDITOR_NOT_READY'):
+    n=next(iter(m.SEQUENCES[k]));seq=m.SEQUENCES[k][n];idx=seq.index(stage)
+    return bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:idx+1])+trace(k,n,'FAIL',stage,r,extra)+bundle({'class':k,'test':n},-2)+'FAILURES!!!\nINSTRUMENTATION_CODE: -1\n'
+def full(k):
+    raw=''
+    for n,seq in m.SEQUENCES[k].items():raw+=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:])+trace(k,n,'PASS',seq[-1])+bundle({'class':k,'test':n},0)
+    return raw+f'OK ({len(m.SEQUENCES[k])} tests)\nINSTRUMENTATION_CODE: -1\n'
+class Gate(unittest.TestCase):
+    def test_old_summaries_unchanged_and_failed_is_not_pass(self):
+        for k in m.SEQUENCES:
+            s=m.verify(full(k),len(m.SEQUENCES[k]),k);self.assertNotIn(KEY,s);m.validate_summary(s,k)
+        old=m.diagnose(failure(extra=None),1,K);new=m.diagnose(failure(),1,K);rest=dict(new);rest.pop(KEY);self.assertEqual(rest,old)
+        self.assertEqual(new['passed'],0);self.assertEqual(new['result'],'TEST_FAILURE');self.assertEqual(new['cases'][N]['reason'],'XLSX_EDITOR_NOT_READY');self.assertEqual(new[KEY],W);self.assertIn('message=TIMEOUT',m.public_report(new,K))
+        partial=m.diagnose(failure().split('INSTRUMENTATION_STATUS_CODE: -2')[0],1,K);m.validate_summary(partial,K);self.assertNotEqual(partial['result'],'PASS')
+        for value in ('GATE_NOW_MATCHES:READY:ORIGINAL:ABSENT:READY:PRESENT:PRESENT:PRESENT:PRESENT','ROOT_ABSENT:HOME_OPEN_ERROR:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE:UNAVAILABLE'):
+            report=m.diagnose(failure(extra=value),1,K);m.validate_summary(report,K);self.assertEqual(report['result'],'TEST_FAILURE');self.assertEqual(report['passed'],0)
+    def test_invalid_payloads_and_wrong_stages(self):
+        for payload in ('',W+':EXTRA',W.replace('TIMEOUT','private message'),W.replace('MESSAGE_LABEL','ROOT_ABSENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','ABSENT:PRESENT:PRESENT'),W.replace('TIMEOUT','abc 123'),W.replace('ORIGINAL:ABSENT','ORIGINAL:PRESENT'),W.replace('ABSENT:UNAVAILABLE:UNAVAILABLE','DISABLED:UNAVAILABLE:UNAVAILABLE'),W.removesuffix('DISABLED')+'NOT_SELECTED',W+'\nINSTRUMENTATION_STATUS: office_xlsx_ready_witness='+W):
+            report=m.diagnose(failure(extra=payload),1,K);self.assertEqual(report['protocol'],'INVALID');self.assertNotIn(KEY,report)
+        for stage,reason in (('XLSX_REOPEN_READY','XLSX_EDITOR_NOT_READY'),('XLSX_ORIGINAL_TOTAL','XLSX_EDITOR_NOT_READY'),('XLSX_READY','UNEXPECTED_FAILURE')):
+            report=m.diagnose(failure(stage,extra=W,r=reason),1,K);self.assertEqual(report['protocol'],'INVALID')
+        for k in (m.DOCX,m.SAF,m.NOTEBOOK,m.FORMAT):
+            n=next(iter(m.SEQUENCES[k]));stage=m.SEQUENCES[k][n][0];report=m.diagnose(failure(stage,extra=W,k=k,r='UNEXPECTED_FAILURE'),len(m.SEQUENCES[k]),k);self.assertEqual(report['protocol'],'INVALID')
+        for event,stage in (('STAGE','XLSX_READY'),('PASS','COMPLETE')):
+            raw=full(K).replace(trace(K,N,event,stage),trace(K,N,event,stage,extra=W),1);s=m.diagnose(raw,1,K);self.assertEqual(s['protocol'],'INVALID');self.assertNotIn(KEY,s)
+    def test_summary_mutation_does_not_expand_scope(self):
+        old=m.diagnose(failure(),1,K)
+        for key,value in (('result','PASS'),('protocol','INVALID'),(KEY,'arbitrary raw string')):
+            bad=dict(old);bad[key]=value
+            with self.assertRaises(AssertionError):m.validate_summary(bad,K)
+        for k in (m.DOCX,m.SAF,m.NOTEBOOK,m.FORMAT):
+            bad=m.verify(full(k),len(m.SEQUENCES[k]),k);bad[KEY]=W
+            with self.assertRaises(AssertionError):m.validate_summary(bad,k)
+    def test_exact_java_enum_and_optional_scope(self):
+        path=HERE.parents[1]/'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/XlsxUiTest.java';text=path.read_text()
+        for name,domain in [('ReadyBlocker',m.XLSX_READY_BLOCKERS),('ReadyMessage',m.XLSX_READY_MESSAGES),('ReadySaveState',m.XLSX_READY_STATES),('ReadyProgress',m.XLSX_READY_PROGRESS),('ReadyRecovery',m.XLSX_READY_RECOVERY),('ReadyProjection',m.XLSX_READY_PROJECTIONS)]:
+            self.assertEqual(set(re.findall(r'\b[A-Z][A-Z_]+\b',text.split('enum '+name+' {',1)[1].split('}',1)[0])),domain)
+        self.assertEqual(text.count('captureTerminalReadyFailure()'),2);self.assertIn('trace.xlsxReadyWitness(captureTerminalReadyFailure());',text);self.assertIn('throw refusal;',text)
+        self.assertIn('call.get(5,TimeUnit.SECONDS)',text)
+        diagnostic=text.split('// Terminal, diagnostic-only observation.',1)[1].split('private long recoveryBaseline(',1)[0]
+        for token in ('performAction(','.click(','.setText(','pressKeyCode(','executeShellCommand(','nativeAwait(','nativeAction(','axAcquire(','scroll('):self.assertNotIn(token,diagnostic)
+if __name__=='__main__':unittest.main()

@@ -159,18 +159,21 @@ final class QaTrace extends TestWatcher {
     private String method;
     private Stage current=Stage.CASE_START;
     private boolean active;
+    private XlsxUiTest.ReadyWitness readyWitness;
+    void xlsxReadyWitness(XlsxUiTest.ReadyWitness witness){if(active&&group==Group.XLSX&&current==Stage.XLSX_READY&&readyWitness==null)readyWitness=witness;}
     QaTrace(Group group){this.group=group;}
     boolean active(){return active;}
     boolean bodyComplete(){return current==Stage.BODY_COMPLETE;}
     private void send(String event,Reason reason){
         Bundle b=new Bundle();b.putString("office_protocol","OFFICE_QA1");b.putString("office_group",group.name());
         b.putString("office_case",method);b.putString("office_event",event);b.putString("office_stage",current.name());b.putString("office_reason",reason.name());
+        if(group==Group.XLSX&&current==Stage.XLSX_READY&&"FAIL".equals(event)&&reason==Reason.XLSX_EDITOR_NOT_READY&&readyWitness!=null)b.putString("office_xlsx_ready_witness",readyWitness.encode());
         InstrumentationRegistry.getInstrumentation().sendStatus(2,b);
     }
     @Override protected void starting(Description description){
         method=description.getMethodName();
         if(!(group==Group.DOCX?DOCX:group==Group.SAF?SAF:group==Group.NOTEBOOK?NOTEBOOK:group==Group.FORMAT?FORMAT:XLSX).contains(method))throw new AssertionError("Unexpected QA test method");
-        active=true;current=Stage.CASE_START;send("BEGIN",Reason.NONE);
+        active=true;readyWitness=null;current=Stage.CASE_START;send("BEGIN",Reason.NONE);
     }
     void stage(Stage stage){
         // Identity helper is also invoked directly by SAF; its outer active trace is passed explicitly.

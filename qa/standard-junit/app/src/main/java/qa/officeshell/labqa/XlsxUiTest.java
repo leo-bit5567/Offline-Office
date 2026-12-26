@@ -110,6 +110,159 @@ public final class XlsxUiTest {
         }while(SystemClock.uptimeMillis()<end);
         QaTrace.require(false,failure);return null;
     }
+    // Terminal, diagnostic-only observation. The original strict nativeAwait
+    // already refused; this bounded read can never promote or repeat a gate.
+    enum ReadyBlocker { FOREGROUND, ROOT_ABSENT, ROOT_AMBIGUOUS, ROOT_GEOMETRY,
+        TITLE_ABSENT,TITLE_AMBIGUOUS,TITLE_SCOPE,TITLE_GEOMETRY,TITLE_LABEL,
+        PROGRESS, STATE_ABSENT,STATE_AMBIGUOUS,STATE_SCOPE,STATE_GEOMETRY,STATE_LABEL,
+        MESSAGE_ABSENT,MESSAGE_AMBIGUOUS,MESSAGE_SCOPE,MESSAGE_GEOMETRY,MESSAGE_LABEL,
+        GATE_NOW_MATCHES,STALE,UNAVAILABLE,LIMIT }
+    enum ReadyMessage { READY,OPENING_LOCAL,MODULE_LOADING,DOCUMENT_OPENING,SURFACE_PREPARING,
+        OPEN_FAILED,OPEN_EVAL,TIMEOUT,MODULE_ERROR,RENDERER_GONE,STAGED_READ,ASSET_MISSING,
+        LOCAL_LOAD,LOCAL_HTTP,STAGED_MISSING,WEBVIEW_SETUP,WEBVIEW_TOO_OLD,OTHER,AMBIGUOUS,UNAVAILABLE,
+        HOME_OPEN_ERROR,HOME_RECOVERY_ERROR,HOME_TABS_ERROR,HOME_SOURCE_REFUSED,HOME_OTHER,HOME_AMBIGUOUS }
+    enum ReadySaveState { ORIGINAL,WORKING,DIRTY,VERIFIED_COPY,OTHER,AMBIGUOUS,UNAVAILABLE }
+    enum ReadyProgress { PRESENT,ABSENT,UNAVAILABLE }
+    enum ReadyRecovery { READY,PENDING,WRITING,VERIFIED,FAILED,RETAINED,OLDER,ABSENT,AMBIGUOUS,OUTSIDE,UNAVAILABLE }
+    enum ReadyProjection { PRESENT,ABSENT,AMBIGUOUS,OUTSIDE,DISABLED,NOT_CLICKABLE,NOT_SELECTED,UNAVAILABLE,LIMIT }
+    static final class ReadyWitness {
+        final ReadyBlocker blocker;final ReadyMessage message;final ReadySaveState state;final ReadyProgress progress;final ReadyRecovery recovery;
+        final ReadyProjection web,anchor,data,save;
+        ReadyWitness(ReadyBlocker b,ReadyMessage m,ReadySaveState st,ReadyProgress pr,ReadyRecovery r,ReadyProjection w,ReadyProjection a,ReadyProjection d,ReadyProjection s){
+            blocker=b;message=m;state=st;progress=pr;recovery=r;web=w;anchor=a;data=d;save=s;
+        }
+        String encode(){return blocker.name()+":"+message.name()+":"+state.name()+":"+progress.name()+":"+recovery.name()+":"+web.name()+":"+anchor.name()+":"+data.name()+":"+save.name();}
+        static ReadyWitness unavailable(ReadyBlocker b){return new ReadyWitness(b,ReadyMessage.UNAVAILABLE,ReadySaveState.UNAVAILABLE,ReadyProgress.UNAVAILABLE,ReadyRecovery.UNAVAILABLE,ReadyProjection.UNAVAILABLE,ReadyProjection.UNAVAILABLE,ReadyProjection.UNAVAILABLE,ReadyProjection.UNAVAILABLE);}
+    }
+    private enum TagBlock { MATCH,ABSENT,AMBIGUOUS,SCOPE,GEOMETRY,LABEL }
+    private static final class ReadyTag {
+        final TagBlock block;final UiObject2 node;
+        ReadyTag(TagBlock b,UiObject2 n){block=b;node=n;}
+    }
+    // Diagnostic classification mirrors the exact existing tag predicate.
+    // This result is never used by the acceptance/action code.
+    private ReadyTag readyTag(UiObject2 root,String resource,String label){
+        List<UiObject2> all=device.findObjects(By.pkg(APP).res(resource)),own=root.findObjects(By.pkg(APP).res(resource));
+        if(all.size()>1||own.size()>1)return new ReadyTag(TagBlock.AMBIGUOUS,null);
+        if(all.isEmpty()&&own.isEmpty())return new ReadyTag(TagBlock.ABSENT,null);
+        if(all.size()!=1||own.size()!=1||!all.get(0).equals(own.get(0)))return new ReadyTag(TagBlock.SCOPE,null);
+        UiObject2 n=own.get(0);Rect b=n.getVisibleBounds();
+        if(!inside(b,root.getVisibleBounds())||!APP.equals(n.getApplicationPackage()))return new ReadyTag(TagBlock.GEOMETRY,null);
+        if(label.equals(n.getText()))return new ReadyTag(TagBlock.MATCH,n);
+        List<UiObject2> children=n.findObjects(By.pkg(APP).text(label));
+        if(children.size()>1)return new ReadyTag(TagBlock.AMBIGUOUS,n);
+        if(children.size()==1&&!inside(children.get(0).getVisibleBounds(),b))return new ReadyTag(TagBlock.GEOMETRY,n);
+        return new ReadyTag(children.size()==1?TagBlock.MATCH:TagBlock.LABEL,n);
+    }
+    private static final Map<String,ReadyMessage> READY_MESSAGES=Map.ofEntries(
+        Map.entry(READY,ReadyMessage.READY),Map.entry("Opening local Office editor.",ReadyMessage.OPENING_LOCAL),
+        Map.entry("Loading the local XLSX editor…",ReadyMessage.MODULE_LOADING),Map.entry("Opening the XLSX document…",ReadyMessage.DOCUMENT_OPENING),
+        Map.entry("Preparing the document view…",ReadyMessage.SURFACE_PREPARING),
+        Map.entry("This XLSX could not be opened safely. Try another local file or retry.",ReadyMessage.OPEN_FAILED),
+        Map.entry("Could not start the local document reader. Retry opening the file.",ReadyMessage.OPEN_EVAL),
+        Map.entry("The XLSX editor did not finish loading. Retry or open another file.",ReadyMessage.TIMEOUT),
+        Map.entry("Could not initialize the XLSX editor. Retry or open another file.",ReadyMessage.MODULE_ERROR),
+        Map.entry("The editor stopped unexpectedly. Retry to reopen your unchanged original.",ReadyMessage.RENDERER_GONE),
+        Map.entry("The local file could not be read. Retry opening it.",ReadyMessage.STAGED_READ),
+        Map.entry("An editor resource is missing. Retry; if it persists, update the app.",ReadyMessage.ASSET_MISSING),
+        Map.entry("Could not load the local editor or document. Retry opening it.",ReadyMessage.LOCAL_LOAD),
+        Map.entry("Could not load a local editor resource. Retry opening it.",ReadyMessage.LOCAL_HTTP),
+        Map.entry("The local document is missing. Reopen it from your files.",ReadyMessage.STAGED_MISSING),
+        Map.entry("The local editor could not start. Retry or update Android System WebView.",ReadyMessage.WEBVIEW_SETUP),
+        Map.entry("Android System WebView is too old for safe local editing.",ReadyMessage.WEBVIEW_TOO_OLD));
+    private static final java.util.regex.Pattern READY_MESSAGE_PATTERN=java.util.regex.Pattern.compile(
+        READY_MESSAGES.keySet().stream().map(java.util.regex.Pattern::quote).sorted().collect(java.util.stream.Collectors.joining("|","(?:",")")));
+    static ReadyMessage exactReadyMessage(String text){return text==null?ReadyMessage.OTHER:READY_MESSAGES.getOrDefault(text,ReadyMessage.OTHER);}
+    private ReadyMessage observedReadyMessage(ReadyTag tag){
+        UiObject2 n=tag.node;if(n==null)return tag.block==TagBlock.AMBIGUOUS?ReadyMessage.AMBIGUOUS:ReadyMessage.UNAVAILABLE;
+        ReadyMessage own=exactReadyMessage(n.getText());if(own!=ReadyMessage.OTHER)return own;
+        List<UiObject2> children=n.findObjects(By.pkg(APP).text(READY_MESSAGE_PATTERN));
+        if(children.size()>1)return ReadyMessage.AMBIGUOUS;
+        if(children.size()==1&&inside(children.get(0).getVisibleBounds(),n.getVisibleBounds()))return exactReadyMessage(children.get(0).getText());
+        return ReadyMessage.OTHER;
+    }
+    private static final Map<String,ReadySaveState> READY_STATES=Map.of("Original unchanged",ReadySaveState.ORIGINAL,"Working…",ReadySaveState.WORKING,"Unsaved changes",ReadySaveState.DIRTY,"Verified copy saved",ReadySaveState.VERIFIED_COPY);
+    private static final java.util.regex.Pattern READY_STATE_PATTERN=java.util.regex.Pattern.compile(
+        READY_STATES.keySet().stream().map(java.util.regex.Pattern::quote).sorted().collect(java.util.stream.Collectors.joining("|","(?:",")")));
+    private ReadySaveState observedReadySaveState(ReadyTag tag){
+        UiObject2 n=tag.node;if(n==null)return tag.block==TagBlock.AMBIGUOUS?ReadySaveState.AMBIGUOUS:ReadySaveState.UNAVAILABLE;
+        String value=n.getText();ReadySaveState own=value==null?null:READY_STATES.get(value);if(own!=null)return own;
+        List<UiObject2> children=n.findObjects(By.pkg(APP).text(READY_STATE_PATTERN));
+        if(children.size()>1)return ReadySaveState.AMBIGUOUS;
+        if(children.size()==1&&inside(children.get(0).getVisibleBounds(),n.getVisibleBounds())){String t=children.get(0).getText();return t==null?ReadySaveState.OTHER:READY_STATES.getOrDefault(t,ReadySaveState.OTHER);}
+        return ReadySaveState.OTHER;
+    }
+    private static final java.util.regex.Pattern HOME_READY_ERROR=java.util.regex.Pattern.compile("(?:Could not open file: [\\s\\S]{0,220}|Recovery could not be opened: [\\s\\S]{0,140}|Private tabs unavailable: [\\s\\S]{0,120}|Only granted content documents are supported\\.)");
+    static ReadyMessage exactHomeMessage(String s){
+        if(s==null||!HOME_READY_ERROR.matcher(s).matches())return ReadyMessage.HOME_OTHER;
+        if(s.startsWith("Could not open file: "))return ReadyMessage.HOME_OPEN_ERROR;
+        if(s.startsWith("Recovery could not be opened: "))return ReadyMessage.HOME_RECOVERY_ERROR;
+        if(s.startsWith("Private tabs unavailable: "))return ReadyMessage.HOME_TABS_ERROR;
+        return ReadyMessage.HOME_SOURCE_REFUSED;
+    }
+    private ReadyWitness noEditorDiagnostic(){
+        List<UiObject2> homes=device.findObjects(By.pkg(APP).res("office_home"));ReadyMessage msg=ReadyMessage.UNAVAILABLE;
+        if(homes.size()>1)msg=ReadyMessage.HOME_AMBIGUOUS;
+        else if(homes.size()==1&&inside(homes.get(0).getVisibleBounds(),screen())){
+            UiObject2 home=homes.get(0);List<UiObject2> errors=home.findObjects(By.pkg(APP).text(HOME_READY_ERROR));
+            msg=errors.size()>1?ReadyMessage.HOME_AMBIGUOUS:errors.size()==1&&inside(errors.get(0).getVisibleBounds(),home.getVisibleBounds())?exactHomeMessage(errors.get(0).getText()):ReadyMessage.HOME_OTHER;
+        }
+        if(!APP.equals(device.getCurrentPackageName()))return ReadyWitness.unavailable(ReadyBlocker.STALE);
+        return new ReadyWitness(ReadyBlocker.ROOT_ABSENT,msg,ReadySaveState.UNAVAILABLE,ReadyProgress.UNAVAILABLE,ReadyRecovery.UNAVAILABLE,ReadyProjection.UNAVAILABLE,ReadyProjection.UNAVAILABLE,ReadyProjection.UNAVAILABLE,ReadyProjection.UNAVAILABLE);
+    }
+    private ReadyRecovery observedReadyRecovery(UiObject2 root){
+        List<UiObject2> found=root.findObjects(By.pkg(APP).text(RECOVERY_PATTERN));
+        if(found.size()!=1)return found.isEmpty()?ReadyRecovery.ABSENT:ReadyRecovery.AMBIGUOUS;
+        UiObject2 n=found.get(0);if(!inside(n.getVisibleBounds(),root.getVisibleBounds()))return ReadyRecovery.OUTSIDE;
+        String text=n.getText();if(RECOVERY_READY.equals(text))return ReadyRecovery.READY;if(RECOVERY_PENDING.equals(text))return ReadyRecovery.PENDING;
+        if(RECOVERY_WRITING.equals(text))return ReadyRecovery.WRITING;if(RECOVERY_VERIFIED.equals(text))return ReadyRecovery.VERIFIED;
+        if("Recovery failed; editing remains open. Save a copy or retry.".equals(text))return ReadyRecovery.FAILED;
+        if("Private recovery retained".equals(text))return ReadyRecovery.RETAINED;
+        if("Recovered an earlier valid generation".equals(text))return ReadyRecovery.OLDER;return ReadyRecovery.UNAVAILABLE;
+    }
+    private ReadyProjection readyControl(AxWalk w,AccessibilityNodeInfo web,Rect viewport,String name,AxKind kind){
+        w.matches.clear();w.findControl(web,0,viewport,name,kind);
+        if(w.limited)return ReadyProjection.LIMIT;
+        if(w.matches.size()!=1)return w.matches.isEmpty()?ReadyProjection.ABSENT:ReadyProjection.AMBIGUOUS;
+        AccessibilityNodeInfo n=w.matches.get(0);if(!n.isEnabled())return ReadyProjection.DISABLED;
+        if(kind==AxKind.TAB_ACTIVE&&!n.isSelected())return ReadyProjection.NOT_SELECTED;return ReadyProjection.PRESENT;
+    }
+    private ReadyWitness terminalReadyProbe(){
+        if(!APP.equals(device.getCurrentPackageName()))return ReadyWitness.unavailable(ReadyBlocker.FOREGROUND);
+        List<UiObject2> roots=device.findObjects(By.pkg(APP).res("office_editor"));
+        if(roots.isEmpty())return noEditorDiagnostic();if(roots.size()!=1)return ReadyWitness.unavailable(ReadyBlocker.ROOT_AMBIGUOUS);
+        UiObject2 root=roots.get(0);Rect scope=root.getVisibleBounds();
+        if(!inside(scope,screen()))return ReadyWitness.unavailable(ReadyBlocker.ROOT_GEOMETRY);
+        ReadyTag title=readyTag(root,TITLE_TAG,ORIGIN);boolean progress=!root.findObjects(By.pkg(APP).res("editor_progress")).isEmpty();
+        ReadyTag state=readyTag(root,STATE_TAG,"Original unchanged"),message=readyTag(root,MESSAGE_TAG,READY),save=readyTag(root,SAVE_TAG,"Save copy");
+        ReadyBlocker blocker=title.block!=TagBlock.MATCH?ReadyBlocker.valueOf("TITLE_"+title.block.name()):progress?ReadyBlocker.PROGRESS:
+                state.block!=TagBlock.MATCH?ReadyBlocker.valueOf("STATE_"+state.block.name()):message.block!=TagBlock.MATCH?ReadyBlocker.valueOf("MESSAGE_"+message.block.name()):ReadyBlocker.GATE_NOW_MATCHES;
+        ReadyMessage msg=observedReadyMessage(message);ReadySaveState saveState=observedReadySaveState(state);ReadyRecovery recovery=observedReadyRecovery(root);
+        ReadyProjection saveProjection=save.block!=TagBlock.MATCH?(save.block==TagBlock.AMBIGUOUS?ReadyProjection.AMBIGUOUS:save.block==TagBlock.ABSENT?ReadyProjection.ABSENT:ReadyProjection.OUTSIDE):
+                !save.node.isEnabled()?ReadyProjection.DISABLED:!save.node.isClickable()?ReadyProjection.NOT_CLICKABLE:ReadyProjection.PRESENT;
+        ReadyProjection wp=ReadyProjection.UNAVAILABLE,anchor=wp,data=wp;
+        AccessibilityNodeInfo raw=automation.getRootInActiveWindow();
+        if(raw!=null&&pkg(raw)){
+            AxWalk w=new AxWalk();w.findWeb(raw,0);
+            if(w.limited)wp=ReadyProjection.LIMIT;
+            else if(w.webs.size()!=1)wp=w.webs.isEmpty()?ReadyProjection.ABSENT:ReadyProjection.AMBIGUOUS;
+            else {AccessibilityNodeInfo web=w.webs.get(0);Rect viewport=bounds(web);
+                if(!inside(viewport,scope))wp=ReadyProjection.OUTSIDE;
+                else {wp=ReadyProjection.PRESENT;anchor=readyControl(w,web,viewport,NAME_BOX,AxKind.INPUT);data=readyControl(w,web,viewport,"Data",AxKind.TAB_ACTIVE);}
+            }
+        }
+        if(!APP.equals(device.getCurrentPackageName()))return ReadyWitness.unavailable(ReadyBlocker.STALE);
+        return new ReadyWitness(blocker,msg,saveState,progress?ReadyProgress.PRESENT:ReadyProgress.ABSENT,recovery,wp,anchor,data,saveProjection);
+    }
+    private ReadyWitness captureTerminalReadyFailure(){
+        ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"qa-xlsx-ready-diagnostic");t.setDaemon(true);return t;});
+        Future<ReadyWitness> call=worker.submit(this::terminalReadyProbe);
+        try{return call.get(5,TimeUnit.SECONDS);}
+        catch(TimeoutException timeout){return ReadyWitness.unavailable(ReadyBlocker.LIMIT);}
+        catch(InterruptedException interrupted){Thread.currentThread().interrupt();return ReadyWitness.unavailable(ReadyBlocker.UNAVAILABLE);}
+        catch(ExecutionException invalid){return ReadyWitness.unavailable(invalid.getCause() instanceof StaleObjectException?ReadyBlocker.STALE:ReadyBlocker.UNAVAILABLE);}
+        finally{call.cancel(true);worker.shutdownNow();}
+    }
     private long recoveryBaseline(String editorState,String expected){
         nativeAwait(()->nativeRecoveryState(ORIGIN,editorState,READY,expected,true),XLSX_RECOVERY_BASELINE_UNAVAILABLE);
         return SystemClock.uptimeMillis();
@@ -383,7 +536,9 @@ public final class XlsxUiTest {
         trace.stage(XLSX_RESOLVE_UNRELATED);QaTrace.require(!identity.resolves(pm,new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://"+XlsxQaProvider.AUTH+"/document/unrelated.bin"),"application/octet-stream")),UNRELATED_RESOLVED);
         trace.stage(XLSX_RESOLVE_SEND);QaTrace.require(identity.resolves(pm,new Intent(Intent.ACTION_SEND).setType(XlsxQaProvider.MIME)),RESOLVER_MISSING);
         trace.stage(XLSX_LAUNCH);launch.xlsx(ORIGIN,null);byte[] original=controlBytes("xlsx-source",ORIGIN);originalUnchanged(original);
-        trace.stage(XLSX_READY);nativeAwait(()->nativeState(ORIGIN,"Original unchanged",READY,false,false),XLSX_EDITOR_NOT_READY);
+        trace.stage(XLSX_READY);
+        try{nativeAwait(()->nativeState(ORIGIN,"Original unchanged",READY,false,false),XLSX_EDITOR_NOT_READY);}
+        catch(AssertionError refusal){try{trace.xlsxReadyWitness(captureTerminalReadyFailure());}catch(RuntimeException diagnosticUnavailable){/* Original refusal remains authoritative. */}throw refusal;}
         trace.stage(XLSX_DATA_TAB);axAcquire(ORIGIN,"Data",AxKind.TAB_ACTIVE,null,null);
         trace.stage(XLSX_ORIGINAL_QUANTITY);go(ORIGIN,"B2","1");enter(ORIGIN,"B2","1");axAcquire(ORIGIN,"B2",AxKind.INPUT,"1",false);
         trace.stage(XLSX_ORIGINAL_AMOUNT);formula(ORIGIN,"D2","=B2*C2","3");

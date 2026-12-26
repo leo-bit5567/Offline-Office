@@ -125,6 +125,30 @@ PROTOCOLS={"COMPLETE","VALID_PREFIX","INVALID","UNAVAILABLE"}
 NATIVE_STATES={"LOADING_MODULE","OPENING_DOCUMENT","WAITING_FOR_SURFACE","READY","FAILED","NO_EVENTS","UNAVAILABLE","NOT_APPLICABLE"}
 NATIVE_FAILURES={"NONE","NO_EVENTS","UNAVAILABLE","NOT_APPLICABLE","OPEN_FAILED","OPEN_EVAL","TIMEOUT","MODULE_ERROR","RENDERER_GONE","STAGED_READ","ASSET_MISSING","WEBVIEW_SETUP","STAGED_MISSING","MAIN_LOAD","LOCAL_LOAD","LOCAL_HTTP"}
 TRACE_KEYS={"office_protocol","office_group","office_case","office_event","office_stage","office_reason"}
+XLSX_READY_KEY="office_xlsx_ready_witness"
+XLSX_READY_BLOCKERS=set("FOREGROUND ROOT_ABSENT ROOT_AMBIGUOUS ROOT_GEOMETRY TITLE_ABSENT TITLE_AMBIGUOUS TITLE_SCOPE TITLE_GEOMETRY TITLE_LABEL PROGRESS STATE_ABSENT STATE_AMBIGUOUS STATE_SCOPE STATE_GEOMETRY STATE_LABEL MESSAGE_ABSENT MESSAGE_AMBIGUOUS MESSAGE_SCOPE MESSAGE_GEOMETRY MESSAGE_LABEL GATE_NOW_MATCHES STALE UNAVAILABLE LIMIT".split())
+XLSX_READY_MESSAGES=set("READY OPENING_LOCAL MODULE_LOADING DOCUMENT_OPENING SURFACE_PREPARING OPEN_FAILED OPEN_EVAL TIMEOUT MODULE_ERROR RENDERER_GONE STAGED_READ ASSET_MISSING LOCAL_LOAD LOCAL_HTTP STAGED_MISSING WEBVIEW_SETUP WEBVIEW_TOO_OLD OTHER AMBIGUOUS UNAVAILABLE HOME_OPEN_ERROR HOME_RECOVERY_ERROR HOME_TABS_ERROR HOME_SOURCE_REFUSED HOME_OTHER HOME_AMBIGUOUS".split())
+XLSX_READY_STATES=set("ORIGINAL WORKING DIRTY VERIFIED_COPY OTHER AMBIGUOUS UNAVAILABLE".split())
+XLSX_READY_PROGRESS={"PRESENT","ABSENT","UNAVAILABLE"}
+XLSX_READY_RECOVERY=set("READY PENDING WRITING VERIFIED FAILED RETAINED OLDER ABSENT AMBIGUOUS OUTSIDE UNAVAILABLE".split())
+XLSX_READY_PROJECTIONS=set("PRESENT ABSENT AMBIGUOUS OUTSIDE DISABLED NOT_CLICKABLE NOT_SELECTED UNAVAILABLE LIMIT".split())
+XLSX_READY_DOMAINS=(XLSX_READY_BLOCKERS,XLSX_READY_MESSAGES,XLSX_READY_STATES,XLSX_READY_PROGRESS,XLSX_READY_RECOVERY,
+    XLSX_READY_PROJECTIONS-{"DISABLED","NOT_CLICKABLE","NOT_SELECTED"}, # actual WebView
+    XLSX_READY_PROJECTIONS-{"OUTSIDE","NOT_CLICKABLE","NOT_SELECTED"}, # Name Box
+    XLSX_READY_PROJECTIONS-{"OUTSIDE","NOT_CLICKABLE"}, # Data tab
+    XLSX_READY_PROJECTIONS-{"LIMIT","NOT_SELECTED"}) # Save copy
+def ready_witness(value):
+    need(type(value) is str and len(value)<=256)
+    fields=value.split(":");need(len(fields)==len(XLSX_READY_DOMAINS) and all(v in domain for v,domain in zip(fields,XLSX_READY_DOMAINS)))
+    # A root/foreground/unavailable/limit result cannot include observations
+    # scoped to an absent/untrusted root; the failure remains unchanged.
+    if fields[0] in {"FOREGROUND","ROOT_AMBIGUOUS","ROOT_GEOMETRY","STALE","UNAVAILABLE","LIMIT"}:need(all(v=="UNAVAILABLE" for v in fields[1:]))
+    if fields[0]=="ROOT_ABSENT":need((fields[1]=="UNAVAILABLE" or fields[1].startswith("HOME_")) and all(v=="UNAVAILABLE" for v in fields[2:]))
+    else:need(not fields[1].startswith("HOME_"))
+    if fields[0]=="PROGRESS":need(fields[3]=="PRESENT")
+    if fields[0].startswith(("STATE_","MESSAGE_")) or fields[0]=="GATE_NOW_MATCHES":need(fields[3]=="ABSENT")
+    if fields[5]!="PRESENT":need(fields[6:8]==["UNAVAILABLE","UNAVAILABLE"])
+    return value
 MAX_RAW=2*1024*1024;MAX_SUMMARY=8192
 
 def need(ok,msg="Instrumentation protocol refused"):
@@ -175,18 +199,21 @@ def diagnose(raw,count,klass,rc=0,native=None):
             m=re.fullmatch(r"INSTRUMENTATION_STATUS: ([^=]+)=(.*)",line)
             if m:
                 key,value=m.groups()
-                if key.startswith("office_"):need(key in TRACE_KEYS)
-                if key in TRACE_KEYS or key in ("class","test"):
+                if key.startswith("office_"):need(key in TRACE_KEYS or key==XLSX_READY_KEY)
+                if key in TRACE_KEYS or key==XLSX_READY_KEY or key in ("class","test"):
                     need(key not in bundle);bundle[key]=value
                 continue
             m=re.fullmatch(r"INSTRUMENTATION_STATUS_CODE: (-?\d+)",line)
             if not m:continue
             code=int(m[1]);need(code in (1,0,2,-1,-2,-3,-4))
-            trace_present=any(k in bundle for k in TRACE_KEYS)
+            trace_present=any(k in bundle for k in TRACE_KEYS|{XLSX_READY_KEY})
             if trace_present:
-                need(code==2 and set(bundle)==TRACE_KEYS and active is not None and trace_terminal is None)
+                need(code==2 and set(bundle) in (TRACE_KEYS,TRACE_KEYS|{XLSX_READY_KEY}) and active is not None and trace_terminal is None)
                 need(bundle["office_protocol"]=="OFFICE_QA1" and bundle["office_group"]==group(klass) and bundle["office_case"]==active)
                 event,stage,reason=(bundle[k] for k in ("office_event","office_stage","office_reason"))
+                if XLSX_READY_KEY in bundle:
+                    need(klass==XLSX and event=="FAIL" and stage=="XLSX_READY" and reason=="XLSX_EDITOR_NOT_READY" and XLSX_READY_KEY not in report)
+                    report[XLSX_READY_KEY]=ready_witness(bundle[XLSX_READY_KEY])
                 seq=SEQUENCES[klass][active];need(reason in REASONS and (reason!="UI_NODE_STALE" or klass in {NOTEBOOK,FORMAT}))
                 if reason in XLSX_REASON_STAGES:need(klass==XLSX and active=="actualXlsxNumericArabicRecalculateSaveCopyReopen" and stage in XLSX_REASON_STAGES[reason] and event=="FAIL")
                 if reason in NB_HOME_REASONS:need(klass==NOTEBOOK and stage=="NATIVE_HOME" and event=="FAIL")
@@ -253,6 +280,7 @@ def diagnose(raw,count,klass,rc=0,native=None):
         # On contradictory protocol, do not claim even an apparent partial pass.
         for v in cases.values():v.update(state="UNVERIFIED",stage="NOT_STARTED",reason="PROTOCOL_INVALID")
         report["passed"]=0;report["protocol"]="INVALID";report["result"]=report["command"] if rc else "PARSER_REFUSAL"
+        report.pop(XLSX_READY_KEY,None)
     return report
 
 def verify(raw,count,klass):
@@ -270,7 +298,8 @@ def read_bounded(path,limit):
     except (OSError,UnicodeError):return None
 
 def validate_summary(summary,klass):
-    need(klass in EXPECTED and isinstance(summary,dict) and set(summary)=={"schema","group","command","result","protocol","passed","cases","native_state","native_failure"})
+    base_keys={"schema","group","command","result","protocol","passed","cases","native_state","native_failure"}
+    need(klass in EXPECTED and isinstance(summary,dict) and (set(summary)==base_keys or klass==XLSX and set(summary)==base_keys|{XLSX_READY_KEY}))
     need(type(summary["schema"]) is int and summary["schema"]==1 and summary["group"]==group(klass))
     need(summary["command"] in COMMANDS and summary["result"] in RESULTS and summary["protocol"] in PROTOCOLS)
     need(summary["native_state"] in NATIVE_STATES and summary["native_failure"] in NATIVE_FAILURES)
@@ -289,6 +318,9 @@ def validate_summary(summary,klass):
         if data["reason"] in EPUB_FIELD_REASONS:need(klass==FORMAT and case=="actualEpub3RtlReadEditSaveCopyReopen" and data["stage"] in EPUB_FIELD_STAGES and data["state"] in {"FAILED","INCOMPLETE"})
         if data["reason"] in EPUB_REFUSAL_REASONS:need(klass==FORMAT and case=="actualEpub2AndDrmRefused" and data["stage"] in EPUB_REFUSAL_STAGES and data["state"] in {"FAILED","INCOMPLETE"})
         if data["state"]=="PASSED":need(data["stage"]=="COMPLETE" and data["reason"]=="NONE")
+    if XLSX_READY_KEY in summary:
+        ready_witness(summary[XLSX_READY_KEY]);case=cases["actualXlsxNumericArabicRecalculateSaveCopyReopen"]
+        need(klass==XLSX and case["state"] in {"FAILED","INCOMPLETE"} and case["stage"]=="XLSX_READY" and case["reason"]=="XLSX_EDITOR_NOT_READY" and summary["result"]!="PASS" and summary["protocol"]!="INVALID")
     need(type(summary["passed"]) is int and summary["passed"]==sum(v["state"]=="PASSED" for v in cases.values()))
     if summary["result"]=="PASS":need(summary["command"]=="OK" and summary["protocol"]=="COMPLETE" and summary["passed"]==len(EXPECTED[klass]))
     return summary
@@ -303,6 +335,9 @@ def public_report(summary,klass):
     for name in SEQUENCES[klass]:
         d=s["cases"][name];lines.append(f"- {g} {LABELS[klass][name]}: {d['state']} / {d['stage']} / {d['reason']}")
     if klass==DOCX:lines.append(f"- DOCX native breadcrumb (diagnostic only): {s['native_state']} / {s['native_failure']}")
+    if XLSX_READY_KEY in s:
+        blocker,message,state,progress,recovery,web,anchor,tab,save=ready_witness(s[XLSX_READY_KEY]).split(":")
+        lines.append(f"- XLSX terminal readiness observation (diagnostic only): blocker={blocker}; message={message}; saveState={state}; progress={progress}; recovery={recovery}; WebView={web}; NameBox={anchor}; DataTab={tab}; SaveCopy={save}")
     return "\n".join(lines)
 
 def main(argv):
