@@ -91,6 +91,23 @@ class Gate(unittest.TestCase):
    n=next(iter(m.SEQUENCES[k]));seq=m.SEQUENCES[k][n]
    raw=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+trace(k,n,'FAIL',seq[0],next(iter(m.EPUB_REFUSAL_REASONS)))+bundle({'class':k,'test':n},-2)
    self.assertEqual(m.diagnose(raw,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+ def test_epub_recovery_exact_subtypes_failure_only(self):
+  k=m.FORMAT;n='actualEpub2AndDrmRefused';seq=m.SEQUENCES[k][n]
+  recovery={'EPUB_REFUSAL_RECOVERY_'+suffix for suffix in ('TAB_PENDING','TAB_CHECKPOINT','TABS_UNAVAILABLE','TAB_LIMIT','SESSION_LIMIT','INDEX_IN_USE','SESSION_OPEN')}
+  self.assertTrue(recovery<=m.EPUB_REFUSAL_REASONS)
+  for stage in m.EPUB_REFUSAL_STAGES:
+   i=seq.index(stage);prefix=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',s) for s in seq[1:i+1])
+   for reason in recovery:
+    result=m.diagnose(prefix+trace(k,n,'FAIL',stage,reason)+bundle({'class':k,'test':n},-2),len(m.SEQUENCES[k]),k)
+    self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':reason});self.assertEqual(result['passed'],0)
+    self.reject(k,full(k).replace(trace(k,n,'PASS','COMPLETE'),trace(k,n,'PASS','COMPLETE',reason),1))
+  for wrong in (m.FORMAT,m.NOTEBOOK,m.DOCX,m.SAF):
+   for case,steps in m.SEQUENCES[wrong].items():
+    if case==n:continue
+    stage=steps[0]
+    for reason in recovery:
+     raw=bundle({'class':wrong,'test':case},1)+trace(wrong,case,'BEGIN',stage)+trace(wrong,case,'FAIL',stage,reason)+bundle({'class':wrong,'test':case},-2)
+     self.assertEqual(m.diagnose(raw,len(m.SEQUENCES[wrong]),wrong)['protocol'],'INVALID')
  def test_no_readonly_substitute(self):
   k=m.FORMAT;n='actualSupportedPdfPreviewEditVerifySaveCopyReopen';r=full(k).replace(trace(k,n,'STAGE','FORMAT_NATIVE_VERIFY'),trace(k,n,'FAIL','FORMAT_NATIVE_VERIFY','CONTENT_REJECTED'),1);self.reject(k,r)
  def test_pdf_reopen_and_rotated_substeps_are_mandatory(self):
@@ -143,6 +160,27 @@ class Gate(unittest.TestCase):
   # Unknown string never escapes parser, even in the right stage.
   bad=raw.replace(reason,'NB_HOME_UNKNOWN')
   self.assertEqual(m.diagnose(bad,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
+
+ def test_pdf_save_substeps_and_finite_reasons(self):
+  k=m.FORMAT;n='actualSupportedPdfPreviewEditVerifySaveCopyReopen';seq=m.SEQUENCES[k][n]
+  self.assertEqual(len(m.PDF_SAVE_STAGES),10)
+  for stage in m.PDF_SAVE_STAGES:
+   self.reject(k,full(k).replace(trace(k,n,'STAGE',stage),'',1))
+   i=seq.index(stage);prefix=bundle({'class':k,'test':n},1)+trace(k,n,'BEGIN',seq[0])+''.join(trace(k,n,'STAGE',x) for x in seq[1:i+1])
+   for reason,allowed in m.PDF_SAVE_REASON_STAGES.items():
+    raw=prefix+trace(k,n,'FAIL',stage,reason)+bundle({'class':k,'test':n},-2)
+    result=m.diagnose(raw,len(m.SEQUENCES[k]),k)
+    if stage in allowed:
+     self.assertEqual(result['cases'][n],{'state':'FAILED','stage':stage,'reason':reason});self.assertNotEqual(result['result'],'PASS')
+     partial=m.diagnose(raw.removesuffix(bundle({'class':k,'test':n},-2)),len(m.SEQUENCES[k]),k);m.validate_summary(partial,k)
+     self.assertEqual(partial['cases'][n]['reason'],reason)
+    else:self.assertEqual(result['protocol'],'INVALID')
+  # A PDF-only code cannot be accepted at the EPUB generic save stage.
+  other='actualEpub3RtlReadEditSaveCopyReopen';ss=m.SEQUENCES[k][other];i=ss.index('FORMAT_SAVE')
+  prefix=bundle({'class':k,'test':other},1)+trace(k,other,'BEGIN',ss[0])+''.join(trace(k,other,'STAGE',x) for x in ss[1:i+1])
+  for reason in m.PDF_SAVE_REASON_STAGES:
+   raw=prefix+trace(k,other,'FAIL','FORMAT_SAVE',reason)+bundle({'class':k,'test':other},-2)
+   self.assertEqual(m.diagnose(raw,len(m.SEQUENCES[k]),k)['protocol'],'INVALID')
 
  def test_pdf_edit_and_native_substeps_required(self):
   k=m.FORMAT;n='actualSupportedPdfPreviewEditVerifySaveCopyReopen';seq=m.SEQUENCES[k][n]

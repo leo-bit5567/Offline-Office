@@ -79,4 +79,45 @@ class NativeRecoveryIndexTest {
    }
   }finally{root.deleteRecursively()}
  }
+
+ @Test fun invalidEpubPreflightCannotConsumeQuotaOrDiscardExistingRecovery() {
+  val root=Files.createTempDirectory("index-invalid-epub").toFile()
+  try{
+   val valid=javaClass.getResourceAsStream("/book.epub")!!.use{it.readBytes()}
+   fun variant(drm:Boolean):ByteArray {
+    val sink=java.io.ByteArrayOutputStream()
+    java.util.zip.ZipInputStream(valid.inputStream()).use{input->java.util.zip.ZipOutputStream(sink).use{output->
+     while(true){val part=input.nextEntry?:break;var bytes=input.readBytes()
+      if(!drm&&part.name=="OEBPS/content.opf"){
+       val xml=bytes.toString(Charsets.UTF_8);require(xml.contains("version=\"3.0\""));bytes=xml.replace("version=\"3.0\"","version=\"2.0\"").toByteArray()
+      }
+      val entry=java.util.zip.ZipEntry(part.name)
+      if(part.name=="mimetype"){entry.method=java.util.zip.ZipEntry.STORED;entry.size=bytes.size.toLong();entry.compressedSize=entry.size;entry.crc=java.util.zip.CRC32().also{it.update(bytes)}.value}
+      output.putNextEntry(entry);output.write(bytes);output.closeEntry()
+     }
+     if(drm){output.putNextEntry(java.util.zip.ZipEntry("META-INF/encryption.xml"));output.write("<encryption/>".toByteArray());output.closeEntry()}
+    }}
+    return sink.toByteArray()
+   }
+   val epub2=variant(false);val drm=variant(true)
+   val index=NativeRecoveryIndex(root,20)
+   val existing=index.start("existing.epub",NativeRecoveryIndex.Kind.EPUB,"content://fixture/existing",valid)
+   val edit=org.example.officeshell.EpubSession.load(valid.inputStream(),java.io.File(root,"work")).use{book->book.edit("Book title",null,"Preserved", "", "", "",false);book.export()}
+   existing.session.checkpoint(existing.session.markDirty(),edit)
+   existing.session.markDirty() // Don't touch a concurrently open dirty writer.
+   val previousOrphan=java.io.File(root,"documents/00000000-0000-0000-0000-000000000001").apply{check(mkdir())}
+   val retained=java.io.File(previousOrphan,"original.bin").apply{writeBytes(byteArrayOf(1,2,3))}
+   repeat(24){i->
+    val error=assertThrows(IllegalArgumentException::class.java){index.start("invalid.epub",NativeRecoveryIndex.Kind.EPUB,"content://fixture/invalid-$i",if(i%2==0)epub2 else drm)}
+    assertEquals(if(i%2==0)"EPUB3 only" else "DRM/scripts/unsupported",error.message)
+    assertEquals(setOf(existing.entry.id,previousOrphan.name),java.io.File(root,"documents").listFiles()!!.map{it.name}.toSet())
+    assertEquals(listOf(existing.entry),index.list());assertArrayEquals(edit,existing.session.restore().bytes);assertFalse(existing.session.mayUnload())
+    assertArrayEquals(byteArrayOf(1,2,3),retained.readBytes())
+   }
+   existing.session.checkpoint(existing.session.token(),edit);existing.session.close()
+   val reopened=index.restore(existing.entry.id);assertArrayEquals(edit,reopened.restored.bytes);reopened.session.close()
+   val next=index.start("valid.epub",NativeRecoveryIndex.Kind.EPUB,"content://fixture/valid",valid);assertArrayEquals(valid,next.restored.bytes);next.session.close()
+   assertEquals(2,index.list().size);assertArrayEquals(byteArrayOf(1,2,3),retained.readBytes())
+  }finally{root.deleteRecursively()}
+ }
 }

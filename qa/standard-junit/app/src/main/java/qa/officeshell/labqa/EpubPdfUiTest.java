@@ -293,45 +293,168 @@ public final class EpubPdfUiTest {
             fresh.object.click(); // exactly one attempted input; no retry
         }catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.UI_NODE_STALE);}
     }
-    // Replacement is the next OutlinedTextField in the same lazy authoring
-    // item. Entering the first value can recompose both fields and resize
-    // the IME viewport. A previously located element is not an input receipt.
-    private EpubNode awaitEpubInput(String label){
+    // EpubPanel's Replace text item has exactly two real OutlinedTextFields.
+    // Prove distinct exact labels BEFORE entering the existing value. The
+    // Compose accessibility delegate exposes EditableText as node text and a
+    // separate label child; after recomposition that label may be clipped.
+    // Only the positively witnessed pair plus exact old/empty values may
+    // identify an unlabelled replacement field; never its position/index.
+    private boolean epubPairWitnessed,epubOldVerified;
+    private static final String EPUB_OLD_LABEL="Exact existing text",EPUB_NEW_LABEL="Replacement";
+    private static final class EpubInputPair {
+        final EpubNode target;final android.graphics.Rect oldBounds,newBounds;
+        final QaTrace.Reason reason;final boolean mayScroll;
+        EpubInputPair(EpubNode t,android.graphics.Rect o,android.graphics.Rect n,QaTrace.Reason r,boolean scroll){
+            target=t;oldBounds=o;newBounds=n;reason=r;mayScroll=scroll;
+        }
+        static EpubInputPair reject(QaTrace.Reason r,boolean scroll){
+            return new EpubInputPair(EpubNode.missing(),null,null,r,scroll);
+        }
+    }
+    // Pure value-identity policy, independent of field ordering. Null,
+    // duplicate, edited, or otherwise unknown values are not empty witnesses.
+    static int epubReplacementByValues(String first,String second,String old){
+        if(old==null||old.isEmpty())return -1;
+        if(old.equals(first)&&"".equals(second))return 1;
+        if(old.equals(second)&&"".equals(first))return 0;
+        return -1;
+    }
+    private boolean epubSameField(EpubNode a,EpubNode b){
+        return a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&a.object.equals(b.object);
+    }
+    private EpubNode epubNonScrollingPairPane(EpubNode editor,EpubNode mode,List<UiObject2> fields){
+        if(editor.object==null||mode.object==null||fields.size()!=2)return EpubNode.missing();
+        UiObject2 parent=fields.get(0).getParent();
+        for(int depth=0;parent!=null&&depth<32;depth++,parent=parent.getParent()){
+            if(parent.equals(editor.object)||EPUB_EDITOR.equals(parent.getResourceName()))break;
+            android.graphics.Rect b=parent.getVisibleBounds();
+            if(!APP.equals(parent.getApplicationPackage())||!epubInside(b,editor.bounds))return EpubNode.missing();
+            if(b.width()<=editor.bounds.width()/2||b.height()<100||!epubInside(mode.bounds,b))continue;
+            List<UiObject2> children=parent.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
+            if(children.size()>2)return EpubNode.missing();
+            if(children.size()!=2||!children.containsAll(fields))continue;
+            EpubNode candidateMode=epubNode(parent.findObjects(By.pkg(APP).text("Replace text")),false,b);
+            if(!epubSameField(mode,candidateMode))continue;
+            // A scrollable candidate could not be authorized by the
+            // earlier unique-pane lookup; do not use a second route.
+            if(parent.isScrollable()||!parent.isEnabled())return EpubNode.missing();
+            return new EpubNode(parent,new android.graphics.Rect(b),false,false);
+        }
+        return EpubNode.missing();
+    }
+    private EpubInputPair epubInputPair(boolean replacement){
+        if(!APP.equals(device.getCurrentPackageName()))return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_FOREGROUND,false);
+        EpubNode editor=epubRoot(EPUB_EDITOR);
+        if(editor.object==null)return EpubInputPair.reject(editor.ambiguous?QaTrace.Reason.EPUB_FIELD_ROOT_AMBIGUOUS:QaTrace.Reason.EPUB_FIELD_ROOT_MISSING,false);
+        if(epubTagged(editor,"document_name","book.epub").object==null)
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_EDITOR_IDENTITY,false);
+        EpubNode pane=epubScrollPane(EPUB_EDITOR);
+        if(pane.ambiguous||pane.disabled)return EpubInputPair.reject(pane.ambiguous?QaTrace.Reason.EPUB_FIELD_PANE_AMBIGUOUS:QaTrace.Reason.EPUB_FIELD_PANE_DISABLED,false);
+        // Whole editor count is intentional: do not accept two visible
+        // controls chosen from three, a disabled control, or a hidden one.
+        List<UiObject2> fields=editor.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
+        if(fields.size()!=2)return EpubInputPair.reject(fields.size()>2?QaTrace.Reason.EPUB_FIELD_PAIR_EXTRA:QaTrace.Reason.EPUB_FIELD_PAIR_COUNT,fields.size()<2&&pane.object!=null);
+        List<UiObject2> modes=editor.object.findObjects(By.pkg(APP).text("Replace text"));
+        EpubNode mode=epubNode(modes,false,editor.bounds);
+        if(mode.object==null)return EpubInputPair.reject(mode.ambiguous?QaTrace.Reason.EPUB_FIELD_MODE_AMBIGUOUS:
+                modes.size()==1?QaTrace.Reason.EPUB_FIELD_MODE_GEOMETRY:QaTrace.Reason.EPUB_FIELD_MODE_MISSING,!mode.ambiguous&&pane.object!=null);
+        // Compose only reports isScrollable when its axis has positive
+        // range. A fully visible LazyColumn is still the authoring pane.
+        // The source places the mode and field pair in separate list items:
+        // their nearest shared actual ancestor is an exact pane witness,
+        // never the entire editor. It does not authorize any scroll.
+        if(pane.object==null)pane=epubNonScrollingPairPane(editor,mode,fields);
+        if(pane.object==null)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PANE_MISSING,false);
+        if(!epubInside(mode.bounds,pane.bounds))
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_MODE_MISSING,pane.object.isScrollable());
+        List<UiObject2> panelFields=pane.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
+        if(panelFields.size()!=2)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_COUNT,panelFields.size()<2&&pane.object.isScrollable());
+        EpubNode[] actual=new EpubNode[2];
+        for(int i=0;i<2;i++){
+            UiObject2 f=fields.get(i);android.graphics.Rect b=f.getVisibleBounds();
+            boolean inPane=panelFields.stream().anyMatch(x->x.equals(f));
+            if(!inPane||!APP.equals(f.getApplicationPackage())||!epubInside(b,pane.bounds))
+                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_GEOMETRY,pane.object.isScrollable());
+            if(!f.isEnabled()||!f.isClickable())return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_DISABLED,false);
+            actual[i]=new EpubNode(f,new android.graphics.Rect(b),false,false);
+        }
+        if(actual[0].object.equals(actual[1].object)||android.graphics.Rect.intersects(actual[0].bounds,actual[1].bounds))
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_GEOMETRY,false);
+        EpubNode old,newField;
+        if(!replacement){
+            old=epubFieldNode(EPUB_OLD_LABEL);newField=epubFieldNode(EPUB_NEW_LABEL);
+            if(old.object==null||newField.object==null)
+                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,pane.object.isScrollable()&&!old.ambiguous&&!old.disabled&&!newField.ambiguous&&!newField.disabled);
+            if(epubSameField(old,newField)||
+                    !((epubSameField(old,actual[0])&&epubSameField(newField,actual[1]))||
+                      (epubSameField(old,actual[1])&&epubSameField(newField,actual[0]))))
+                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
+            if(!"".equals(old.object.getText())||!"".equals(newField.object.getText()))
+                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_VALUE,false);
+        }else{
+            if(!epubPairWitnessed||!epubOldVerified)
+                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_NOT_WITNESSED,false);
+            int replacementIndex=epubReplacementByValues(actual[0].object.getText(),actual[1].object.getText(),FormatIndependent.OLD_EPUB);
+            if(replacementIndex<0)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_VALUE,false);
+            newField=actual[replacementIndex];old=actual[1-replacementIndex];
+            // A visible label is still a positive identity check. When
+            // Compose does not expose it, only prior pair witness and current
+            // unique exact old/empty values identify the remaining field.
+            for(String label:new String[]{EPUB_OLD_LABEL,EPUB_NEW_LABEL}){
+                List<UiObject2> labels=editor.object.findObjects(By.pkg(APP).text(label));
+                if(labels.size()>1)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
+                if(labels.size()==1){
+                    EpubNode linked=epubFieldNode(label);
+                    if(!epubSameField(linked,EPUB_OLD_LABEL.equals(label)?old:newField))
+                        return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
+                }
+            }
+        }
+        if(!APP.equals(device.getCurrentPackageName()))return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_FOREGROUND,false);
+        return new EpubInputPair(replacement?newField:old,old.bounds,newField.bounds,QaTrace.Reason.NONE,false);
+    }
+    private boolean epubPairSame(EpubInputPair a,EpubInputPair b){
+        return a.target.object!=null&&b.target.object!=null&&a.oldBounds.equals(b.oldBounds)&&a.newBounds.equals(b.newBounds)&&APP.equals(device.getCurrentPackageName());
+    }
+    private EpubNode awaitEpubInput(boolean replacement){
         long end=SystemClock.uptimeMillis()+WAIT;int down=0,up=0;boolean reverse=false;
-        QaTrace.Reason last=QaTrace.Reason.CONTROL_MISSING;
+        QaTrace.Reason last=QaTrace.Reason.EPUB_FIELD_PAIR_COUNT;
         while(SystemClock.uptimeMillis()<end){
             EpubNode scroll=null;
             try{
-                EpubNode first=epubFieldNode(label);
-                if(first.object!=null){
+                EpubInputPair first=epubInputPair(replacement);
+                if(first.target.object!=null){
                     SystemClock.sleep(200);
-                    EpubNode fresh=epubFieldNode(label);
-                    if(fresh.object!=null&&first.bounds.equals(fresh.bounds)&&APP.equals(device.getCurrentPackageName())&&
-                            APP.equals(fresh.object.getApplicationPackage())&&EPUB_FIELD.equals(fresh.object.getClassName())&&
-                            fresh.object.isEnabled()&&fresh.bounds.equals(fresh.object.getVisibleBounds())&&SystemClock.uptimeMillis()<end)return fresh;
-                    last=QaTrace.Reason.CONTROL_LABEL;
-                }else if(first.ambiguous)last=QaTrace.Reason.CONTROL_LABEL;
-                else if(first.disabled)last=QaTrace.Reason.CONTROL_DISABLED;
-                else{
-                    // Wait for another missing observation before any search
-                    // gesture; don't scroll on a transient IME/layout change.
-                    last=QaTrace.Reason.CONTROL_MISSING;
+                    EpubInputPair fresh=epubInputPair(replacement);
+                    if(epubPairSame(first,fresh)&&APP.equals(fresh.target.object.getApplicationPackage())&&
+                            EPUB_FIELD.equals(fresh.target.object.getClassName())&&fresh.target.object.isEnabled()&&
+                            fresh.target.object.isClickable()&&fresh.target.bounds.equals(fresh.target.object.getVisibleBounds())&&
+                            SystemClock.uptimeMillis()<end)return fresh.target;
+                    last=fresh.reason==QaTrace.Reason.NONE?QaTrace.Reason.EPUB_FIELD_PAIR_UNSTABLE:fresh.reason;
+                }else{
+                    last=first.reason;
                     SystemClock.sleep(200);
-                    EpubNode next=epubFieldNode(label);
-                    if(next.object==null&&!next.ambiguous&&!next.disabled&&
+                    EpubInputPair next=epubInputPair(replacement);
+                    if(next.target.object==null)last=next.reason;
+                    if(first.mayScroll&&next.mayScroll&&first.reason==next.reason&&
                             ((!reverse&&down<8)||(reverse&&up<8))){
-                        EpubNode a=epubScrollPane(EPUB_EDITOR),b=epubScrollPane(EPUB_EDITOR);
-                        if(a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&APP.equals(device.getCurrentPackageName())&&
-                                b.object.isScrollable()&&b.bounds.equals(b.object.getVisibleBounds()))scroll=b;
+                        EpubNode rootA=epubRoot(EPUB_EDITOR),a=epubScrollPane(EPUB_EDITOR);
+                        EpubNode rootB=epubRoot(EPUB_EDITOR),b=epubScrollPane(EPUB_EDITOR);
+                        if(rootA.object!=null&&rootB.object!=null&&rootA.bounds.equals(rootB.bounds)&&
+                                epubTagged(rootA,"document_name","book.epub").object!=null&&epubTagged(rootB,"document_name","book.epub").object!=null&&
+                                a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&APP.equals(device.getCurrentPackageName())&&
+                                b.object.isEnabled()&&b.object.isScrollable()&&b.bounds.equals(b.object.getVisibleBounds()))scroll=b;
+                        else last=QaTrace.Reason.EPUB_FIELD_SCROLL_PREACTION_UNSTABLE;
                     }
                 }
             }catch(StaleObjectException stale){
-                // All operations in this block are observations only.
                 last=QaTrace.Reason.EPUB_FIELD_PREINPUT_STALE;scroll=null;
             }
             if(scroll!=null&&SystemClock.uptimeMillis()<end){
+                // Small bounded searches allow both adjacent fields + mode
+                // to be visible together, without guessing individual coordinates.
                 final boolean more;
-                try{more=scroll.object.scroll(reverse?Direction.UP:Direction.DOWN,.75f);}
+                try{more=scroll.object.scroll(reverse?Direction.UP:Direction.DOWN,.25f);}
                 catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_SCROLL_ATTEMPT_STALE);return EpubNode.missing();}
                 if(reverse)up++;else down++;
                 if(!reverse&&(!more||down>=8))reverse=true;
@@ -342,22 +465,30 @@ public final class EpubPdfUiTest {
         QaTrace.require(false,last);return EpubNode.missing();
     }
     private void epubField(String label,String value){
-        EpubNode n=awaitEpubInput(label);
-        // Preflight getters already ran inside the bounded, read-only retry
-        // loop. No extra throwable getters between that witness and input.
-        // Even a stale exception *inside* setText cannot certify no action.
+        boolean replacement=EPUB_NEW_LABEL.equals(label);
+        QaTrace.require(replacement?FormatIndependent.NEW_EPUB.equals(value):
+                EPUB_OLD_LABEL.equals(label)&&FormatIndependent.OLD_EPUB.equals(value),QaTrace.Reason.EPUB_FIELD_PAIR_VALUE);
+        EpubNode n=awaitEpubInput(replacement);
+        if(!replacement)epubPairWitnessed=true;
+        // One actual action, never retry uncertain input.
         try{n.object.setText(value);}
         catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_INPUT_ATTEMPT_STALE);return;}
-        // Verify exact value in a real editable field, never a paragraph.
-        // Reacquiring this witness is observation only; setText is not retried.
         long end=SystemClock.uptimeMillis()+WAIT;
-        QaTrace.Reason last=QaTrace.Reason.CONTROL_MISSING;
+        QaTrace.Reason last=QaTrace.Reason.EPUB_FIELD_POST_VALUE_MISSING;
         while(SystemClock.uptimeMillis()<end){
             try{
+                EpubNode editor=epubRoot(EPUB_EDITOR);
+                if(!APP.equals(device.getCurrentPackageName())||editor.object==null||epubTagged(editor,"document_name","book.epub").object==null){
+                    last=QaTrace.Reason.EPUB_FIELD_POST_EDITOR_IDENTITY;SystemClock.sleep(150);continue;
+                }
                 EpubNode first=epubFieldValue(value),fresh=epubFieldValue(value);
-                if(first.object!=null&&fresh.object!=null&&first.bounds.equals(fresh.bounds)&&APP.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end)return;
-                last=first.ambiguous||fresh.ambiguous?QaTrace.Reason.CONTROL_LABEL:
-                        first.disabled||fresh.disabled?QaTrace.Reason.CONTROL_DISABLED:QaTrace.Reason.CONTROL_MISSING;
+                if(first.object!=null&&fresh.object!=null&&first.bounds.equals(fresh.bounds)&&APP.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end){
+                    if(!replacement)epubOldVerified=true;
+                    return;
+                }
+                last=first.ambiguous||fresh.ambiguous?QaTrace.Reason.EPUB_FIELD_POST_VALUE_AMBIGUOUS:
+                        first.disabled||fresh.disabled?QaTrace.Reason.EPUB_FIELD_POST_VALUE_DISABLED:
+                        first.object!=null||fresh.object!=null?QaTrace.Reason.EPUB_FIELD_POST_VALUE_UNSTABLE:QaTrace.Reason.EPUB_FIELD_POST_VALUE_MISSING;
             }catch(StaleObjectException stale){last=QaTrace.Reason.EPUB_FIELD_VALUE_STALE;}
             SystemClock.sleep(150);
         }
@@ -367,9 +498,6 @@ public final class EpubPdfUiTest {
         EpubNode root=epubRoot(EPUB_EDITOR);if(root.object==null)return root;
         EpubNode exact=epubNode(root.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD).text(value)),false,root.bounds);
         if(exact.object!=null&&!exact.object.isEnabled())return new EpubNode(null,null,false,true);
-        // Preserve the already exercised exact unique editable-value gate.
-        // The source label was established before input; floating label and
-        // IME recomposition need not preserve an identical AX node/bounds.
         return exact;
     }
     private EpubNode epubTagged(EpubNode root,String tag,String label){
@@ -519,14 +647,23 @@ public final class EpubPdfUiTest {
         if(observed.equals("Could not open file: ")||observed.equals("Could not open file:"))return QaTrace.Reason.EPUB_REFUSAL_EMPTY_ERROR;
         if(observed.equals("Could not open file: EPUB3 only"))return QaTrace.Reason.EPUB_REFUSAL_EARLIER_BANNER;
         if(observed.equals("Could not open file: DRM/scripts/unsupported"))return QaTrace.Reason.EPUB_REFUSAL_OTHER_BANNER;
-        if(observed.equals("Could not open file: Another tab operation is pending")||
-                observed.equals("Could not open file: Tab checkpoint failed; current editor kept open")||
-                observed.equals("Could not open file: Private tabs unavailable; cannot safely open editable Office documents.")||
-                observed.equals("Could not open file: 20 private documents maximum. Discard confirmed old recovery or keep it and cancel.")||
-                observed.equals("Could not open file: Recovery session limit (20) reached; close/clean old private sessions after verified export")||
-                observed.equals("Could not open file: Recovery index already in use")||
-                observed.equals("Could not open file: Recovery session already open"))
-            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_ERROR;
+        // Distinguish exact source-owned recovery errors. A generic recovery
+        // failure is never the expected EPUB2/DRM refusal. Do not report the
+        // observed string: only the fixed error identity can leave the device.
+        if(observed.equals("Could not open file: Another tab operation is pending"))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_TAB_PENDING;
+        if(observed.equals("Could not open file: Tab checkpoint failed; current editor kept open"))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_TAB_CHECKPOINT;
+        if(observed.equals("Could not open file: Private tabs unavailable; cannot safely open editable Office documents."))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_TABS_UNAVAILABLE;
+        if(observed.equals("Could not open file: 20 private documents maximum. Discard confirmed old recovery or keep it and cancel."))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_TAB_LIMIT;
+        if(observed.equals("Could not open file: Recovery session limit (20) reached; close/clean old private sessions after verified export"))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_SESSION_LIMIT;
+        if(observed.equals("Could not open file: Recovery index already in use"))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_INDEX_IN_USE;
+        if(observed.equals("Could not open file: Recovery session already open"))
+            return QaTrace.Reason.EPUB_REFUSAL_RECOVERY_SESSION_OPEN;
         if(observed.equals("Could not open file: Cannot read selected document; grant may have expired")||
                 observed.equals("Could not open file: Document read stalled")||
                 observed.equals("Could not open file: Read failed")||
@@ -599,7 +736,9 @@ public final class EpubPdfUiTest {
         trace.stage(EPUB_CHAPTER_ONE_SELECT);epubTap("OEBPS/one.xhtml",false,false);
         trace.stage(EPUB_CHAPTER_ONE_VISIBLE);epubRead(FormatIndependent.OLD_EPUB,true,true);
         trace.stage(FORMAT_EDIT);
-        trace.stage(EPUB_EDIT_MODE);epubTap("Edit book",true,true);epubRead("Replace text",true,true);epubRead("Exact existing text",true,true);
+        trace.stage(EPUB_EDIT_MODE);epubTap("Edit book",true,true);
+        epubDocumentName("book.epub");epubRead("Fixture Book",true,true);epubRead("OEBPS/one.xhtml",true,true);
+        epubRead("Replace text",true,true);epubRead("Exact existing text",true,true);
         trace.stage(EPUB_EDIT_OLD);epubField("Exact existing text",FormatIndependent.OLD_EPUB);
         trace.stage(EPUB_EDIT_REPLACEMENT);epubField("Replacement",FormatIndependent.NEW_EPUB);
         trace.stage(EPUB_EDIT_APPLY);epubTap("Apply edit",true,true);
@@ -891,6 +1030,195 @@ public final class EpubPdfUiTest {
         witness.node.click(); // exactly once; stale/uncertain action fails
     }
 
+    // PDF Save Copy only. Keep the successful native edit/raster/reopen
+    // gates separate from picker readiness, and never replay attempted input.
+    private static final Set<String> PDF_PICKER_PACKAGES=Set.of("com.android.documentsui","com.google.android.documentsui");
+    private static final java.util.regex.Pattern PDF_ROOT_LIST=java.util.regex.Pattern.compile("(?:com\\.android\\.documentsui|com\\.google\\.android\\.documentsui):id/roots_list");
+    private static final String PDF_VERIFIED_MESSAGE="All edits passed native verification. Save a separate copy to keep them.";
+    private static final String PDF_SAVED_MESSAGE="Saved copy verified byte-for-byte. The original source was not modified.";
+    private enum PdfSaveKind { APP_SAVE, DRAWER, ROOT, FILENAME, CONFIRM, STATUS }
+    private static final class PdfSaveWitness {
+        final UiObject2 node;final android.graphics.Rect bounds,scope,label,companion;final PdfSaveKind kind;
+        final String pkg;final QaTrace.Reason reason;
+        PdfSaveWitness(UiObject2 n,android.graphics.Rect b,android.graphics.Rect sc,android.graphics.Rect l,android.graphics.Rect c,PdfSaveKind k,String p,QaTrace.Reason r){node=n;bounds=b;scope=sc;label=l;companion=c;kind=k;pkg=p;reason=r;}
+        static PdfSaveWitness fail(QaTrace.Reason reason){return new PdfSaveWitness(null,null,null,null,null,null,null,reason);}
+        boolean same(PdfSaveWitness other){return node!=null&&other.node!=null&&kind==other.kind&&pkg.equals(other.pkg)&&bounds.equals(other.bounds)&&scope.equals(other.scope)&&label.equals(other.label)&&Objects.equals(companion,other.companion);}
+    }
+    private android.graphics.Rect pdfSaveScreen(){return new android.graphics.Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight());}
+    private PdfSaveWitness pdfSaveFound(UiObject2 n,android.graphics.Rect scope,android.graphics.Rect label,PdfSaveKind kind,String pkg){
+        android.graphics.Rect b=n.getVisibleBounds();
+        if(!pkg.equals(n.getApplicationPackage())||!pkg.equals(device.getCurrentPackageName()))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_FOREGROUND);
+        if(!pdfInside(b,scope)||!pdfInside(label,b))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_GEOMETRY);
+        return new PdfSaveWitness(n,new android.graphics.Rect(b),new android.graphics.Rect(scope),new android.graphics.Rect(label),null,kind,pkg,QaTrace.Reason.NONE);
+    }
+    private UiObject2 pdfSaveTag(UiObject2 editor,String tag,String exact){
+        List<UiObject2> all=device.findObjects(By.pkg(APP).res(tag));
+        List<UiObject2> own=editor.findObjects(By.pkg(APP).res(tag));
+        if(all.size()!=1||own.size()!=1||!all.get(0).equals(own.get(0)))return null;
+        UiObject2 n=own.get(0);
+        return APP.equals(n.getApplicationPackage())&&pdfInside(n.getVisibleBounds(),editor.getVisibleBounds())&&exactPdfLabel(n,exact)?n:null;
+    }
+    private PdfSaveWitness pdfSaveApp(boolean saved){
+        if(!APP.equals(device.getCurrentPackageName()))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_FOREGROUND);
+        UiObject2 editor=pdfEditor();if(editor==null)return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_EDITOR_ROOT);
+        if(pdfSaveTag(editor,"document_name","edit-supported.pdf")==null)return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_EDITOR_IDENTITY);
+        if(!editor.findObjects(By.pkg(APP).res("editor_progress")).isEmpty())return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_EDITOR_BUSY);
+        if(pdfSaveTag(editor,"editor_save_state",saved?"Verified copy saved":"Unsaved changes")==null)return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_EDITOR_STATE);
+        UiObject2 message=pdfSaveTag(editor,"editor_message",saved?PDF_SAVED_MESSAGE:PDF_VERIFIED_MESSAGE);
+        if(message==null)return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_EDITOR_MESSAGE);
+        if(saved)return pdfSaveFound(message,editor.getVisibleBounds(),message.getVisibleBounds(),PdfSaveKind.STATUS,APP);
+        UiObject2 save=pdfSaveTag(editor,"editor_save_copy","Save copy");
+        if(save==null)return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_IDENTITY);
+        if(!save.isEnabled()||!save.isClickable())return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_DISABLED);
+        return pdfSaveFound(save,editor.getVisibleBounds(),save.getVisibleBounds(),PdfSaveKind.APP_SAVE,APP);
+    }
+    private PdfSaveWitness pdfSaveRead(java.util.function.Supplier<PdfSaveWitness> lookup){
+        try{return lookup.get();}catch(StaleObjectException stale){return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_PREINPUT_STALE);}
+    }
+    private PdfSaveWitness pdfSaveAwait(java.util.function.Supplier<PdfSaveWitness> lookup,long end){
+        QaTrace.Reason last=QaTrace.Reason.PDF_SAVE_PREINPUT_STALE;
+        do{
+            PdfSaveWitness a=pdfSaveRead(lookup);last=a.reason;
+            if(a.node!=null){
+                PdfSaveWitness b=pdfSaveRead(lookup);
+                if(a.same(b)&&b.pkg.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end)return b;
+                last=b.reason==QaTrace.Reason.NONE?QaTrace.Reason.PDF_SAVE_FRESH_CHANGED:b.reason;
+            }
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(false,last);return null;
+    }
+    private PdfSaveWitness pdfSaveAwait(java.util.function.Supplier<PdfSaveWitness> lookup){return pdfSaveAwait(lookup,SystemClock.uptimeMillis()+WAIT);}
+    private void pdfSaveAction(java.util.function.Supplier<PdfSaveWitness> lookup,PdfSaveKind kind,String input,QaTrace.Reason attemptedStale){
+        long end=SystemClock.uptimeMillis()+WAIT;
+        QaTrace.Reason last=QaTrace.Reason.PDF_SAVE_PREINPUT_STALE;
+        do{
+            PdfSaveWitness observed=pdfSaveAwait(lookup,end),fresh=pdfSaveRead(lookup);
+            if(!observed.same(fresh)){last=fresh.reason==QaTrace.Reason.NONE?QaTrace.Reason.PDF_SAVE_FRESH_CHANGED:fresh.reason;SystemClock.sleep(150);continue;}
+            // A stale or changed PRE-input witness authorizes observation only.
+            // Once click/setText is invoked, never repeat it or try another node.
+            boolean ready;
+            try{ready=fresh.kind==kind&&fresh.pkg.equals(device.getCurrentPackageName())&&fresh.pkg.equals(fresh.node.getApplicationPackage())&&fresh.node.isEnabled()&&fresh.bounds.equals(fresh.node.getVisibleBounds())&&
+                    (input!=null?"android.widget.EditText".equals(fresh.node.getClassName()):fresh.node.isClickable());}
+            catch(StaleObjectException stale){last=QaTrace.Reason.PDF_SAVE_PREINPUT_STALE;SystemClock.sleep(150);continue;}
+            if(!ready){last=QaTrace.Reason.PDF_SAVE_FRESH_CHANGED;SystemClock.sleep(150);continue;}
+            if(SystemClock.uptimeMillis()>=end)break;
+            try{if(input==null)fresh.node.click();else fresh.node.setText(input);}
+            catch(StaleObjectException stale){QaTrace.require(false,attemptedStale);}
+            return;
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(false,last);
+    }
+    private String pdfSavePickerForeground(){
+        long end=SystemClock.uptimeMillis()+WAIT;QaTrace.Reason last=QaTrace.Reason.PDF_SAVE_PICKER_FOREIGN;
+        do{
+            String pkg=device.getCurrentPackageName();
+            if(pkg!=null&&PDF_PICKER_PACKAGES.contains(pkg))return pkg;
+            last=APP.equals(pkg)?QaTrace.Reason.PDF_SAVE_PICKER_APP:QaTrace.Reason.PDF_SAVE_PICKER_FOREIGN;
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<end);
+        QaTrace.require(false,last);return null;
+    }
+    // The same source-backed root identity policy passed actual Notebook QA:
+    // Android 15 item_root.xml uses android:id/title inside roots_list. Resolve
+    // only that exact label to a nearest enabled clickable row, never a title
+    // from a toolbar, document row or unrelated root. No extra drawer tap.
+    private static final class PdfPickerControl {
+        final QaNotebookHomePolicy.State state;final UiObject2 action;final android.graphics.Rect label;
+        PdfPickerControl(QaNotebookHomePolicy.State s,UiObject2 a,android.graphics.Rect l){state=s;action=a;label=l;}
+        static PdfPickerControl no(QaNotebookHomePolicy.State s){return new PdfPickerControl(s,null,null);}
+    }
+    private QaNotebookHomePolicy.State pdfPickerState(List<UiObject2> matches,android.graphics.Rect scope){
+        if(matches.isEmpty())return QaNotebookHomePolicy.State.ABSENT;
+        if(matches.size()!=1)return QaNotebookHomePolicy.State.AMBIGUOUS;
+        UiObject2 n=matches.get(0);
+        if(!pdfInside(n.getVisibleBounds(),scope))return QaNotebookHomePolicy.State.BAD_GEOMETRY;
+        return n.isEnabled()?QaNotebookHomePolicy.State.READY:QaNotebookHomePolicy.State.DISABLED;
+    }
+    private PdfPickerControl pdfPickerAction(String pkg,List<UiObject2> matches,android.graphics.Rect scope,boolean root){
+        QaNotebookHomePolicy.State state=pdfPickerState(matches,scope);
+        if(state!=QaNotebookHomePolicy.State.READY&&state!=QaNotebookHomePolicy.State.DISABLED)return PdfPickerControl.no(state);
+        UiObject2 label=matches.get(0);android.graphics.Rect lb=label.getVisibleBounds();UiObject2 n=label;
+        for(int depth=0;n!=null&&depth<=3;depth++,n=n.getParent()){
+            android.graphics.Rect b=n.getVisibleBounds();
+            if(!pkg.equals(n.getApplicationPackage())||!pdfInside(b,scope)||!pdfInside(lb,b)||b.equals(scope))return PdfPickerControl.no(QaNotebookHomePolicy.State.BAD_CHILD);
+            if(!n.isClickable())continue;
+            if(!n.isEnabled())return PdfPickerControl.no(QaNotebookHomePolicy.State.DISABLED);
+            if(depth>0){
+                List<UiObject2> owned;
+                if(root)owned=n.findObjects(By.pkg(pkg).res("android:id/title"));
+                else {owned=new ArrayList<>(n.findObjects(By.pkg(pkg).desc("Open navigation drawer")));owned.addAll(n.findObjects(By.pkg(pkg).desc("Show roots")));}
+                if(owned.size()!=1||!lb.equals(owned.get(0).getVisibleBounds())||(root&&!FormatQaProvider.TITLE.equals(owned.get(0).getText())))return PdfPickerControl.no(QaNotebookHomePolicy.State.BAD_CHILD);
+            }
+            return new PdfPickerControl(QaNotebookHomePolicy.State.READY,n,new android.graphics.Rect(lb));
+        }
+        return PdfPickerControl.no(QaNotebookHomePolicy.State.NOT_CLICKABLE);
+    }
+    private PdfSaveWitness pdfSavePicker(String pkg,boolean drawerUsed){
+        if(!pkg.equals(device.getCurrentPackageName()))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_PICKER_FOREGROUND_CHANGED);
+        android.graphics.Rect screen=pdfSaveScreen(),scope=screen;
+        List<UiObject2> lists=device.findObjects(By.pkg(pkg).res(PDF_ROOT_LIST));
+        QaNotebookHomePolicy.State listState=pdfPickerState(lists,screen);
+        List<UiObject2> roots=new ArrayList<>(),drawers=new ArrayList<>();
+        if(listState==QaNotebookHomePolicy.State.READY){UiObject2 list=lists.get(0);scope=list.getVisibleBounds();roots=list.findObjects(By.pkg(pkg).res("android:id/title").text(FormatQaProvider.TITLE));}
+        else if(listState==QaNotebookHomePolicy.State.ABSENT&&!drawerUsed){drawers.addAll(device.findObjects(By.pkg(pkg).desc("Open navigation drawer")));drawers.addAll(device.findObjects(By.pkg(pkg).desc("Show roots")));}
+        PdfPickerControl root=pdfPickerAction(pkg,roots,scope,true),drawer=pdfPickerAction(pkg,drawers,screen,false);
+        QaNotebookHomePolicy.PickerChoice choice=QaNotebookHomePolicy.pickerChoice(pkg.equals(device.getCurrentPackageName()),drawerUsed,listState,root.state,drawer.state);
+        if(choice==QaNotebookHomePolicy.PickerChoice.ROOT)return pdfSaveFound(root.action,scope,root.label,PdfSaveKind.ROOT,pkg);
+        if(choice==QaNotebookHomePolicy.PickerChoice.DRAWER)return pdfSaveFound(drawer.action,screen,drawer.label,PdfSaveKind.DRAWER,pkg);
+        return PdfSaveWitness.fail(QaTrace.Reason.valueOf("PDF_SAVE_"+choice.name().substring(3)));
+    }
+    private PdfSaveWitness pdfSaveMatchingPicker(String pkg,boolean drawerUsed,PdfSaveKind kind){
+        PdfSaveWitness n=pdfSavePicker(pkg,drawerUsed);
+        return n.node!=null&&n.kind!=kind?PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_FRESH_CHANGED):n;
+    }
+    // Android 15 DocumentsUI fragment_save.xml: the only filename EditText
+    // carries android:id/title; the exact Material Save action is button1.
+    private PdfSaveWitness pdfSaveFilename(String pkg,String expected){
+        if(!pkg.equals(device.getCurrentPackageName()))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_FOREGROUND);
+        List<UiObject2> fields=device.findObjects(By.pkg(pkg).clazz("android.widget.EditText"));
+        if(fields.isEmpty())return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_ABSENT);
+        if(fields.size()!=1)return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_AMBIGUOUS);
+        UiObject2 n=fields.get(0);
+        if(!"android:id/title".equals(n.getResourceName()))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_IDENTITY);
+        if(!n.isEnabled())return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_DISABLED);
+        if(expected!=null&&!expected.equals(n.getText()))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_FILENAME_VALUE);
+        return pdfSaveFound(n,pdfSaveScreen(),n.getVisibleBounds(),PdfSaveKind.FILENAME,pkg);
+    }
+    private PdfSaveWitness pdfSaveConfirm(String pkg,String requested){
+        PdfSaveWitness name=pdfSaveFilename(pkg,requested);if(name.node==null)return name;
+        List<UiObject2> buttons=device.findObjects(By.pkg(pkg).res("android:id/button1"));
+        if(buttons.isEmpty())return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_ABSENT);
+        if(buttons.size()!=1)return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_AMBIGUOUS);
+        UiObject2 n=buttons.get(0);
+        if(!"Save".equals(n.getText())&&!"SAVE".equals(n.getText()))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_IDENTITY);
+        if(!n.isEnabled()||!n.isClickable())return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_CONTROL_DISABLED);
+        // Exact input and button must remain on the same foreground picker.
+        // Match both geometries in fresh observations; neither may overlap.
+        PdfSaveWitness button=pdfSaveFound(n,pdfSaveScreen(),n.getVisibleBounds(),PdfSaveKind.CONFIRM,pkg);
+        if(button.node==null)return button;
+        PdfSaveWitness current=pdfSaveFilename(pkg,requested);
+        if(!name.same(current)||android.graphics.Rect.intersects(name.bounds,button.bounds))return PdfSaveWitness.fail(QaTrace.Reason.PDF_SAVE_FRESH_CHANGED);
+        return new PdfSaveWitness(button.node,button.bounds,button.scope,button.label,new android.graphics.Rect(current.bounds),button.kind,pkg,QaTrace.Reason.NONE);
+    }
+    private Export pdfSave()throws Exception{
+        Set<String> before=outputs();
+        trace.stage(PDF_SAVE_READY);pdfSaveAction(()->pdfSaveApp(false),PdfSaveKind.APP_SAVE,null,QaTrace.Reason.PDF_SAVE_ACTION_STALE);
+        trace.stage(PDF_SAVE_PICKER_FOREGROUND);String pkg=pdfSavePickerForeground();
+        trace.stage(PDF_SAVE_PICKER_ROOT);PdfSaveWitness choice=pdfSaveAwait(()->pdfSavePicker(pkg,false));boolean drawerUsed=choice.kind==PdfSaveKind.DRAWER;
+        if(drawerUsed)pdfSaveAction(()->pdfSaveMatchingPicker(pkg,false,PdfSaveKind.DRAWER),PdfSaveKind.DRAWER,null,QaTrace.Reason.PDF_SAVE_DRAWER_TAP_STALE);
+        pdfSaveAction(()->pdfSaveMatchingPicker(pkg,drawerUsed,PdfSaveKind.ROOT),PdfSaveKind.ROOT,null,QaTrace.Reason.PDF_SAVE_ROOT_TAP_STALE);
+        String requested="qa-format-"+UUID.randomUUID().toString().substring(0,8)+".pdf";
+        trace.stage(PDF_SAVE_FILENAME);pdfSaveAction(()->pdfSaveFilename(pkg,null),PdfSaveKind.FILENAME,requested,QaTrace.Reason.PDF_SAVE_ACTION_STALE);
+        trace.stage(PDF_SAVE_FILENAME_VALUE);pdfSaveAwait(()->pdfSaveFilename(pkg,requested));
+        trace.stage(PDF_SAVE_PICKER_CONFIRM);pdfSaveAction(()->pdfSaveConfirm(pkg,requested),PdfSaveKind.CONFIRM,null,QaTrace.Reason.PDF_SAVE_ACTION_STALE);
+        trace.stage(PDF_SAVE_STATUS);pdfSaveAwait(()->pdfSaveApp(true));
+        trace.stage(PDF_SAVE_OUTPUT);Set<String> added=outputs();assertTrue(added.containsAll(before));added.removeAll(before);assertEquals("Exactly one newly created SAF output",1,added.size());
+        String id=added.iterator().next(),actual=control("format-output-name",id).getString("name");assertEquals(requested,actual);assertEquals(FormatQaProvider.PDF,FormatQaProvider.mime(id));Uri u=FormatQaProvider.uri(id);
+        trace.stage(PDF_SAVE_GRANTS);assertTrue(nativeLaunch.grant(u,Intent.FLAG_GRANT_READ_URI_PERMISSION)&&nativeLaunch.grant(u,Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+        trace.stage(PDF_SAVE_READ);byte[] exported=bytes("format-output",id);assertArrayEquals(exported,nativeLaunch.read(u));return new Export(id,actual,exported);
+    }
+
     @Test public void actualSupportedPdfPreviewEditVerifySaveCopyReopen()throws Exception{
         trace.stage(FORMAT_LAUNCH);launch("edit-supported.pdf");byte[] source=bytes("format-source","edit-supported.pdf");
         assertEquals("efb5ff55623c612545e2f2d9d12fda497d8bc4ed2ab3de69656e03a03528cb16",DocxSmokeTest.sha(source));
@@ -914,7 +1242,7 @@ public final class EpubPdfUiTest {
         trace.stage(PDF_NATIVE_VERIFY_ACTION);pdfEditClick(awaitPdfEdit(()->pdfEditLabel("Verify 1 changes",true,false),Direction.DOWN));
         trace.stage(PDF_NATIVE_VERIFY_STATUS);pdfFindDirectional(By.pkg(APP).text("All edits passed native verification. Save a separate copy to keep them."),Direction.UP,true);
         trace.stage(PDF_NATIVE_VERIFY_PREVIEW);pdfFindDirectionalUntil(By.pkg(APP).desc("Verified edited page 1"),Direction.UP,false,SystemClock.uptimeMillis()+WAIT,5000);
-        trace.stage(FORMAT_SAVE);Export out=save(".pdf");trace.stage(FORMAT_SOURCE_UNCHANGED);assertArrayEquals("Original PDF source changed",source,bytes("format-source","edit-supported.pdf"));
+        trace.stage(FORMAT_SAVE);Export out=pdfSave();trace.stage(FORMAT_SOURCE_UNCHANGED);assertArrayEquals("Original PDF source changed",source,bytes("format-source","edit-supported.pdf"));
         trace.stage(FORMAT_VERIFY);FormatIndependent.verifyPdfRaster(app.getCacheDir(),source,out.bytes);
         trace.stage(FORMAT_REOPEN);reopen(out);verifiedPdfOutput=new RefusalSurface(out.id,out.name,DocxSmokeTest.sha(out.bytes),null);
         trace.stage(PDF_REOPEN_NAME);pdfWaitVisible(By.pkg(APP).text(out.name),WAIT);

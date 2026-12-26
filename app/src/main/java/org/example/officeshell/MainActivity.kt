@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 
 class MainActivity : ComponentActivity() {
@@ -105,10 +106,12 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     var failedSaveSnapshot by remember { mutableStateOf<SaveSnapshot?>(null) }
     var docxController by remember { mutableStateOf<DocxController?>(null) }
     val currentActive by rememberUpdatedState(active)
-    val currentManager by rememberUpdatedState(tabManager)
+    // Ownership is installed synchronously before the first suspended
+    // snapshot, not copied only when Compose next recomposes.
+    val ownedManager=remember{AtomicReference<TabSessionManager?>(null)}
     DisposableEffect(Unit) { onDispose {
         hostAlive.set(false)
-        val mgr=currentManager
+        val mgr=ownedManager.getAndSet(null)
         if(mgr!=null)mgr.releaseAfterHostDestroyed{factoryScope.cancel()}
         // A non-managed PDF or read-only text owns only its own immutable staging.
         val current=currentActive
@@ -212,12 +215,23 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         // Launch a lifecycle-independent completion path; manager owns its writer until callback.
         factoryScope.launch{
             try{
-                val mgr=withContext(Dispatchers.IO){TabSessionManager(File(ctx.noBackupFilesDir,"recovery"),
+                val mgr=withContext(Dispatchers.IO){TabSessionManager.acquireForHost(File(ctx.noBackupFilesDir,"recovery"),
                     dispatchEditor={task->mainThread.post(task)},
                     createEditor={opened,done->createManagedEditor(opened,done)},
-                    onState={state->if(hostAlive.get())tabState=state})}
+                    onState={state->if(hostAlive.get())tabState=state},hostAlive={hostAlive.get()})}
+                if(mgr==null){factoryScope.cancel();return@launch}
                 if(!hostAlive.get()){mgr.releaseAfterHostDestroyed{factoryScope.cancel()};return@launch}
-                tabManager=mgr;tabState=awaitTab{mgr.snapshot(it)}
+                if(!ownedManager.compareAndSet(null,mgr)){mgr.releaseAfterHostDestroyed();error("Private tab manager already installed")}
+                if(!hostAlive.get()){
+                    // A concurrently disposing host either owns the teardown
+                    // already, or this branch must release the late owner.
+                    if(ownedManager.compareAndSet(mgr,null))mgr.releaseAfterHostDestroyed{factoryScope.cancel()}
+                    return@launch
+                }
+                tabManager=mgr
+                val initialState=awaitTab{mgr.snapshot(it)}
+                if(!hostAlive.get())return@launch
+                tabState=initialState
                 // Reopen only the last hot document, and never race an explicit incoming file.
                 if(incoming.isEmpty()&&tabState?.lastActiveId!=null)awaitTab{mgr.restoreLast(it)}
             }catch(e:Exception){if(hostAlive.get())homeMessage="Private tabs unavailable: ${e.message.orEmpty().take(120)}"}

@@ -28,10 +28,13 @@ class TabSessionManagerTest {
             override fun releaseAfterHostDestroyed(done:()->Unit){opened.session.releaseAfterHostDestroyed();dispose();done()}
             fun dirty(text:String){opened.session.markDirty();candidate=text.toByteArray()}
         }
-        fun manager()=TabSessionManager(root,{it()},{opened,done->
+        private fun create(opened:NativeRecoveryIndex.Opened,done:(Result<TabSessionManager.HotEditor>)->Unit){
             val e=FakeEditor(opened,this);val n=count.incrementAndGet();peak.updateAndGet{maxOf(it,n)}
             active.set(e);done(Result.success(e))
-        })
+        }
+        fun manager()=TabSessionManager(root,{it()},::create)
+        fun acquireForHost(alive:()->Boolean,waitMillis:Long=5000L)=
+            TabSessionManager.acquireForHost(root,{it()},::create,{},alive,waitMillis)
         fun await(action:((Result<TabSessionManager.State>)->Unit)->Unit):Result<TabSessionManager.State>{
             val latch=CountDownLatch(1);val result=AtomicReference<Result<TabSessionManager.State>>()
             action{result.set(it);latch.countDown()};assertTrue("operation timed out",latch.await(5,TimeUnit.SECONDS));return result.get()
@@ -215,5 +218,66 @@ class TabSessionManagerTest {
         park(Result.success(Unit))
         assertEquals(1,count.get())
         val restarted=h.manager();try{h.await(restarted::restoreLast).getOrThrow()}finally{h.release(restarted)}
+    }
+
+    @Test fun startupWaitsForOwnerWithoutForcingDirtySessionOrLosingVerifiedBytes()=withRoot{h->
+        val old=h.manager();var released=false
+        val pending=java.util.concurrent.CompletableFuture<TabSessionManager?>()
+        val waiting=CountDownLatch(1);val checks=AtomicInteger(0)
+        var next:TabSessionManager?=null
+        try{
+            val first=h.open(old,"A","content://fixtures/a").getOrThrow()
+            val editor=h.active.get()!!
+            editor.opened.session.checkpoint(editor.opened.session.markDirty(),"last verified".toByteArray())
+            editor.dirty("latest pending")
+            // A still-live manager remains exclusive at the bounded timeout.
+            assertThrows(TabSessionManager.OwnerUnavailableException::class.java){h.acquireForHost({true},100)}
+            assertSame(editor,h.active.get());assertFalse(editor.opened.session.mayUnload())
+            assertEquals("last verified",editor.opened.session.restore().bytes.toString(Charsets.UTF_8))
+            editor.opened.session.checkpoint(editor.opened.session.token(),"latest pending".toByteArray())
+            val starter=Thread{try{pending.complete(h.acquireForHost({if(checks.incrementAndGet()>1)waiting.countDown();true}))}catch(t:Throwable){pending.completeExceptionally(t)}}
+            starter.isDaemon=true;starter.start()
+            assertTrue(waiting.await(2,TimeUnit.SECONDS));assertFalse(pending.isDone)
+            h.release(old);released=true
+            next=pending.get(5,TimeUnit.SECONDS)!!
+            starter.join(2000);assertFalse(starter.isAlive)
+            val cold=h.await(next::snapshot).getOrThrow();assertEquals(first.hotId,cold.lastActiveId);assertNull(cold.hotId)
+            h.await(next::restoreLast).getOrThrow()
+            assertEquals("latest pending",h.active.get()!!.opened.restored.bytes.toString(Charsets.UTF_8))
+            assertEquals(1,h.peak.get())
+        }finally{if(!released)h.release(old);next?.let{h.release(it)}}
+    }
+
+    @Test fun startupCancellationAndCorruptLayoutAreNotAnOwnershipBypass()=withRoot{h->
+        val old=h.manager();val polls=AtomicInteger(0)
+        try{
+            assertNull(h.acquireForHost({polls.incrementAndGet()<3},1000))
+            assertTrue(polls.get()>=3)
+            val started=CountDownLatch(1);val interrupted=AtomicReference<Throwable?>()
+            val waiter=Thread{try{h.acquireForHost({started.countDown();true})?.let{h.release(it)};interrupted.set(AssertionError("Interrupted startup returned"))}catch(t:Throwable){interrupted.set(t)}}
+            waiter.isDaemon=true;waiter.start();assertTrue(started.await(2,TimeUnit.SECONDS));waiter.interrupt();waiter.join(2000)
+            assertFalse(waiter.isAlive);assertTrue(interrupted.get() is InterruptedException)
+            val first=h.open(old,"A","content://fixtures/a").getOrThrow()
+            assertNotNull(first.hotId)
+            assertEquals(1,h.await(old::snapshot).getOrThrow().tabs.size)
+            assertNull(h.acquireForHost({false}))
+        }finally{h.release(old)}
+        // A different recovery index lock is not manager-owner contention.
+        // The partially constructed manager must close its own owner handle.
+        java.io.RandomAccessFile(File(h.root,"index/index.lock"),"rw").use{file->
+            file.channel.tryLock()!!.use{
+                val checks=AtomicInteger(0)
+                assertThrows(java.nio.channels.OverlappingFileLockException::class.java){h.acquireForHost({checks.incrementAndGet();true},100)}
+                assertEquals(1,checks.get())
+            }
+        }
+        val retry=h.acquireForHost({true})!!
+        try{assertEquals(1,h.await(retry::snapshot).getOrThrow().tabs.size)}finally{h.release(retry)}
+        val layout=File(h.root,"tabs.bin");val corrupt=layout.readBytes().also{it[it.lastIndex]=(it.last().toInt() xor 1).toByte()};layout.writeBytes(corrupt)
+        val attempts=AtomicInteger(0)
+        val error=assertThrows(IllegalArgumentException::class.java){h.acquireForHost({attempts.incrementAndGet();true},100)}
+        assertEquals("Tab metadata checksum mismatch",error.message)
+        assertEquals(1,attempts.get());assertArrayEquals(corrupt,layout.readBytes())
+        assertEquals(1,NativeRecoveryIndex(h.root).list().size)
     }
 }

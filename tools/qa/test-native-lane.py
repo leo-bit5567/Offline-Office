@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Private host/mock checks only. This never launches ADB, CI or an emulator."""
-import copy,hashlib,importlib.util,json,os,pathlib,shutil,subprocess,sys,tempfile,unittest,zipfile,warnings
+import copy,hashlib,importlib.util,json,os,pathlib,shutil,subprocess,sys,tempfile,unittest,zipfile,warnings,xml.etree.ElementTree as ET
 from pathlib import Path
 HERE=Path(__file__).parent
 
 def mod(name):
     p=HERE/(name+'.py');s=importlib.util.spec_from_file_location(name,p);x=importlib.util.module_from_spec(s);s.loader.exec_module(x);return x
-lane=mod('verify-native-lane-source');assets=mod('verify-native-runner-assets')
+lane=mod('verify-native-lane-source');assets=mod('verify-native-runner-assets');jvm=mod('verify-native-jvm-results')
 # Test uses actual locally regenerated six pinned assets, never downloads or device results.
 if len(sys.argv)!=3:raise SystemExit('usage: test-native-lane.py VERIFIED_GENERATED_ASSET_DIR NF_SOURCE_TOOLS_DIR')
 GENERATED=Path(sys.argv.pop(1)).absolute(); NF=Path(sys.argv.pop(1)).absolute(); m=json.loads((HERE/'native-lane-source-preimages.json').read_text())
 
 def lock():
-    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update(m['lane_additions']);d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
+    d=dict(m['baseline_source_sha256']);d.update({k:v['after'] for k,v in m['native_overlay'].items()});d.update({k:v['after'] for k,v in m['reviewed_recovery_delta'].items()});d.update(m['lane_additions']);d[m['self_path']]=hashlib.sha256((HERE/'native-lane-source-preimages.json').read_bytes()).hexdigest()
     return {'source_sha256':d,'tools':copy.deepcopy(m['baseline_tools']),'outputs':copy.deepcopy(m['baseline_outputs'])}
 class Source(unittest.TestCase):
     def test_exact(self):self.assertTrue(lane.validate(lock(),m))
@@ -35,6 +35,70 @@ class Source(unittest.TestCase):
     def test_previous_hash(self):
         bad=copy.deepcopy(m);k=next(iter(bad['native_overlay']));bad['native_overlay'][k]['before']='0'*64
         with self.assertRaises(ValueError):lane.validate(lock(),bad)
+    def test_recovery_exact_preimages_and_postimages(self):
+        for key in m['reviewed_recovery_delta']:
+            for side in ('before','after'):
+                bad=copy.deepcopy(m);x=lock();bad['reviewed_recovery_delta'][key][side]='0'*64
+                if side=='before':bad['baseline_source_sha256'][key]='0'*64
+                else:x['source_sha256'][key]='0'*64
+                with self.assertRaises(ValueError):lane.validate(x,bad)
+            bad=copy.deepcopy(m);x=lock();del bad['reviewed_recovery_delta'][key];x['source_sha256'][key]=m['baseline_source_sha256'][key]
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+    def test_coordinated_unreviewed_production_mutation(self):
+        key=next(k for k in m['baseline_source_sha256'] if k.startswith('app/') and k not in m['reviewed_recovery_delta'])
+        bad=copy.deepcopy(m);x=lock();bad['baseline_source_sha256'][key]='0'*64;x['source_sha256'][key]='0'*64
+        with self.assertRaises(ValueError):lane.validate(x,bad)
+        bad=copy.deepcopy(m);x=lock();bad['reviewed_recovery_delta'][key]={'before':m['baseline_source_sha256'][key],'after':'0'*64};x['source_sha256'][key]='0'*64
+        with self.assertRaises(ValueError):lane.validate(x,bad)
+        for key in ('tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/verify-jvm-results.py','tools/qa/run-public-qa.sh'):
+            bad=copy.deepcopy(m);x=lock();bad['baseline_source_sha256'][key]='0'*64;x['source_sha256'][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+    def test_coordinated_lane_and_qa_mutations(self):
+        for key in m['lane_additions']:
+            if key=='tools/qa/verify-native-lane-source.py':continue # self pinned by externally reviewed manifest/lock
+            bad=copy.deepcopy(m);x=lock();bad['lane_additions'][key]='0'*64;x['source_sha256'][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+        for key in m['native_overlay']:
+            bad=copy.deepcopy(m);x=lock();bad['native_overlay'][key]['after']='0'*64;x['source_sha256'][key]='0'*64
+            with self.assertRaises(ValueError):lane.validate(x,bad)
+class Jvm(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
+        self.baseline=HERE/'observed/JVM-TEST-INVENTORY.json';self.native=HERE/'observed/NATIVE-JVM-TEST-INVENTORY.json'
+        self.expected=sorted(jvm.inventory(self.baseline,self.native));self.xml=self.root/'TEST-native.xml'
+    def write_cases(self,cases,**attributes):
+        suite=ET.Element('testsuite',dict(tests=str(len(cases)),failures='0',errors='0',skipped='0')|attributes)
+        for c,n in cases:ET.SubElement(suite,'testcase',classname=c,name=n)
+        ET.ElementTree(suite).write(self.xml);return suite
+    def test_exact_120_and_legacy_117_exclusions(self):
+        baseline=json.loads(self.baseline.read_bytes());native=json.loads(self.native.read_bytes())
+        self.assertEqual(len(baseline['expected']),117);self.assertEqual(len(native['expected']),120)
+        self.assertEqual({tuple(x) for x in native['expected']}-{tuple(x) for x in baseline['expected']},jvm.ADDITIONS)
+        self.assertEqual(baseline['omitted_browser_fixture_tests'],native['omitted_browser_fixture_tests']);self.assertEqual(len(baseline['omitted_browser_fixture_tests']),2)
+        self.write_cases(self.expected);self.assertEqual(jvm.verify(self.root,self.baseline,self.native),120)
+    def test_wrong_inventory_names_and_counts_refused(self):
+        for rows in (self.expected[:-1],self.expected+[("extra","case")],self.expected[:-1]+[("substituted","case")],self.expected[:-1]+self.expected[:1]):
+            self.write_cases(rows)
+            with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
+        self.write_cases(self.expected,tests='117')
+        with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
+        self.write_cases(self.expected,skipped='1')
+        with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
+        self.write_cases(self.expected,failures='1')
+        with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
+        suite=self.write_cases(self.expected);ET.SubElement(suite.find('testcase'),'skipped');ET.ElementTree(suite).write(self.xml)
+        with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
+        self.write_cases(self.expected);shutil.copyfile(self.xml,self.root/'TEST-duplicate.xml')
+        with self.assertRaises(ValueError):jvm.verify(self.root,self.baseline,self.native)
+    def test_substitute_or_tamper_inventory(self):
+        self.write_cases(self.expected)
+        for source,other in ((self.native,self.baseline),(self.baseline,self.native)):
+            fake=self.root/'fake.json';data=json.loads(source.read_bytes());data['expected'][0]=['substituted','case'];fake.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):jvm.inventory(other,fake) if source==self.native else jvm.inventory(fake,other)
+            fake.write_bytes(source.read_bytes()+b'\n')
+            with self.assertRaises(ValueError):jvm.inventory(other,fake) if source==self.native else jvm.inventory(fake,other)
+        with self.assertRaises(ValueError):jvm.inventory(self.baseline,self.baseline)
+        with self.assertRaises(ValueError):jvm.inventory(self.native,self.native)
 class Asset(unittest.TestCase):
     def setUp(self):self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.p=Path(self.temp.name);self.apk=self.p/'fake-test.apk';self.want=assets.expected(NF)
     def fake(self,alter=None):
@@ -67,7 +131,7 @@ class Static(unittest.TestCase):
     def test_shell(self):
         p=HERE/'run-native-public-qa.sh';subprocess.run(['bash','-n',str(p)],check=True);s=p.read_text()
         self.assertEqual(s.count(' shell am instrument '),1);self.assertEqual(s.count('-avd office-synthetic -accel on'),1)
-        for text in ('refs/heads/qa/native-runtime','verify-native-lane-source.py','verify-native-runner-assets.py','preflight.py" review','--dependency-verification=strict','check-provider-sdk-licenses.py','qa-work-deadline.sh','host_export_verified','onb_in_device_verified','verify-epub-pdf-results.py','PASSED_JVM" == 117','verify-apk-assets.py','synthetic-avd-postboot.py','qa_bounded "$NATIVE_CAP"','QA_CLEANUP1'):self.assertIn(text,s)
+        for text in ('refs/heads/qa/native-runtime','verify-native-lane-source.py','verify-native-runner-assets.py','preflight.py" review','--dependency-verification=strict','check-provider-sdk-licenses.py','qa-work-deadline.sh','host_export_verified','onb_in_device_verified','verify-epub-pdf-results.py','PASSED_JVM" == 120','PASSED_JVM=120','/ 120 (2 browser-fixture tests outside scope)','verify-native-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json','verify-apk-assets.py','synthetic-avd-postboot.py','qa_bounded "$NATIVE_CAP"','QA_CLEANUP1'):self.assertIn(text,s)
         for text in ('run_runtime docx','run_runtime saf','settings put','sdkmanager --licenses','--dependency-verification=off','refs/heads/qa/integrated-runtime'):self.assertNotIn(text,s)
 class RunnerTail(unittest.TestCase):
     """Exercise actual native runtime tail with fake adb and real parser; never launch a device."""
@@ -96,7 +160,7 @@ qa_bounded(){ shift; if [[ "$1" == /fake/adb ]];then
  return 9
  fi; "$@"; }
 """
-            env=dict(os.environ,COHORT=cohort,NATIVE_CLASS=k,NATIVE_TOTAL='2' if cohort=='NOTEBOOK' else '5',NATIVE_CAP='600' if cohort=='NOTEBOOK' else '900',WORK=str(work),LOG=str(work/'log'),ADB='/fake/adb',APP_SHA='a'*64,APP_SIGNER='b'*64,FAKE_RC=str(rc),PY=sys.executable,NATIVE_FIXTURES=str(GENERATED/'format-fixtures'),FIXTURE=str(GENERATED/'office-rich.docx'),ORIGINAL_SHA=assets.ORIGINAL,PASSED_JVM='117',NATIVE_INDEPENDENT='not_run',PASSED_NATIVE='0',STATUS='FAILED',PYTHONDONTWRITEBYTECODE='1')
+            env=dict(os.environ,COHORT=cohort,NATIVE_CLASS=k,NATIVE_TOTAL='2' if cohort=='NOTEBOOK' else '5',NATIVE_CAP='600' if cohort=='NOTEBOOK' else '900',WORK=str(work),LOG=str(work/'log'),ADB='/fake/adb',APP_SHA='a'*64,APP_SIGNER='b'*64,FAKE_RC=str(rc),PY=sys.executable,NATIVE_FIXTURES=str(GENERATED/'format-fixtures'),FIXTURE=str(GENERATED/'office-rich.docx'),ORIGINAL_SHA=assets.ORIGINAL,PASSED_JVM='120',NATIVE_INDEPENDENT='not_run',PASSED_NATIVE='0',STATUS='FAILED',PYTHONDONTWRITEBYTECODE='1')
             return subprocess.run(['bash','-c',prefix+tail+'\nprintf "%s:%s:%s\\n" "$STATUS" "$PASSED_NATIVE" "$NATIVE_INDEPENDENT"'],cwd=d,env=env,capture_output=True,text=True,timeout=20)
     def test_notebook_fake_trace_only(self):
         p=self.run_tail('NOTEBOOK');self.assertEqual(p.returncode,0);self.assertEqual(p.stdout.strip(),'PASS:2:onb_in_device_verified')

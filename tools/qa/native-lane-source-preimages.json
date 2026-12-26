@@ -1016,9 +1016,11 @@
   },
   "lane_additions": {
     ".github/workflows/native-synthetic-qa.yml": "cb5f576fd7e44a7b1897a17f65fd35c2d146fbf9a6570a48bd3f9f961e2def75",
-    "tools/qa/run-native-public-qa.sh": "c07be710796250f14500efbcb22e0c14fdf90a6c61cd7768309cb5b91af3a9bd",
-    "tools/qa/test-native-lane.py": "150410bdaf147aac6352397768baffa0b91948b541a5cdb03f8bd36d5d0668bc",
-    "tools/qa/verify-native-lane-source.py": "7d3387cce059e83c8a78e9e61c0183c617df1214b4d94e520b8233de4df65aef",
+    "tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json": "08dbf895a173dabcfe8af678192f8048b5190c9fda2fdd450e5024a26cc4ec1c",
+    "tools/qa/run-native-public-qa.sh": "9a011e255b112c6e8bfe004a3f98578290885de99e12ab5bf196b9b08535689e",
+    "tools/qa/test-native-lane.py": "f1d85a31e697b0ca114cbbeb585fc046349c7ec82edf49f4fc3185d3c914318a",
+    "tools/qa/verify-native-jvm-results.py": "6847f7036312554c3e329c9417adf4d53b38ac5ff5090b015c3d173b8d72634e",
+    "tools/qa/verify-native-lane-source.py": "b3d880c9ccf42696812a9283b41d4ef77ca00fbdf883297063137b9227c2dfb5",
     "tools/qa/verify-native-runner-assets.py": "bd3d69143ecffd241278b41d18c3a171c854e90b1d5c435eb452799c141e5f59"
   },
   "native_overlay": {
@@ -1051,7 +1053,7 @@
       "before": "8147cf94f623a10072374007e406974a1da33eafcf9006bb9e78b467f32e8795"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubPdfUiTest.java": {
-      "after": "30ad8dd3cc37ce25d34f56bfb40edb38987a620e91c7cd6fb068c2aafbb4bf41",
+      "after": "9e5ff8a5cc6b5dd24f2d3034675a059a7141b7d2494b2e6aad4ff948e36bc5b1",
       "before": null
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/FormatIndependent.java": {
@@ -1095,7 +1097,7 @@
       "before": "2dec33979ccb6fae4ca9bbb75b9e9429d0facae329d32c407e5a8330a659a114"
     },
     "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/QaTrace.java": {
-      "after": "9a9d685326e8e19212a0df5df82b587c11f9551a818c8312aea4e4fda09f1818",
+      "after": "dcba4b40bba3a6d564f43f9ecae5992bb6383fb08e2910d1f5a3c96c05bcc82e",
       "before": "1e915396c7c0f2da1b4a145330d0c06e3eda02e85ec30a26db95bcebba8fb5f1"
     },
     "tools/qa/NATIVE-FORMAT-FIXTURE-SHA256.json": {
@@ -1107,7 +1109,7 @@
       "before": null
     },
     "tools/qa/test-native-followup-parser.py": {
-      "after": "b89f4c8cf6fbd93bd30089874188397a334200c81e50e7060c3c1916eee1d4f2",
+      "after": "665905a8465741252a96a2984dadb4065f87a7b65341682045f873c4673ce324",
       "before": null
     },
     "tools/qa/test-native-format-fixtures.py": {
@@ -1119,12 +1121,38 @@
       "before": null
     },
     "tools/qa/verify-instrumentation.py": {
-      "after": "9e4c305c5a9e9abda2e83f230b01ee52547cb859463aa4cf0d19ab2c985fda0b",
+      "after": "178284f91e3449ad2a6159e193f12c9752d1507d236f1930c974265ce6437aba",
       "before": "1e2e01258e7be9b307e827f9147ac46946af39ba9001d1c7fe07f23cb67fd3e3"
     },
     "tools/qa/verify-native-format-fixtures.py": {
       "after": "39a1abd17d8e86aa79f8701fa3cd788c59d1418ff8384a98275368e08620cfee",
       "before": null
+    }
+  },
+  "reviewed_recovery_delta": {
+    "app/src/main/java/org/example/officeshell/MainActivity.kt": {
+      "after": "46c982a5066b108cb8febbdef651cc298423205dd01de58969b915ebf34466f9",
+      "before": "8073b91aa2c1f72544d32c6ee97ec1a18e18e8d11330716464b5b4ae0d1df25c"
+    },
+    "app/src/main/java/org/example/officeshell/recovery/NativeRecoveryIndex.kt": {
+      "after": "f4880d0930520dd3256e622e0be68dc485c95e1c69a959a303b9224e8093e61e",
+      "before": "2ca8012a5f89401695f56cc3e9b17d59c64e951b3bb09fb434cfd7869631b74e"
+    },
+    "app/src/main/java/org/example/officeshell/recovery/TabSessionManager.kt": {
+      "after": "ca265d968bc961925fccef27f8e9bf529e9ba195218f4453dfb14496c01b65be",
+      "before": "8e5e7fe9de234a0fae265930994986a7b1aaf5c7932c8a14396d4c66fc49cc4c"
+    },
+    "app/src/main/java/org/example/officeshell/recovery/V6Recovery.kt": {
+      "after": "fe9a083bb5fab75879063a848d10b3255786474634f74e7026b1cbf9dc8ebebb",
+      "before": "37a25753350e6e48f7c85e1713cf774948eb6be1e635d12807902c02af798f75"
+    },
+    "app/src/test/java/org/example/officeshell/recovery/NativeRecoveryIndexTest.kt": {
+      "after": "c1054d85093a836577a3da3cc8838d681549cb1c00355fa456a399e06a4c5e55",
+      "before": "642d3ca4ef9a745f4a6eb20e2b576e75968ce5bc0cda377fb63f98cdb4647c66"
+    },
+    "app/src/test/java/org/example/officeshell/recovery/TabSessionManagerTest.kt": {
+      "after": "160baf61dfe33e7a9d1e31d6078f9fc0d819aa73f4f616cbf1e748a4b1d772ac",
+      "before": "5e79e78f34b778f3cfc516ef94ac70173929cd32435c9522c7e42300a084f1cc"
     }
   },
   "self_path": "tools/qa/native-lane-source-preimages.json"
