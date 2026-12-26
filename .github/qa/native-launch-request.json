@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "reviewed_commit": "a90b2a1d135ca4c9d913971a8d36d1b989e66a39",
-  "review_lock_sha256": "185be1c512b34b2b7ff73ad9ec7b03aba78beae2e052c448c1a0ed11dcef06d4",
+  "reviewed_commit": "29e6818ef010f841e6d46451cb5bc3b27b2aece9",
+  "review_lock_sha256": "1efa9aca0e6ff0e8930f35543d135e978d20e81fa383c73f171eb6d76b3d2ddf",
   "acknowledgment": "SYNTHETIC-QA-ONLY-FREE-RUNNER"
 }
