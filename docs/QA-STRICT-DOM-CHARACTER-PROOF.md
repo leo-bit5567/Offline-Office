@@ -107,3 +107,43 @@ Independent review reproduced all 25 Java compilations, 460 pure host
 assertions and 53 Python controls; the 69 diagnostic enums match. Another
 Android run is required before a device success claim. No production or
 workflow changes.
+
+## Follow-up after Run 25: dependency source routing
+
+[Run 25](https://github.com/leo-bit5567/Offline-Office/actions/runs/51908018970)
+stopped at Gradle app build dependency verification: a Kotlin Android
+plugin-marker POM (2.2.21) checksum mismatch against the current pin.
+No JVM, Android, DOCX or SAF tests ran; cleanup and summary completed.
+The exact rejected checksum and originating repository were not in the
+sanitized terminal summary. No runtime cause is established.
+
+Independent direct official HTTPS byte checks found two valid but
+byte-distinct marker variants. Maven Central's Android marker is 1392
+bytes and matches pin `8b4103cc1412eb838a33c36b0e5c6e63bd0cace4c30ab9658f3861e41fc08389`;
+Plugin Portal's 681-byte variant is SHA256
+`45c2d0d6f1f62b1f724900693d48a68f58be3d73602e29f9167489d2332a5fb6`.
+Compose Central's 1434-byte POM matches pin
+`d1fc0de09442650d83317f02c8435a31267515a5720d65a9fa1c6f83ae78a006`;
+Plugin Portal's 705-byte POM is SHA256
+`21b88463dbdb8ef26dbbbc57853fadad5d4f002269c30506493f7c9ab0573ac9`.
+Both variants of each marker name the same implementation dependency.
+The original pin is retained. The two exact markers are now excluded
+from Plugin Portal only; the existing Central and Google configuration,
+other Portal modules, implementation resolution and strict dependency
+verification are unchanged. A new diagnostic recognizes the exact known
+alternate byte hash only when all existing coordinate and pin checks
+match. This does not accept a second checksum or establish provenance.
+
+The exact pinned Gradle 8.13 evaluated the new settings, but its remote
+fetch was blocked by the local Java HTTPS proxy. Seven isolated loopback
+Gradle controls used exact independently downloaded marker POM fixtures:
+Central available/absent for each marker, former unfiltered baseline
+with Central absent for each, and an unrelated AGP marker. Central-POM
+retrieval and no Portal fallback for excluded modules were observed;
+prior unfiltered routing fetched the alternate variants, refused by the
+original strict checksum. Unrelated Portal routing remained available.
+All seven builds deliberately failed closed without serving implementation
+artifacts. Independent review reproduced the source checks, 17 classifier
+and 10 static tests (plus 20 adversarial cases), and all seven observed
+build-gate checks. This verifies narrow repository routing, not remote
+plugin resolution or the Android product. Runtime QA remains necessary.

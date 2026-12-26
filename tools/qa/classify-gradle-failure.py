@@ -37,6 +37,15 @@ COMPACT=re.compile(rf"One artifact failed verification: {FILE} \({GAV}\) from re
 MULTIPLE=re.compile(r"[0-9]{1,9} artifacts failed verification:?")
 MISMATCH=re.compile(r"expected a 'sha256' checksum of '([a-fA-F0-9]{64})' but was '([a-fA-F0-9]{64})'")
 KINDS={".pom":"metadata_pom",".module":"metadata_module",".jar":"binary_jar",".aar":"binary_aar",".klib":"binary_klib",".zip":"archive_zip"}
+# Independently downloaded public alternate marker POM bytes. Diagnostic
+# recognition only; these values are NEVER accepted verification pins.
+ALTERNATE_MARKER_POMS={
+    ("org.jetbrains.kotlin.android","org.jetbrains.kotlin.android.gradle.plugin","2.2.21","org.jetbrains.kotlin.android.gradle.plugin-2.2.21.pom"):
+        "45c2d0d6f1f62b1f724900693d48a68f58be3d73602e29f9167489d2332a5fb6",
+    ("org.jetbrains.kotlin.plugin.compose","org.jetbrains.kotlin.plugin.compose.gradle.plugin","2.2.21","org.jetbrains.kotlin.plugin.compose.gradle.plugin-2.2.21.pom"):
+        "21b88463dbdb8ef26dbbbc57853fadad5d4f002269c30506493f7c9ab0573ac9",
+}
+
 def read_checked(relative):
     p=ROOT/relative
     if p.is_symlink() or not p.is_file():raise ValueError()
@@ -147,7 +156,7 @@ def diagnose(text,stage,truncated=False):
         return detail("ambiguous")
     if unknown:return detail("unrecognized_detail")
     if len(records)!=1:return detail("detail_unavailable")
-    key,reason,expected,_actual,_repository=next(iter(records))
+    key,reason,expected,actual,_repository=next(iter(records))
     try:pins=inventory(stage)
     except (OSError,ValueError,TypeError,KeyError,ET.ParseError,UnicodeError):return detail(reason,pin="inventory_unavailable")
     # Return only values from exact reviewed inventory; no unrecognized GAV/file/repository.
@@ -155,7 +164,13 @@ def diagnose(text,stage,truncated=False):
     if canonical is None:return detail(reason,pin="unrecognized")
     if expected is not None and (pins[canonical][0]!="current_pin" or expected!=pins[canonical][1]):
         return detail(reason,pin="inventory_conflict")
-    return detail(reason,":".join(canonical[:3]),KINDS.get(Path(canonical[3]).suffix,"other"),pins[canonical][0])
+    result=detail(reason,":".join(canonical[:3]),KINDS.get(Path(canonical[3]).suffix,"other"),pins[canonical][0])
+    # Exact current reviewed artifact + matching expected pin + independently
+    # known alternate bytes only. A repository label is not provenance proof.
+    if (stage=="app_gradle" and reason=="checksum_mismatch" and expected is not None and
+        canonical in ALTERNATE_MARKER_POMS and actual==ALTERNATE_MARKER_POMS[canonical]):
+        result["marker_variant"]="known_alternate_marker_bytes"
+    return result
 
 def read_tail(path):
     fd=None
@@ -179,7 +194,8 @@ def read_tail(path):
 def render(d):
     # diagnose() only creates fixed categories or exact reviewed public component IDs.
     return ("- Gradle verification detail: "+d["subtype"]+" / component "+d["component"]+
-            " / "+d["kind"]+" / "+d["pin"])
+             " / "+d["kind"]+" / "+d["pin"]+
+            (" / known_alternate_marker_bytes" if d.get("marker_variant")=="known_alternate_marker_bytes" else ""))
 
 def main(argv):
     if len(argv)==2:

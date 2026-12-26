@@ -53,6 +53,38 @@ class Detail(unittest.TestCase):
         self.assertEqual(m.diagnose(HEADER+row(reason=mismatch("b"*64)),"app_gradle"),m.detail("checksum_mismatch",pin="inventory_conflict"))
         self.assertEqual(m.diagnose(HEADER+row(HIST,mismatch()),"app_gradle"),m.detail("checksum_mismatch",pin="inventory_conflict"))
         self.assertEqual(m.diagnose(HEADER+row(reason=mismatch(EXPECTED,EXPECTED)),"app_gradle"),m.detail("unrecognized_detail"))
+    def test_exact_marker_routing_only(self):
+        import hashlib
+        settings=(ROOT/"settings.gradle.kts").read_text()
+        scoped='gradlePluginPortal { content { excludeModule("org.jetbrains.kotlin.android", "org.jetbrains.kotlin.android.gradle.plugin"); excludeModule("org.jetbrains.kotlin.plugin.compose", "org.jetbrains.kotlin.plugin.compose.gradle.plugin") } }'
+        self.assertEqual(settings.count(scoped),1)
+        # Invert precisely the two scoped module exclusions and verify that
+        # every other byte of both pre-existing repositories/settings is intact.
+        self.assertEqual(hashlib.sha256(settings.replace(scoped,"gradlePluginPortal()").encode()).hexdigest(),"b60de63406d250385b772eb54225f339f46cd5871f635b6109f6d47264f0ab6c")
+        self.assertEqual(hashlib.sha256((ROOT/"qa/standard-junit/settings.gradle.kts").read_bytes()).hexdigest(),"33fc110dbbf0b5bf7618e164a83a84aa58957befba16e60b5f9641ce31dbff85")
+    def test_known_marker_alternate_only_exact_current_mismatch(self):
+        inventory=m.inventory("app_gradle")
+        self.assertEqual(len(m.ALTERNATE_MARKER_POMS),2)
+        for key,actual in m.ALTERNATE_MARKER_POMS.items():
+            current,expected=inventory[key]
+            self.assertEqual(current,"current_pin")
+            self.assertNotEqual(expected,actual)
+            result=m.diagnose(HEADER+row(key,mismatch(expected,actual),repo="private-provider-name"),"app_gradle")
+            self.assertEqual(result["marker_variant"],"known_alternate_marker_bytes")
+            self.assertEqual(result["pin"],"current_pin")
+            report=m.render(result)
+            self.assertIn("known_alternate_marker_bytes",report)
+            for forbidden in (expected,actual,"private-provider-name",key[3]):
+                self.assertNotIn(forbidden,report)
+            for raw,stage in ((HEADER+row(key,mismatch(expected,"a"*64)),"app_gradle"),
+                              (HEADER+row(key,mismatch("b"*64,actual)),"app_gradle"),
+                              (HEADER+row(key,mismatch(expected,actual)),"runner_gradle"),
+                              (HEADER+row(key,mismatch(expected,actual))+row(CUR),"app_gradle"),
+                              (HEADER+compact(key),"app_gradle"),
+                              (HEADER+row(CUR,mismatch(EXPECTED,actual)),"app_gradle")):
+                self.assertNotIn("marker_variant",m.diagnose(raw,stage))
+        # Rendering never returns an arbitrary caller-provided string.
+        self.assertNotIn("private_marker_variant",m.render(dict(m.detail("checksum_mismatch"),marker_variant="private_marker_variant")))
     def test_deleted_and_compact_summary(self):
         self.assertEqual(m.diagnose(HEADER+row(reason="artifact file has been deleted from local cache so verification cannot be performed"),"app_gradle")["subtype"],"artifact_deleted")
         self.assertEqual(m.diagnose(HEADER+compact(),"app_gradle"),m.detail("summary_only","androidx.activity:activity:1.11.0","binary_aar","current_pin"))
