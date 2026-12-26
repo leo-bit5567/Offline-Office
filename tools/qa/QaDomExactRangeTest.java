@@ -188,17 +188,65 @@ final class QaDomExactRangeTest {
         check(QaDomExactRange.inlinePixels(painted(points,0xff9020f0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_MISSING);
         int[][] outside=java.util.Arrays.copyOf(points,23);
         outside[22]=new int[]{(int)Math.floor(proof.inline.extent.l)-2,60};
-        check(QaDomExactRange.inlinePixels(painted(outside,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_OUTSIDE);
+        check(QaDomExactRange.inlinePixels(painted(outside,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_OUTSIDE_LEFT_FAR_MATCH);
         int[][] crossing=java.util.Arrays.copyOf(points,23);
         crossing[22]=new int[]{40,52}; // center within line but full square crosses true clip at 52.5.
         check(QaDomExactRange.pixelCenter(proof.inline.extent,40,52)&&!QaDomExactRange.pixelSquare(proof.inline.clip,40,52));
         check(QaDomExactRange.inlinePixels(painted(crossing,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_CLIP);
         int[][] beyondLeaf=java.util.Arrays.copyOf(points,23);beyondLeaf[22]=new int[]{19,60};
-        check(QaDomExactRange.inlinePixels(painted(beyondLeaf,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_AX);
+        check(QaDomExactRange.inlinePixels(painted(beyondLeaf,0xffd000a0),proof.hit,proof.inline)==DomRefusal.DOM_INLINE_COLOR_AX_LEFT_NEAR_LINE_FAR_MATCH);
         // Non-clipping identity extent: center membership is exact, never expansion.
         check(QaDomExactRange.pixelCenter(b(1.5f,1.5f,2.5f,2.5f),1,1));
         check(!QaDomExactRange.pixelCenter(b(1.51f,1.5f,2.5f,2.5f),1,1));
         check(!QaDomExactRange.pixelSquare(b(1.5f,1.5f,2.5f,2.5f),1,1));
+    }
+    private static void colorRefusalControls(){
+        // Synthetic integer leaf; exact pixel centers, no Android geometry.
+        var leaf=b(10,10,30,30);
+        var line=b(10,10,30,30);
+        var inner=b(12,12,28,28);
+        var fringe=b(10.75f,10.75f,29.25f,29.25f);
+        String[] edges={"LEFT","RIGHT","TOP","BOTTOM"};
+        int[] colors={0xffd000a0,0xfffefafd,0xffe030c0};
+        // Known pale white composite: alpha=0.02, g=250, r=254,b=253.
+        String[] tints={"MATCH","PALE_MODEL","OTHER"};
+        int[][] near={{9,20},{30,20},{20,9},{20,30}};
+        int[][] far={{8,20},{31,20},{20,8},{20,31}};
+        int[][] justOutside={{10,20},{29,20},{20,10},{20,29}};
+        int[][] farOutside={{10,20},{29,20},{20,10},{20,29}};
+        java.util.Set<DomRefusal> covered=new java.util.HashSet<>();
+        for(int i=0;i<4;i++)for(int j=0;j<3;j++){
+            var nearNear=QaDomExactRange.colorRefusal(true,leaf,line,near[i][0],near[i][1],colors[j]);
+            var nearFar=QaDomExactRange.colorRefusal(true,leaf,inner,near[i][0],near[i][1],colors[j]);
+            var farFar=QaDomExactRange.colorRefusal(true,leaf,line,far[i][0],far[i][1],colors[j]);
+            var lineNear=QaDomExactRange.colorRefusal(false,leaf,fringe,justOutside[i][0],justOutside[i][1],colors[j]);
+            var lineFar=QaDomExactRange.colorRefusal(false,leaf,inner,farOutside[i][0],farOutside[i][1],colors[j]);
+            check(nearNear.name().equals("DOM_INLINE_COLOR_AX_"+edges[i]+"_NEAR_LINE_NEAR_"+tints[j]));
+            check(nearFar.name().equals("DOM_INLINE_COLOR_AX_"+edges[i]+"_NEAR_LINE_FAR_"+tints[j]));
+            check(farFar.name().equals("DOM_INLINE_COLOR_AX_"+edges[i]+"_FAR_LINE_FAR_"+tints[j]));
+            check(lineNear.name().equals("DOM_INLINE_COLOR_OUTSIDE_"+edges[i]+"_NEAR_"+tints[j]));
+            check(lineFar.name().equals("DOM_INLINE_COLOR_OUTSIDE_"+edges[i]+"_FAR_"+tints[j]));
+            covered.addAll(List.of(nearNear,nearFar,farFar,lineNear,lineFar));
+        }
+        check(covered.size()==60);
+        check(QaDomExactRange.colorRefusal(true,leaf,line,9,8,colors[0])==DomRefusal.DOM_INLINE_COLOR_AX_LEFT_NEAR_LINE_FAR_MATCH);
+        check(QaDomExactRange.colorRefusal(false,leaf,inner,10,10,colors[0])==DomRefusal.DOM_INLINE_COLOR_OUTSIDE_LEFT_FAR_MATCH);
+        check(QaDomExactRange.colorRefusal(true,b(10.25f,10,30,30),inner,9,20,colors[0])==DomRefusal.DOM_INLINE_COLOR_AX);
+        check(QaDomExactRange.colorRefusal(false,leaf,inner,20,20,colors[0])==DomRefusal.DOM_INLINE_COLOR_OUTSIDE);
+        check(QaDomExactRange.colorRefusal(true,leaf,line,9,20,0xffffffff)==DomRefusal.DOM_INLINE_COLOR_AX);
+        // Integer AX containment theorem over exact fractional line variants:
+        // every center inside a contained line has the full pixel square in
+        // the integer leaf. Boundary center inclusion remains unchanged.
+        for(float inset:new float[]{0,.25f,.5f,.75f,1,1.5f,3}){
+            var e=b(10+inset,10+inset,30-inset,30-inset);
+            for(int y=8;y<=31;y++)for(int x=8;x<=31;x++){
+                if(QaDomExactRange.pixelCenter(e,x,y))check(QaDomExactRange.pixelSquare(leaf,x,y));
+                if(!QaDomExactRange.pixelSquare(leaf,x,y)){
+                    check(!QaDomExactRange.pixelCenter(e,x,y));
+                    check(QaDomExactRange.colorRefusal(true,leaf,e,x,y,colors[0])!=DomRefusal.NONE);
+                }
+            }
+        }
     }
     public static void main(String[] args)throws Exception{
         if(args.length==1&&args[0].equals("host")){
@@ -219,6 +267,7 @@ final class QaDomExactRangeTest {
             }
         }else{
             inlineControls();
+            colorRefusalControls();
             inlineMappingReasonControls();
             heightQuantizationControls();
             // 100x100 CSS maps to 263x263 physical pixels at calibrated density.

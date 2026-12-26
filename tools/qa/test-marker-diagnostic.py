@@ -272,6 +272,20 @@ esac
         self.assertEqual(cap.interpret(refusal.encode(),1,0)["status"],"OBSERVED")
         for bad,a,r in [(row(proof="CORROBORATED"),1,0),(row(ax="NO_TEXT")+row(proof="CORROBORATED"),1,0),(row()+row(proof="CORROBORATED",ax_path="VIRTUAL_GEOMETRY"),1,0),(row()+row(proof="CORROBORATED",color_shape="NO_COLOR"),1,0),(row()+row(proof="CORROBORATED",color="NOT_CHECKED",color_shape="NOT_CHECKED"),1,0),(row()+row(proof="PRIVATE"),1,0),(refusal,2,1),(refusal+wire("EDITED"),2,1),(row()+row(proof="CORROBORATED")+row(),1,0)]:
             self.assertEqual(cap.interpret(bad.encode(),a,r)["status"],"MALFORMED")
+    def test_color_ax_line_reasons_are_finite_failure_only(self):
+        edges=("LEFT","TOP","RIGHT","BOTTOM"); tints=("MATCH","PALE_MODEL","OTHER")
+        expected={f"DOM_INLINE_COLOR_AX_{e}_{d}_LINE_{l}_{t}" for e in edges for d,l in (("NEAR","NEAR"),("NEAR","FAR"),("FAR","FAR")) for t in tints}
+        expected|={f"DOM_INLINE_COLOR_OUTSIDE_{e}_{d}_{t}" for e in edges for d in ("NEAR","FAR") for t in tints}
+        self.assertEqual(len(expected),60)
+        self.assertEqual(expected,{r for r in cap.DOM_REFUSAL if r.startswith(("DOM_INLINE_COLOR_AX_","DOM_INLINE_COLOR_OUTSIDE_"))})
+        def row(proof="NOT_CHECKED",reason=None):
+            return wire(ax="NO_CHARACTER_DATA",ax_path="ALL_VISIBLE",color="SHAPE_REJECTED",color_shape="MULTIPLE_ROWS",dom_proof=proof,dom_refusal=reason)
+        for reason in expected:
+            self.assertEqual(cap.interpret((row()+row("REFUSED",reason)).encode(),1,0)["status"],"OBSERVED")
+            for status in ("NOT_CHECKED","CORROBORATED","INLINE_CORROBORATED"):
+                self.assertEqual(cap.interpret((row()+row(status,reason)).encode(),1,0)["status"],"MALFORMED")
+        for reason in ("DOM_INLINE_COLOR_AX_LEFT_FAR_LINE_NEAR_MATCH","DOM_INLINE_COLOR_AX_LEFT_NEAR_LINE_NEAR_RAW","DOM_INLINE_COLOR_OUTSIDE_DIAGONAL_FAR_OTHER"):
+            self.assertEqual(cap.interpret((row()+row("REFUSED",reason)).encode(),1,0)["status"],"MALFORMED")
     def test_terminal_dom_exact_two_safe_rows(self):
         raw=no_reveal_failure_wire()+no_reveal_dom_wire()
         s=cap.interpret(raw.encode(),1,0);self.assertEqual(s["status"],"OBSERVED")

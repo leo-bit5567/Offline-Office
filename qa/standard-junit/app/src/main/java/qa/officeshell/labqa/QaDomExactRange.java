@@ -494,6 +494,50 @@ final class QaDomExactRange {
     }
     static boolean pixelSquare(QaExactMarkerGeometry.Box b,int x,int y){return x>=b.l&&x+1<=b.r&&y>=b.t&&y+1<=b.b;}
     static boolean pixelCenter(QaExactMarkerGeometry.Box b,int x,int y){return x+.5f>=b.l&&x+.5f<=b.r&&y+.5f>=b.t&&y+.5f<=b.b;}
+    // Failure-only description of the first marker-like pixel rejected by
+    // the existing AX-square or independent line-center gate. The true clip
+    // was already checked. "near" (<=1 physical pixel) is a diagnostic bin,
+    // never an allowance. For an integer AX leaf containing the whole line,
+    // a pixel center inside that line necessarily has its whole square inside
+    // the leaf. An AX-square refusal thus cannot be explained just by the
+    // choice of square versus center for the same measured line.
+    private static String colorTint(int color){
+        if(matchingMarker(color))return "MATCH";
+        // The pale composite model is descriptive only: matchingMarker's
+        // original g<=200 minimum evidence remains unchanged.
+        int r=(color>>>16)&255,g=(color>>>8)&255,b=color&255;
+        double a=(255-g)/255.0;
+        if(markerLike(color)&&g>200&&Math.abs(r-(255-47*a))<=2&&Math.abs(b-(255-95*a))<=2)return "PALE_MODEL";
+        return "OTHER";
+    }
+    static DomRefusal colorRefusal(boolean ax,QaExactMarkerGeometry.Box leaf,QaExactMarkerGeometry.Box line,int x,int y,int color){
+        DomRefusal fallback=ax?DomRefusal.DOM_INLINE_COLOR_AX:DomRefusal.DOM_INLINE_COLOR_OUTSIDE;
+        if(leaf==null||line==null||!leaf.valid()||!line.valid()||!leaf.contains(line,0)||!markerLike(color)||
+           leaf.l!=(int)leaf.l||leaf.t!=(int)leaf.t||leaf.r!=(int)leaf.r||leaf.b!=(int)leaf.b)return fallback;
+        float cx=x+.5f,cy=y+.5f;
+        float left=line.l-cx,top=line.t-cy,right=cx-line.r,bottom=cy-line.b;
+        float lineDelta=Math.max(Math.max(left,top),Math.max(right,bottom));
+        if(!(lineDelta>0))return fallback;
+        String edge;float delta;
+        if(ax){
+            // Match first failed edge order of the existing square predicate.
+            if(x<leaf.l){edge="LEFT";delta=leaf.l-x;}
+            else if(x+1>leaf.r){edge="RIGHT";delta=x+1-leaf.r;}
+            else if(y<leaf.t){edge="TOP";delta=leaf.t-y;}
+            else if(y+1>leaf.b){edge="BOTTOM";delta=y+1-leaf.b;}
+            else return fallback;
+            if(delta>1f&&lineDelta<=1f)return fallback; // impossible for a contained line and integer leaf.
+            return DomRefusal.valueOf("DOM_INLINE_COLOR_AX_"+edge+"_"+(delta<=1f?"NEAR":"FAR")+"_LINE_"+
+                (lineDelta<=1f?"NEAR":"FAR")+"_"+colorTint(color));
+        }
+        if(!pixelSquare(leaf,x,y))return fallback;
+        if(left>0)edge="LEFT";
+        else if(right>0)edge="RIGHT";
+        else if(top>0)edge="TOP";
+        else if(bottom>0)edge="BOTTOM";
+        else return fallback;
+        return DomRefusal.valueOf("DOM_INLINE_COLOR_OUTSIDE_"+edge+"_"+(lineDelta<=1f?"NEAR":"FAR")+"_"+colorTint(color));
+    }
     static DomRefusal inlinePixels(QaColorMarkerGeometry.Pixels pixels,QaExactMarkerGeometry.Hit hit,InlineEvidence e){
         if(pixels==null||hit==null||e==null||hit.code!=QaExactMarkerGeometry.Code.FOUND||hit.characters==null||
            hit.characters.size()<2||hit.characters.size()>32||!e.clip.exact(hit.clip)||!e.leaf.contains(e.extent,0)||
@@ -512,10 +556,10 @@ final class QaDomExactRange {
                     if(++ink>8192)return DomRefusal.DOM_INLINE_COLOR_LIMIT;
                     // Actual clipping surfaces and AX leaf require the ENTIRE device pixel square.
                     if(!pixelSquare(hit.viewport,x,y)||!pixelSquare(e.clip,x,y))return DomRefusal.DOM_INLINE_COLOR_CLIP;
-                    if(!pixelSquare(e.leaf,x,y))return DomRefusal.DOM_INLINE_COLOR_AX;
+                    if(!pixelSquare(e.leaf,x,y))return colorRefusal(true,e.leaf,e.extent,x,y,color);
                     // Independent inline extent is a non-clipping identity witness,
                     // evaluated at the exact device pixel sample center (no expansion).
-                    if(!pixelCenter(e.extent,x,y))return DomRefusal.DOM_INLINE_COLOR_OUTSIDE;
+                    if(!pixelCenter(e.extent,x,y))return colorRefusal(false,e.leaf,e.extent,x,y,color);
                     if(matchingMarker(color))for(int j=0;j<counts.length;j++)
                         if(pixelSquare(hit.characters.get(j),x,y))counts[j]++;
                 }
