@@ -25,12 +25,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, hashlib, json, os, re, sys, urllib.parse, urllib.request, urllib.error
+          import base64, hashlib, json, os, re, sys, time, urllib.parse, urllib.request, urllib.error
           
           REPO = "leo-bit5567/Offline-Office"
           LAUNCH_REF = "refs/heads/qa/launch-gate"
           TARGET_BRANCH = "qa/integrated-runtime"
           WORKFLOW_ID = 466786031
+          WORKFLOW_PATH = ".github/workflows/public-android-qa.yml"
+          WORKFLOW_SHA256 = "4062c865a88eb9c142d1f01b3f207500e37d59df71b83b910035818c5c47a1f8"
+          REQUEST_PATH = ".github/qa/launch-request.json"
           ACK = "SYNTHETIC-QA-ONLY-FREE-RUNNER"
           LIMIT = 512 * 1024
           BASE = "https://api.github.com/repos/" + REPO
@@ -109,12 +112,61 @@ jobs:
               need(len(raw) == obj["size"] and hashlib.sha1(("blob " + str(len(raw)) + "\0").encode("utf-8") + raw).hexdigest() == blob, "invalid_content_size_or_blob")
               return raw
           
-          def candidate_head():
-              obj = api("/git/ref/heads/qa/integrated-runtime")
-              need(obj.get("ref") == "refs/heads/" + TARGET_BRANCH
-                   and obj.get("object", {}).get("type") == "commit", "invalid_candidate_ref")
-              return obj["object"]["sha"]
-          
+          def branch_head(branch):
+              need(branch in (TARGET_BRANCH, "main", "qa/launch-gate"), "invalid_branch")
+              obj = api("/git/ref/heads/" + branch)
+              sha = obj.get("object", {}).get("sha")
+              need(obj.get("ref") == "refs/heads/" + branch and obj.get("object", {}).get("type") == "commit"
+                   and type(sha) is str and re.fullmatch(r"[0-9a-f]{40}", sha) is not None, "invalid_branch_ref")
+              return sha
+
+          def request_cohort(request, previous=False):
+              base = {"schema", "reviewed_commit", "review_lock_sha256", "acknowledgment"}
+              need(type(request) is dict and type(request.get("schema")) is int, "invalid_request")
+              if request["schema"] == 1:
+                  need(set(request) == base, "invalid_request")
+                  cohort = "FULL"
+              elif request["schema"] == 2:
+                  need(set(request) == base | {"cohort"} and request["cohort"] == "DOCX_SEMANTIC", "invalid_request")
+                  cohort = "DOCX_SEMANTIC"
+              else:
+                  raise Refusal("invalid_request")
+              need(request["acknowledgment"] in (("NO", ACK) if previous else (ACK,)), "invalid_request_ack")
+              need(type(request["reviewed_commit"]) is str and re.fullmatch(r"[0-9a-f]{40}", request["reviewed_commit"]) is not None
+                   and type(request["review_lock_sha256"]) is str and re.fullmatch(r"[0-9a-f]{64}", request["review_lock_sha256"]) is not None, "invalid_reviewed_hash")
+              return cohort
+
+          def review(target, lock_sha):
+              need(branch_head(TARGET_BRANCH) == target, "candidate_head_changed")
+              lock_bytes = contents("tools/qa/review-lock.json", target, 256 * 1024)
+              need(hashlib.sha256(lock_bytes).hexdigest() == lock_sha, "lock_hash_mismatch")
+              lock = exact_json(lock_bytes)
+              need(set(lock) == {"schema", "ready", "acknowledgment", "review", "source_sha256", "tools", "outputs"}
+                   and lock.get("schema") == 1 and lock.get("ready") is True and lock.get("acknowledgment") == ACK
+                   and set(lock.get("review", {})) == {
+                       "build_dependency_provenance", "deckcraft_source_recipe", "integrated_a11y_and_saf",
+                       "public_runner_and_no_uploads", "qa_security_scope_reviewed", "source",
+                       "synthetic_only", "third_party_notices"
+                   } and all(value is True for value in lock["review"].values()), "review_not_ready")
+              workflow_bytes = contents(WORKFLOW_PATH, target, 32 * 1024)
+              need(hashlib.sha256(workflow_bytes).hexdigest() == WORKFLOW_SHA256 == lock["source_sha256"][WORKFLOW_PATH], "workflow_source_mismatch")
+              need(contents(WORKFLOW_PATH, branch_head("main"), 32 * 1024) == workflow_bytes, "default_registration_mismatch")
+              workflow = api(f"/actions/workflows/{WORKFLOW_ID}")
+              need(workflow.get("id") == WORKFLOW_ID and workflow.get("path") == WORKFLOW_PATH and workflow.get("state") == "active", "invalid_target_workflow")
+
+          def prior_run(target, cohort):
+              need(cohort in ("FULL", "DOCX_SEMANTIC"), "invalid_cohort")
+              params = urllib.parse.urlencode({"head_sha": target, "event": "workflow_dispatch",
+                                               "branch": TARGET_BRANCH, "per_page": 1})
+              previous = api(f"/actions/workflows/{WORKFLOW_ID}/runs?" + params)
+              total = previous.get("total_count");runs = previous.get("workflow_runs")
+              need(type(total) is int and 0 <= total <= 1 and isinstance(runs, list) and len(runs) == total, "ambiguous_run_list")
+              if not total:return None
+              row = runs[0];rid = row.get("id")
+              need(type(rid) is int and rid > 0 and row.get("workflow_id") == WORKFLOW_ID and row.get("event") == "workflow_dispatch" and row.get("head_branch") == TARGET_BRANCH and row.get("head_sha") == target
+                   and row.get("display_title") == f"Public Android synthetic QA / {cohort} / {target}", "ambiguous_run_identity_or_cohort")
+              return rid
+
           def launch():
               need(os.environ.get("GITHUB_REPOSITORY") == REPO and
                    os.environ.get("GITHUB_REF") == LAUNCH_REF and
@@ -137,59 +189,49 @@ jobs:
               need(change.get("sha") == launch_sha and len(change.get("parents", [])) == 1
                    and change["parents"][0].get("sha") == before
                    and len(change.get("files", [])) == 1
-                   and change["files"][0].get("filename") == ".github/qa/launch-request.json"
-                   and change["files"][0].get("status") in ("added", "modified"),
+                   and change["files"][0].get("filename") == REQUEST_PATH
+                   and change["files"][0].get("status") == "modified",
                    "push_not_request_only")
               repo = api("")
-              need(repo.get("full_name") == REPO and repo.get("private") is False, "not_public_repo")
-              request = exact_json(contents(".github/qa/launch-request.json", launch_sha, 2048))
-              need(set(request) == {"schema", "reviewed_commit", "review_lock_sha256", "acknowledgment"}
-                   and type(request["schema"]) is int and request["schema"] == 1
-                   and request["acknowledgment"] == ACK, "invalid_request")
+              need(repo.get("full_name") == REPO and repo.get("private") is False and repo.get("default_branch") == "main", "not_public_repo")
+              need(branch_head("qa/launch-gate") == launch_sha, "launch_head_changed")
+              request = exact_json(contents(REQUEST_PATH, launch_sha, 2048))
+              cohort = request_cohort(request)
               target = request["reviewed_commit"]
               lock_sha = request["review_lock_sha256"]
-              need(type(target) is str and re.fullmatch(r"[0-9a-f]{40}", target) is not None
-                   and type(lock_sha) is str and re.fullmatch(r"[0-9a-f]{64}", lock_sha) is not None,
-                   "invalid_reviewed_hash")
-              need(candidate_head() == target, "candidate_head_changed")
-              lock_bytes = contents("tools/qa/review-lock.json", target, 256 * 1024)
-              need(hashlib.sha256(lock_bytes).hexdigest() == lock_sha, "lock_hash_mismatch")
-              lock = exact_json(lock_bytes)
-              need(lock.get("schema") == 1 and lock.get("ready") is True
-                   and lock.get("acknowledgment") == ACK
-                   and set(lock.get("review", {})) == {
-                       "build_dependency_provenance", "deckcraft_source_recipe", "integrated_a11y_and_saf",
-                       "public_runner_and_no_uploads", "qa_security_scope_reviewed", "source",
-                       "synthetic_only", "third_party_notices"
-                   } and all(value is True for value in lock["review"].values()), "review_not_ready")
-              workflow_path = ".github/workflows/public-android-qa.yml"
-              workflow_bytes = contents(workflow_path, target, 32 * 1024)
-              need(hashlib.sha256(workflow_bytes).hexdigest() == lock["source_sha256"][workflow_path],
-                   "workflow_source_mismatch")
-              workflow = api(f"/actions/workflows/{WORKFLOW_ID}")
-              need(workflow.get("id") == WORKFLOW_ID and workflow.get("path") == workflow_path
-                   and workflow.get("state") == "active", "invalid_target_workflow")
-              key = f"/actions/workflows/{WORKFLOW_ID}/runs"
-              params = urllib.parse.urlencode({"head_sha": target, "event": "workflow_dispatch",
-                                               "branch": TARGET_BRANCH, "per_page": 1})
-              prior = api(key + "?" + params)
-              need(type(prior.get("total_count")) is int and prior["total_count"] >= 0
-                   and isinstance(prior.get("workflow_runs"), list), "invalid_run_list")
-              if prior["total_count"]:
-                  print("ALREADY_LAUNCHED: exact candidate has a workflow dispatch; no duplicate.")
+              previous = exact_json(contents(REQUEST_PATH, before, 2048))
+              request_cohort(previous, previous=True)
+              need(previous["reviewed_commit"] != target, "repeat_or_invalid_previous_request")
+              review(target, lock_sha)
+              prior = prior_run(target, cohort)
+              if prior is not None:
+                  print(f"ALREADY_LAUNCHED: {cohort} run {prior}; no duplicate.")
                   return
-              need(candidate_head() == target, "candidate_head_changed")
-              # One dispatch only. The original workflow repeats exact ref, SHA, ack, lock and source gates.
-              result = api(f"/actions/workflows/{WORKFLOW_ID}/dispatches", {
-                  "ref": TARGET_BRANCH,
-                  "inputs": {"reviewed_commit": target, "review_lock_sha256": lock_sha,
-                             "acknowledgment": ACK}
-              })
-              if isinstance(result, dict) and type(result.get("workflow_run_id")) is int:
-                  print("DISPATCH_ACCEPTED: run " + str(result["workflow_run_id"]))
-              else:
-                  print("DISPATCH_ACCEPTED: check exact candidate run list.")
-          
+              review(target, lock_sha)
+              # Recheck exact target and prior inventory immediately before the only POST.
+              again = prior_run(target, cohort)
+              if again is not None:
+                  print(f"ALREADY_LAUNCHED: {cohort} run {again}; no duplicate.")
+                  return
+              need(branch_head(TARGET_BRANCH) == target and branch_head("qa/launch-gate") == launch_sha, "candidate_or_launch_head_changed")
+              inputs = {"reviewed_commit": target, "review_lock_sha256": lock_sha, "acknowledgment": ACK}
+              # Schema1 uses the original exact inputs and workflow default FULL.
+              if cohort == "DOCX_SEMANTIC":inputs["cohort"] = "DOCX_SEMANTIC"
+              result = api(f"/actions/workflows/{WORKFLOW_ID}/dispatches", {"ref": TARGET_BRANCH, "inputs": inputs})
+              # The dispatch POST is never repeated. Only bounded exact GET confirmation.
+              expected = None
+              if result is not None:
+                  need(isinstance(result, dict) and type(result.get("workflow_run_id")) is int and result["workflow_run_id"] > 0, "dispatch_response_unverified")
+                  expected = result["workflow_run_id"]
+              for attempt in range(5):
+                  if attempt:time.sleep(2)
+                  observed = prior_run(target, cohort)
+                  if observed is not None:
+                      need(expected is None or observed == expected, "dispatch_cohort_identity_mismatch")
+                      print(f"DISPATCH_ACCEPTED: {cohort} run {observed}")
+                      return
+              raise Refusal("dispatch_accepted_but_cohort_unconfirmed_no_retry")
+
           if __name__ == "__main__":
               try:
                   launch()
