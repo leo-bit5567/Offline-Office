@@ -286,6 +286,25 @@ RADIO_PROVENANCE_DELTA={
 NATIVE172_ACTION_PROVENANCE_SEAL_CONTROL_DELTA={
     'tools/qa/test-native-lane.py': {'before': 'b5bc93d612f2f5f6110e32bf30d3ffde7cf05b155e5cd049319cfa35af80d2e3', 'after': 'cf82e327f006f637c448209ae1ad326db8dbc9e7a275811339fdab183f5d2296'},
 }
+EPUB_REPLACE_LABEL_PRODUCT_DELTA={
+    'app/src/main/java/org/example/officeshell/EpubPanel.kt': {'before': '4fa75832adee411124924b8c7b0d75a4f271703dfd10d2c53201770d702df648', 'after': '3cd0bc4767cc2c24f1e905266dadb6ccadc10d84f4186c5268b111a6e223faac'},
+}
+EPUB_REPLACE_FIELD_QA_DELTA={
+    'host-test/EpubReplaceFieldPolicyTest.java': {'before': None, 'after': 'e0f8c25739029f8a93f06531df168b4cf7919b537a2dc3d06c03423fe88cac10'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubPdfUiTest.java': {'before': '6d2185535cfbc5e7890c0f618c1964a7c296a9c65a6421045df9195e8cd9e651', 'after': '909eed71eed75d46fd8ca51a9421344f3dcf1ea3e272e74644f126b39f5997fc'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubReplaceFieldPolicy.java': {'before': None, 'after': '955e547c234151ffa5b603fd290fc0cff4fa9443048f8afbf56caca677de2f56'},
+}
+NATIVE172_FORMAT_FIELD_SEAL_CONTROL_DELTA={
+    'tools/qa/test-native-lane.py': {'before': 'cf82e327f006f637c448209ae1ad326db8dbc9e7a275811339fdab183f5d2296', 'after': '18e2935c859aa9474fa7b73851dd452826fb4430c5a41fd97e508999bb440add'},
+}
+EPUB_IMAGE_PICKER_INPUT_QA_DELTA={
+    'host-test/EpubImagePickerPolicyTest.java': {'before': None, 'after': '4b0c4a93f4ff8cf02f5ff7d90d0c7798d67e977f1f3ff2854e5978548e7edf8d'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImagePickerPolicy.java': {'before': None, 'after': 'bef74b9b727faf219e0028326b40617cf63bbac8fc37bbb8c5a7ca7e32c2e371'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java': {'before': 'd27daa976215b3381c843b762df84944792e151a5a10916237fa790caef57eb8', 'after': '569abbd3f70ee8fa523e01c976e608fbbe2d96baa8f8c3582ff27e6e11bbc2b2'},
+}
+NATIVE172_FORMAT_PICKER_SEAL_CONTROL_DELTA={
+    'tools/qa/test-native-lane.py': {'before': '18e2935c859aa9474fa7b73851dd452826fb4430c5a41fd97e508999bb440add', 'after': 'dcbb093a295132c0384a39ae3999e8fb3871f9402209f10ba19f1c2c70788f86'},
+}
 FIXED_LANE_ADDITIONS={
     'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
     '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
@@ -310,7 +329,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','reviewed_native_regression_product_delta','reviewed_native_regression_qa_delta','reviewed_notebook_canvas_resource_delta','reviewed_native166_runner_delta','reviewed_native166_seal_control_delta','reviewed_notebook_adaptive_product_delta','reviewed_epub_image_reveal_qa_delta','reviewed_native172_runner_delta','reviewed_native172_seal_control_delta','reviewed_epub_image_action_qa_delta','reviewed_radio_provenance_delta','reviewed_native172_action_provenance_seal_control_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','reviewed_native_regression_product_delta','reviewed_native_regression_qa_delta','reviewed_notebook_canvas_resource_delta','reviewed_native166_runner_delta','reviewed_native166_seal_control_delta','reviewed_notebook_adaptive_product_delta','reviewed_epub_image_reveal_qa_delta','reviewed_native172_runner_delta','reviewed_native172_seal_control_delta','reviewed_epub_image_action_qa_delta','reviewed_radio_provenance_delta','reviewed_native172_action_provenance_seal_control_delta','reviewed_epub_replace_label_product_delta','reviewed_epub_replace_field_qa_delta','reviewed_native172_format_field_seal_control_delta','reviewed_epub_image_picker_input_qa_delta','reviewed_native172_format_picker_seal_control_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -527,6 +546,35 @@ def validate(lock,m):
             need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml','tools/qa/verify-notebook-canvas-resource.py','tools/web-assets/candidate/README.md') and entry['before']==expected.get(path))
             need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
             expected[path]=entry['after']
+    # Exact independently reviewed permanent Replace-text field captions and
+    # their mandatory scoped tagged FORMAT QA. No image-action, radio, XLSX,
+    # inventory, workflow, provider, resource, or acceptance changes here.
+    field_product=m['reviewed_epub_replace_label_product_delta'];need(type(field_product) is dict and field_product==EPUB_REPLACE_LABEL_PRODUCT_DELTA)
+    field_qa=m['reviewed_epub_replace_field_qa_delta'];need(type(field_qa) is dict and field_qa==EPUB_REPLACE_FIELD_QA_DELTA)
+    field_control=m['reviewed_native172_format_field_seal_control_delta'];need(type(field_control) is dict and field_control==NATIVE172_FORMAT_FIELD_SEAL_CONTROL_DELTA)
+    need(not set(field_product)&set(field_qa) and not set(field_product|field_qa)&set(field_control))
+    need(set(field_product)=={'app/src/main/java/org/example/officeshell/EpubPanel.kt'})
+    need(set(field_control)=={'tools/qa/test-native-lane.py'})
+    need(field_control['tools/qa/test-native-lane.py']['before']==action_provenance_control['tools/qa/test-native-lane.py']['after'])
+    for layer in (field_product,field_qa,field_control):
+        for path,entry in layer.items():
+            need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/run-native-public-qa.sh','tools/qa/synthetic-avd-postboot.py','tools/qa/preflight.py','tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml','tools/qa/verify-notebook-canvas-resource.py','tools/web-assets/candidate/README.md') and entry['before']==expected.get(path))
+            need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
+            expected[path]=entry['after']
+    # Exact independently reviewed PNG photo-grid to List-view picker
+    # QA proof, layered over the previously reviewed image action. No
+    # change to product, FORMAT fields, radio, XLSX, any workflow or gates.
+    picker_input=m['reviewed_epub_image_picker_input_qa_delta'];need(type(picker_input) is dict and picker_input==EPUB_IMAGE_PICKER_INPUT_QA_DELTA)
+    picker_control=m['reviewed_native172_format_picker_seal_control_delta'];need(type(picker_control) is dict and picker_control==NATIVE172_FORMAT_PICKER_SEAL_CONTROL_DELTA)
+    need(not set(picker_input)&set(picker_control) and not set(picker_input)&set(field_product|field_qa|field_control|provenance))
+    need(set(picker_control)=={'tools/qa/test-native-lane.py'})
+    need(picker_input['qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java']['before']==image_action['qa/standard-junit/app/src/main/java/qa/officeshell/labqa/EpubImageUiTest.java']['after'])
+    need(picker_control['tools/qa/test-native-lane.py']['before']==field_control['tools/qa/test-native-lane.py']['after'])
+    for layer in (picker_input,picker_control):
+        for path,entry in layer.items():
+            need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/run-native-public-qa.sh','tools/qa/synthetic-avd-postboot.py','tools/qa/preflight.py','tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml','tools/qa/verify-notebook-canvas-resource.py','tools/web-assets/candidate/README.md') and entry['before']==expected.get(path))
+            need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
+            expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).
     # A tracked self-reference would be impossible; all other source paths must match exactly.
@@ -537,7 +585,7 @@ def validate(lock,m):
     observation_product={k:observation[k] for k in ['app/src/main/java/org/example/officeshell/DocxEditor.kt', 'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt', 'app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt']}
     need(set(observation_product)==set(phase_product))
     chain_product={k:chain[k] for k in phase_product};need(set(chain_product)==set(phase_product))
-    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow|structural_product|structural_workflow|regression_product|adaptive
+    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow|structural_product|structural_workflow|regression_product|adaptive|field_product
     need(not set(RECOVERY_DELTA)&set(EPUB_SAVE_DELTA))
     need(all(actual[k]==(product[k]['after'] if k in product else v) for k,v in old.items() if k.startswith(('app/','gradle/','native/','.github/workflows/')) or k in ('build.gradle.kts','settings.gradle.kts','gradle.properties')))
     return True

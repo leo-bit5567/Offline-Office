@@ -12,8 +12,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
@@ -21,6 +23,27 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+// Keep Replace text captions visibly outside the input's decorated/animated
+// label subtree. The nonmerging owner identifies this real field and its own
+// caption even when the field is focused, empty, populated, or recomposed.
+@Composable
+private fun EpubReplaceTextField(
+ value:String,onValueChange:(String)->Unit,enabled:Boolean,
+ label:String,ownerTag:String,fieldTag:String
+){
+ Column(
+  Modifier.fillMaxWidth().semantics(mergeDescendants=false){testTagsAsResourceId=true}.testTag(ownerTag),
+  verticalArrangement=Arrangement.spacedBy(2.dp)
+ ){
+  Text(label,Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  OutlinedTextField(
+   value,onValueChange,
+   modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag(fieldTag).semantics{contentDescription=label},
+   label=null,enabled=enabled
+  )
+ }
+}
+
 @Composable internal fun EpubPanel(book:EpubSession,modifier:Modifier,busy:Boolean,onBusy:(Boolean)->Unit,onMessage:(String)->Unit,onDirty:()->Unit={},imageRefresh:Long=0L,onReplaceImage:(EpubImageSelection)->Unit={}) {
  val scope=rememberCoroutineScope();var snap by remember(book){mutableStateOf<EpubRenderedChapter?>(null)};var selected by remember(book){mutableStateOf<String?>(null)}
  var op by remember(book){mutableStateOf("Replace text")};var a by remember(book){mutableStateOf("")};var b by remember(book){mutableStateOf("")};var c by remember(book){mutableStateOf("")};var d by remember(book){mutableStateOf("")};var rtl by remember(book){mutableStateOf(false)};var selectMenu by remember{mutableStateOf(false)};var opMenu by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf(false)};var authoring by remember(book){mutableStateOf(false)};var loadError by remember(book){mutableStateOf<String?>(null)}
@@ -135,7 +158,10 @@ import kotlinx.coroutines.withContext
   }else modeControl(Modifier,false)
  }
  if(authoring) item { Column(verticalArrangement=Arrangement.spacedBy(10.dp)) { when(op){
- "Replace text"->{OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("Exact existing text")},enabled=!busy);OutlinedTextField(b,{b=it},Modifier.fillMaxWidth(),label={Text("Replacement")},enabled=!busy)}
+ "Replace text"->Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+  EpubReplaceTextField(a,{a=it},!busy,"Exact existing text","epub_existing_group","epub_existing_field")
+  EpubReplaceTextField(b,{b=it},!busy,"Replacement","epub_replacement_group","epub_replacement_field")
+ }
  "Rename resource"->{Text(v.resources.joinToString("\n"),style=MaterialTheme.typography.bodySmall);OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("Current path")},enabled=!busy);OutlinedTextField(b,{b=it},Modifier.fillMaxWidth(),label={Text("New path (same folder & suffix)")},enabled=!busy)}
  "Add chapter"->{OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("New chapter path, e.g. OEBPS/new.xhtml")},enabled=!busy);OutlinedTextField(b,{b=it},Modifier.fillMaxWidth(),label={Text("Unique manifest ID")},enabled=!busy);OutlinedTextField(c,{c=it},Modifier.fillMaxWidth(),label={Text("Chapter title")},enabled=!busy);OutlinedTextField(d,{d=it},Modifier.fillMaxWidth(),label={Text("Chapter content")},enabled=!busy);Row { Checkbox(rtl,{rtl=it},enabled=!busy);Text("RTL / Arabic") }}
  "Remove chapter"->Text("Remove selected chapter: $selected (original unchanged)")

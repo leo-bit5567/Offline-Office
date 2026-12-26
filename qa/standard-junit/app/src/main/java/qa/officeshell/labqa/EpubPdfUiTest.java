@@ -216,31 +216,6 @@ public final class EpubPdfUiTest {
         if(n.object!=null&&(!n.object.isEnabled()||!n.object.isScrollable()))return new EpubNode(null,null,false,true);
         return n;
     }
-    private EpubNode epubFieldNode(String label){
-        if(!APP.equals(device.getCurrentPackageName()))return EpubNode.missing();
-        EpubNode root=epubRoot(EPUB_EDITOR);if(root.object==null)return root;
-        EpubNode labelled=epubNode(root.object.findObjects(By.pkg(APP).text(label)),false,root.bounds);
-        if(labelled.object==null)return labelled;
-        UiObject2 target=null;
-        if(EPUB_FIELD.equals(labelled.object.getClassName()))target=labelled.object;
-        else{
-            // The label belongs to its actual outlined editable field; only
-            // a unique editable ancestor or one editable descendant of a
-            // nearby shared wrapper that visibly contains the label.
-            UiObject2 parent=labelled.object.getParent();
-            for(int depth=0;parent!=null&&depth<3;depth++,parent=parent.getParent()){
-                if(EPUB_EDITOR.equals(parent.getResourceName()))break;
-                if(!APP.equals(parent.getApplicationPackage()))break;
-                if(EPUB_FIELD.equals(parent.getClassName())){target=parent;break;}
-                List<UiObject2> fields=parent.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
-                if(fields.size()>1)return new EpubNode(null,null,true,false);
-                if(fields.size()==1&&epubInside(labelled.bounds,parent.getVisibleBounds())){target=fields.get(0);break;}
-            }
-        }
-        if(target==null)return EpubNode.missing();
-        if(!EPUB_FIELD.equals(target.getClassName()))return EpubNode.missing();
-        return epubNode(List.of(target),true,root.bounds);
-    }
     private EpubNode awaitEpubNode(java.util.function.Supplier<EpubNode> lookup,String scrollRoot,boolean action){
         long end=SystemClock.uptimeMillis()+WAIT;int down=0,up=0;boolean reverse=false;
         QaTrace.Reason last=QaTrace.Reason.CONTROL_MISSING;
@@ -293,34 +268,121 @@ public final class EpubPdfUiTest {
             fresh.object.click(); // exactly one attempted input; no retry
         }catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.UI_NODE_STALE);}
     }
-    // EpubPanel's Replace text item has exactly two real OutlinedTextFields.
-    // Prove distinct exact labels BEFORE entering the existing value. The
-    // Compose accessibility delegate exposes EditableText as node text and a
-    // separate label child; after recomposition that label may be clipped.
-    // Only the positively witnessed pair plus exact old/empty values may
-    // identify an unlabelled replacement field; never its position/index.
+    // The product has two exact nonmerging tagged owners, each with an
+    // always-visible caption sibling of its exact real tagged EditText.
+    // Do not infer replacement from index, order, or its empty value.
     private boolean epubPairWitnessed,epubOldVerified;
-    private static final String EPUB_OLD_LABEL="Exact existing text",EPUB_NEW_LABEL="Replacement";
-    private static final class EpubInputPair {
-        final EpubNode target;final android.graphics.Rect oldBounds,newBounds;
-        final QaTrace.Reason reason;final boolean mayScroll;
-        EpubInputPair(EpubNode t,android.graphics.Rect o,android.graphics.Rect n,QaTrace.Reason r,boolean scroll){
-            target=t;oldBounds=o;newBounds=n;reason=r;mayScroll=scroll;
-        }
-        static EpubInputPair reject(QaTrace.Reason r,boolean scroll){
-            return new EpubInputPair(EpubNode.missing(),null,null,r,scroll);
+    private EpubInputPair epubVerifiedPair;
+    private static final String EPUB_OLD_LABEL=EpubReplaceFieldPolicy.EXISTING_LABEL,EPUB_NEW_LABEL=EpubReplaceFieldPolicy.REPLACEMENT_LABEL;
+    private static final int EPUB_HIERARCHY_FLAG=android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+    private static EpubReplaceFieldPolicy.Box epubBox(android.graphics.Rect b){
+        return new EpubReplaceFieldPolicy.Box(b.left,b.top,b.right,b.bottom);
+    }
+    private int epubHierarchyFlags(){
+        // Pinned UiAutomator 2.3.0 defaults mCompressed=false and sets
+        // INCLUDE_NOT_IMPORTANT_VIEWS on its UiAutomation. Do not mutate
+        // service flags or global compressed-layout configuration.
+        android.accessibilityservice.AccessibilityServiceInfo info=InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation(Configurator.getInstance().getUiAutomationFlags()).getServiceInfo();
+        return info==null?0:info.flags;
+    }
+    private static final class EpubProof{
+        final EpubNode node;final EpubReplaceFieldPolicy.Shape shape;final int hash;
+        EpubProof(EpubNode n){
+            node=n;UiObject2 o=n.object;hash=o.hashCode();
+            shape=new EpubReplaceFieldPolicy.Shape(o.getApplicationPackage(),o.getClassName(),o.getResourceName(),o.getContentDescription(),o.getText(),
+                    epubBox(n.bounds),o.getDisplayId(),o.isEnabled(),o.isClickable(),o.isScrollable());
         }
     }
-    // Pure value-identity policy, independent of field ordering. Null,
-    // duplicate, edited, or otherwise unknown values are not empty witnesses.
-    static int epubReplacementByValues(String first,String second,String old){
-        if(old==null||old.isEmpty())return -1;
-        if(old.equals(first)&&"".equals(second))return 1;
-        if(old.equals(second)&&"".equals(first))return 0;
-        return -1;
+    private boolean epubProofSame(EpubProof a,EpubProof b,boolean bounds,boolean value){
+        return a!=null&&b!=null&&a.node.object!=b.node.object&&a.hash==b.hash&&a.node.object.equals(b.node.object)
+                &&EpubReplaceFieldPolicy.sameShape(a.shape,b.shape,bounds,value);
     }
     private boolean epubSameField(EpubNode a,EpubNode b){
         return a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&a.object.equals(b.object);
+    }
+    private EpubProof epubGlobalScope(EpubNode scope,BySelector selector){
+        List<UiObject2> all=device.findObjects(selector),local=scope.object.findObjects(selector);
+        if(all.size()!=1||local.size()!=1)return null;
+        EpubNode g=epubNode(all,false,scope.bounds),l=epubNode(local,false,scope.bounds);
+        if(g.object==null||l.object==null)return null;
+        EpubProof gp=new EpubProof(g),lp=new EpubProof(l);
+        return epubProofSame(gp,lp,true,true)?lp:null;
+    }
+    private boolean epubOwned(EpubProof parent,EpubProof child){
+        if(parent==null||child==null||parent.shape.display()!=child.shape.display()||!epubInside(child.node.bounds,parent.node.bounds)
+                ||parent.node.object.equals(child.node.object))return false;
+        int depth=0;
+        for(UiObject2 p=child.node.object.getParent();p!=null&&depth++<32;p=p.getParent()){
+            if(!APP.equals(p.getApplicationPackage())||p.getDisplayId()!=parent.shape.display())return false;
+            if(parent.node.object.equals(p))return true;
+            if(p.isScrollable())return false;
+        }
+        return false;
+    }
+    private boolean epubImmediate(EpubProof owner,EpubProof child){
+        UiObject2 parent=child.node.object.getParent();if(parent==null)return false;
+        EpubNode n=epubNode(List.of(parent),false,owner.node.bounds);
+        if(n.object==null||!epubProofSame(owner,new EpubProof(n),true,true))return false;
+        List<UiObject2> children=owner.node.object.getChildren();if(children.size()>16)return false;
+        int matches=0;
+        for(UiObject2 c:children)if(c.equals(child.node.object)){
+            EpubNode current=epubNode(List.of(c),false,owner.node.bounds);
+            if(current.object==null||!epubProofSame(child,new EpubProof(current),true,true))return false;
+            matches++;
+        }
+        return matches==1;
+    }
+    private static final class EpubSpoken{
+        final EpubProof node;final boolean direct;
+        EpubSpoken(EpubProof n,boolean d){node=n;direct=d;}
+    }
+    private EpubSpoken epubDescription(EpubProof pane,EpubProof field,String label){
+        // CoreTextField merges descendants: Compose 1.9.4 may expose the
+        // relevant spoken description on a fake immediate leaf rather than
+        // the real tagged EditText. Bind the projection, never act on it.
+        EpubProof spoken=epubGlobalScope(pane.node,By.desc(label));
+        if(spoken==null)return null;
+        List<UiObject2> own=field.node.object.findObjects(By.desc(label));if(own.size()!=1)return null;
+        EpubNode n=epubNode(own,false,field.node.bounds);
+        if(n.object==null||!epubProofSame(spoken,new EpubProof(n),true,true))return null;
+        boolean direct=field.node.object.equals(spoken.node.object),immediate=!direct&&epubImmediate(field,spoken),
+                leaf=!direct&&spoken.node.object.getChildCount()==0;
+        if(direct&&!epubProofSame(field,spoken,true,true)||!direct&&field.hash==spoken.hash||
+                !EpubReplaceFieldPolicy.description(field.shape,spoken.shape,label,true,direct,immediate,leaf))return null;
+        return new EpubSpoken(spoken,direct);
+    }
+    private static final class EpubGroup{
+        final EpubProof owner,label,field;final EpubSpoken spoken;
+        EpubGroup(EpubProof o,EpubProof l,EpubProof f,EpubSpoken s){owner=o;label=l;field=f;spoken=s;}
+        EpubReplaceFieldPolicy.Group policy(){return new EpubReplaceFieldPolicy.Group(owner.shape,label.shape,field.shape,spoken.node.shape,
+                true,true,true,true,true,true,true,true,spoken.direct,!spoken.direct,!spoken.direct);}
+    }
+    private EpubGroup epubFieldGroup(EpubProof pane,boolean replacement){
+        String group=replacement?EpubReplaceFieldPolicy.REPLACEMENT_GROUP:EpubReplaceFieldPolicy.EXISTING_GROUP;
+        String field=replacement?EpubReplaceFieldPolicy.REPLACEMENT_FIELD:EpubReplaceFieldPolicy.EXISTING_FIELD;
+        String label=replacement?EPUB_NEW_LABEL:EPUB_OLD_LABEL;
+        EpubProof o=epubGlobalScope(pane.node,By.res(group)),f=epubGlobalScope(pane.node,By.res(field)),l=epubGlobalScope(pane.node,By.text(label));
+        if(o==null||f==null||l==null||!epubOwned(pane,o)||!epubOwned(pane,f)||!epubOwned(pane,l))return null;
+        // All three independently scoped identities: the owner has exactly
+        // one literal visible caption and one real editable field, and
+        // the reciprocal live parent/child paths identify these siblings.
+        List<UiObject2> ownFields=o.node.object.findObjects(By.clazz(EPUB_FIELD)),ownLabels=o.node.object.findObjects(By.text(label));
+        if(ownFields.size()!=1||ownLabels.size()!=1||!epubImmediate(o,f)||!epubImmediate(o,l))return null;
+        EpubNode actual=epubNode(ownFields,true,o.node.bounds),caption=epubNode(ownLabels,false,o.node.bounds);
+        if(actual.object==null||caption.object==null||!epubProofSame(f,new EpubProof(actual),true,true)||!epubProofSame(l,new EpubProof(caption),true,true)
+                ||o.hash==f.hash||o.hash==l.hash||f.hash==l.hash)return null;
+        EpubSpoken spoken=epubDescription(pane,f,label);
+        if(spoken==null||!spoken.direct&&(spoken.node.hash==o.hash||spoken.node.hash==l.hash))return null;
+        return new EpubGroup(o,l,f,spoken);
+    }
+    private static final class EpubInputPair{
+        final EpubNode target;final EpubProof root,name,pane,mode;final EpubGroup old,replacement;final int flags;
+        final QaTrace.Reason reason;final boolean mayScroll;
+        EpubInputPair(EpubNode t,EpubProof r,EpubProof n,EpubProof p,EpubProof m,EpubGroup o,EpubGroup replacement,int flags,QaTrace.Reason why,boolean scroll){
+            target=t;root=r;name=n;pane=p;mode=m;old=o;this.replacement=replacement;this.flags=flags;reason=why;mayScroll=scroll;
+        }
+        static EpubInputPair reject(QaTrace.Reason why,boolean scroll){return new EpubInputPair(EpubNode.missing(),null,null,null,null,null,null,0,why,scroll);}
     }
     private EpubNode epubNonScrollingPairPane(EpubNode editor,EpubNode mode,List<UiObject2> fields){
         if(editor.object==null||mode.object==null||fields.size()!=2)return EpubNode.missing();
@@ -342,108 +404,125 @@ public final class EpubPdfUiTest {
         }
         return EpubNode.missing();
     }
-    private EpubInputPair epubInputPair(boolean replacement){
+    private EpubInputPair epubInputPair(EpubReplaceFieldPolicy.Phase phase){
         if(!APP.equals(device.getCurrentPackageName()))return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_FOREGROUND,false);
         EpubNode editor=epubRoot(EPUB_EDITOR);
         if(editor.object==null)return EpubInputPair.reject(editor.ambiguous?QaTrace.Reason.EPUB_FIELD_ROOT_AMBIGUOUS:QaTrace.Reason.EPUB_FIELD_ROOT_MISSING,false);
-        if(epubTagged(editor,"document_name","book.epub").object==null)
+        int flags=epubHierarchyFlags();
+        if(!EpubReplaceFieldPolicy.flagsPreserved(flags,flags,EPUB_HIERARCHY_FLAG))return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
+        EpubProof root=new EpubProof(editor),globalRoot=epubGlobalScope(editor,By.res(EPUB_EDITOR));
+        EpubProof name=epubGlobalScope(editor,By.res("document_name"));
+        if(!epubProofSame(root,globalRoot,true,true)||name==null||!"book.epub".equals(name.shape.text())||!epubOwned(root,name))
             return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_EDITOR_IDENTITY,false);
         EpubNode pane=epubScrollPane(EPUB_EDITOR);
         if(pane.ambiguous||pane.disabled)return EpubInputPair.reject(pane.ambiguous?QaTrace.Reason.EPUB_FIELD_PANE_AMBIGUOUS:QaTrace.Reason.EPUB_FIELD_PANE_DISABLED,false);
-        // Whole editor count is intentional: do not accept two visible
-        // controls chosen from three, a disabled control, or a hidden one.
         List<UiObject2> fields=editor.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
-        if(fields.size()!=2)return EpubInputPair.reject(fields.size()>2?QaTrace.Reason.EPUB_FIELD_PAIR_EXTRA:QaTrace.Reason.EPUB_FIELD_PAIR_COUNT,fields.size()<2&&pane.object!=null);
-        List<UiObject2> modes=editor.object.findObjects(By.pkg(APP).text("Replace text"));
-        EpubNode mode=epubNode(modes,false,editor.bounds);
-        if(mode.object==null)return EpubInputPair.reject(mode.ambiguous?QaTrace.Reason.EPUB_FIELD_MODE_AMBIGUOUS:
-                modes.size()==1?QaTrace.Reason.EPUB_FIELD_MODE_GEOMETRY:QaTrace.Reason.EPUB_FIELD_MODE_MISSING,!mode.ambiguous&&pane.object!=null);
-        // Compose only reports isScrollable when its axis has positive
-        // range. A fully visible LazyColumn is still the authoring pane.
-        // The source places the mode and field pair in separate list items:
-        // their nearest shared actual ancestor is an exact pane witness,
-        // never the entire editor. It does not authorize any scroll.
+        List<UiObject2> globalFields=device.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
+        if(fields.size()!=2||globalFields.size()!=2)return EpubInputPair.reject(fields.size()>2||globalFields.size()>2?QaTrace.Reason.EPUB_FIELD_PAIR_EXTRA:QaTrace.Reason.EPUB_FIELD_PAIR_COUNT,
+                fields.size()<2&&globalFields.size()==fields.size()&&pane.object!=null);
+        EpubNode mode=epubNode(editor.object.findObjects(By.pkg(APP).text("Replace text")),false,editor.bounds);
+        if(mode.object==null)return EpubInputPair.reject(mode.ambiguous?QaTrace.Reason.EPUB_FIELD_MODE_AMBIGUOUS:QaTrace.Reason.EPUB_FIELD_MODE_MISSING,!mode.ambiguous&&pane.object!=null);
         if(pane.object==null)pane=epubNonScrollingPairPane(editor,mode,fields);
         if(pane.object==null)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PANE_MISSING,false);
-        if(!epubInside(mode.bounds,pane.bounds))
-            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_MODE_MISSING,pane.object.isScrollable());
+        EpubProof p=new EpubProof(pane),m=epubGlobalScope(pane,By.text("Replace text"));
+        if(!epubOwned(root,p)||m==null||!epubProofSame(new EpubProof(mode),m,true,true)||!epubOwned(p,m))
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_MODE_GEOMETRY,false);
         List<UiObject2> panelFields=pane.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD));
         if(panelFields.size()!=2)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_COUNT,panelFields.size()<2&&pane.object.isScrollable());
-        EpubNode[] actual=new EpubNode[2];
-        for(int i=0;i<2;i++){
-            UiObject2 f=fields.get(i);android.graphics.Rect b=f.getVisibleBounds();
-            boolean inPane=panelFields.stream().anyMatch(x->x.equals(f));
-            if(!inPane||!APP.equals(f.getApplicationPackage())||!epubInside(b,pane.bounds))
-                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_GEOMETRY,pane.object.isScrollable());
-            if(!f.isEnabled()||!f.isClickable())return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_DISABLED,false);
-            actual[i]=new EpubNode(f,new android.graphics.Rect(b),false,false);
-        }
-        if(actual[0].object.equals(actual[1].object)||android.graphics.Rect.intersects(actual[0].bounds,actual[1].bounds))
-            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_GEOMETRY,false);
-        EpubNode old,newField;
-        if(!replacement){
-            old=epubFieldNode(EPUB_OLD_LABEL);newField=epubFieldNode(EPUB_NEW_LABEL);
-            if(old.object==null||newField.object==null)
-                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,pane.object.isScrollable()&&!old.ambiguous&&!old.disabled&&!newField.ambiguous&&!newField.disabled);
-            if(epubSameField(old,newField)||
-                    !((epubSameField(old,actual[0])&&epubSameField(newField,actual[1]))||
-                      (epubSameField(old,actual[1])&&epubSameField(newField,actual[0]))))
-                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
-            if(!"".equals(old.object.getText())||!"".equals(newField.object.getText()))
-                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_VALUE,false);
-        }else{
-            if(!epubPairWitnessed||!epubOldVerified)
-                return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_NOT_WITNESSED,false);
-            int replacementIndex=epubReplacementByValues(actual[0].object.getText(),actual[1].object.getText(),FormatIndependent.OLD_EPUB);
-            if(replacementIndex<0)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_VALUE,false);
-            newField=actual[replacementIndex];old=actual[1-replacementIndex];
-            // A visible label is still a positive identity check. When
-            // Compose does not expose it, only prior pair witness and current
-            // unique exact old/empty values identify the remaining field.
-            for(String label:new String[]{EPUB_OLD_LABEL,EPUB_NEW_LABEL}){
-                List<UiObject2> labels=editor.object.findObjects(By.pkg(APP).text(label));
-                if(labels.size()>1)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
-                if(labels.size()==1){
-                    EpubNode linked=epubFieldNode(label);
-                    if(!epubSameField(linked,EPUB_OLD_LABEL.equals(label)?old:newField))
-                        return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
+        EpubGroup old=epubFieldGroup(p,false),replacement=epubFieldGroup(p,true);
+        if(old==null||replacement==null){
+            // Only a positively identified exact owner/field with an absent
+            // caption at a viewport edge may authorize navigation. A missing
+            // owner/field tag, duplicate, foreign or wrongly owned caption is
+            // not a scroll witness when the two actual EditTexts are present.
+            boolean edgeMissing=false,validNavigation=true;String oldValue=null,newValue=null;
+            for(boolean next:new boolean[]{false,true}){
+                String groupTag=next?EpubReplaceFieldPolicy.REPLACEMENT_GROUP:EpubReplaceFieldPolicy.EXISTING_GROUP;
+                String fieldTag=next?EpubReplaceFieldPolicy.REPLACEMENT_FIELD:EpubReplaceFieldPolicy.EXISTING_FIELD;
+                String label=next?EPUB_NEW_LABEL:EPUB_OLD_LABEL;
+                EpubProof o=epubGlobalScope(pane,By.res(groupTag)),f=epubGlobalScope(pane,By.res(fieldTag));
+                if(o==null||f==null||!epubOwned(p,o)||!epubOwned(p,f)||!epubImmediate(o,f)||!f.shape.enabled()||!f.shape.clickable()||
+                        !EPUB_FIELD.equals(f.shape.clazz())||!fieldTag.equals(f.shape.res())||
+                        !groupTag.equals(o.shape.res())||o.shape.clickable()||o.shape.scrollable()||o.hash==f.hash){
+                    validNavigation=false;break;
                 }
+                EpubSpoken spoken=epubDescription(p,f,label);
+                if(spoken==null){validNavigation=false;break;}
+                if(next)newValue=f.shape.text();else oldValue=f.shape.text();
+                List<UiObject2> all=device.findObjects(By.text(label)),local=pane.object.findObjects(By.text(label));
+                if(all.isEmpty()&&local.isEmpty()){
+                    if(!EpubReplaceFieldPolicy.missingCaptionEdge(epubBox(pane.bounds),p.shape.display(),next,o.shape,f.shape,true,true,true,true,true)){validNavigation=false;break;}
+                    edgeMissing=true;
+                }else if((next?replacement:old)==null){validNavigation=false;break;}
             }
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,edgeMissing&&validNavigation&&pane.object.isScrollable()&&
+                    EpubReplaceFieldPolicy.values(phase,oldValue,newValue,FormatIndependent.OLD_EPUB,FormatIndependent.NEW_EPUB));
         }
-        if(!APP.equals(device.getCurrentPackageName()))return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_FOREGROUND,false);
-        return new EpubInputPair(replacement?newField:old,old.bounds,newField.bounds,QaTrace.Reason.NONE,false);
+        List<EpubProof> nodes=new ArrayList<>(List.of(root,name,p,m,old.owner,old.label,old.field,replacement.owner,replacement.label,replacement.field));
+        if(!old.spoken.direct)nodes.add(old.spoken.node);
+        if(!replacement.spoken.direct)nodes.add(replacement.spoken.node);
+        Set<Integer> unique=new HashSet<>();for(EpubProof n:nodes)if(!unique.add(n.hash)||n.shape.display()!=root.shape.display()||n.node.object.hashCode()!=n.hash)
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_GEOMETRY,false);
+        for(List<UiObject2> set:List.of(fields,globalFields,panelFields)){
+            int oldCount=0,newCount=0;
+            for(UiObject2 f:set){EpubNode n=epubNode(List.of(f),true,pane.bounds);
+                if(n.object==null)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_DISABLED,false);
+                EpubProof exact=new EpubProof(n);
+                if(epubProofSame(old.field,exact,true,true))oldCount++;
+                if(epubProofSame(replacement.field,exact,true,true))newCount++;
+            }
+            if(oldCount!=1||newCount!=1)return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_LABELS,false);
+        }
+        if(!EpubReplaceFieldPolicy.values(phase,old.field.shape.text(),replacement.field.shape.text(),FormatIndependent.OLD_EPUB,FormatIndependent.NEW_EPUB))
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_VALUE,false);
+        if(!EpubReplaceFieldPolicy.pair(epubBox(pane.bounds),root.shape.display(),old.policy(),replacement.policy(),phase,FormatIndependent.OLD_EPUB,FormatIndependent.NEW_EPUB,true,true))
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_PAIR_GEOMETRY,pane.object.isScrollable()&&
+                    EpubReplaceFieldPolicy.pairStructure(epubBox(pane.bounds),root.shape.display(),old.policy(),replacement.policy(),phase,FormatIndependent.OLD_EPUB,FormatIndependent.NEW_EPUB,true,true)&&
+                    (old.owner.node.bounds.top==pane.bounds.top||replacement.owner.node.bounds.bottom==pane.bounds.bottom));
+        if(!APP.equals(device.getCurrentPackageName())||!EpubReplaceFieldPolicy.flagsPreserved(flags,epubHierarchyFlags(),EPUB_HIERARCHY_FLAG))
+            return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_FOREGROUND,false);
+        return new EpubInputPair(phase==EpubReplaceFieldPolicy.Phase.EMPTY?old.field.node:replacement.field.node,root,name,p,m,old,replacement,flags,QaTrace.Reason.NONE,false);
     }
-    private boolean epubPairSame(EpubInputPair a,EpubInputPair b){
-        return a.target.object!=null&&b.target.object!=null&&a.oldBounds.equals(b.oldBounds)&&a.newBounds.equals(b.newBounds)&&APP.equals(device.getCurrentPackageName());
+    private boolean epubGroupSame(EpubGroup a,EpubGroup b,boolean bounds,boolean value){
+        return a!=null&&b!=null&&a.spoken.direct==b.spoken.direct&&epubProofSame(a.owner,b.owner,bounds,true)&&epubProofSame(a.label,b.label,bounds,true)
+                &&epubProofSame(a.field,b.field,bounds,value)&&epubProofSame(a.spoken.node,b.spoken.node,bounds,value);
     }
-    private EpubNode awaitEpubInput(boolean replacement){
-        long end=SystemClock.uptimeMillis()+WAIT;int down=0,up=0;boolean reverse=false;
+    private boolean epubPairSame(EpubInputPair a,EpubInputPair b,boolean bounds,boolean values){
+        return a!=null&&b!=null&&a.target.object!=null&&b.target.object!=null&&a.flags==b.flags
+                &&epubProofSame(a.root,b.root,bounds,true)&&epubProofSame(a.name,b.name,bounds,true)&&epubProofSame(a.pane,b.pane,bounds,true)
+                &&epubProofSame(a.mode,b.mode,bounds,true)&&epubGroupSame(a.old,b.old,bounds,values)&&epubGroupSame(a.replacement,b.replacement,bounds,values)
+                &&APP.equals(device.getCurrentPackageName());
+    }
+    private EpubInputPair awaitEpubInput(boolean replacement,long end){
+        EpubReplaceFieldPolicy.Phase phase=replacement?EpubReplaceFieldPolicy.Phase.OLD:EpubReplaceFieldPolicy.Phase.EMPTY;
+        int down=0,up=0;boolean reverse=false;
         QaTrace.Reason last=QaTrace.Reason.EPUB_FIELD_PAIR_COUNT;
         while(SystemClock.uptimeMillis()<end){
             EpubNode scroll=null;
             try{
-                EpubInputPair first=epubInputPair(replacement);
+                EpubInputPair first=epubInputPair(phase);
                 if(first.target.object!=null){
                     SystemClock.sleep(200);
-                    EpubInputPair fresh=epubInputPair(replacement);
-                    if(epubPairSame(first,fresh)&&APP.equals(fresh.target.object.getApplicationPackage())&&
+                    EpubInputPair fresh=epubInputPair(phase);
+                    if(epubPairSame(first,fresh,true,true)&&(!replacement||epubPairSame(epubVerifiedPair,fresh,false,true))&&APP.equals(fresh.target.object.getApplicationPackage())&&
                             EPUB_FIELD.equals(fresh.target.object.getClassName())&&fresh.target.object.isEnabled()&&
                             fresh.target.object.isClickable()&&fresh.target.bounds.equals(fresh.target.object.getVisibleBounds())&&
-                            SystemClock.uptimeMillis()<end)return fresh.target;
+                            SystemClock.uptimeMillis()<end)return fresh;
                     last=fresh.reason==QaTrace.Reason.NONE?QaTrace.Reason.EPUB_FIELD_PAIR_UNSTABLE:fresh.reason;
                 }else{
                     last=first.reason;
                     SystemClock.sleep(200);
-                    EpubInputPair next=epubInputPair(replacement);
+                    EpubInputPair next=epubInputPair(phase);
                     if(next.target.object==null)last=next.reason;
                     if(first.mayScroll&&next.mayScroll&&first.reason==next.reason&&
                             ((!reverse&&down<8)||(reverse&&up<8))){
+                        int scrollFlags=epubHierarchyFlags();
                         EpubNode rootA=epubRoot(EPUB_EDITOR),a=epubScrollPane(EPUB_EDITOR);
                         EpubNode rootB=epubRoot(EPUB_EDITOR),b=epubScrollPane(EPUB_EDITOR);
-                        if(rootA.object!=null&&rootB.object!=null&&rootA.bounds.equals(rootB.bounds)&&
-                                epubTagged(rootA,"document_name","book.epub").object!=null&&epubTagged(rootB,"document_name","book.epub").object!=null&&
-                                a.object!=null&&b.object!=null&&a.bounds.equals(b.bounds)&&APP.equals(device.getCurrentPackageName())&&
-                                b.object.isEnabled()&&b.object.isScrollable()&&b.bounds.equals(b.object.getVisibleBounds()))scroll=b;
+                        if(rootA.object!=null&&rootB.object!=null&&epubSameField(rootA,rootB)&&
+                                epubSameField(epubTagged(rootA,"document_name","book.epub"),epubTagged(rootB,"document_name","book.epub"))&&
+                                a.object!=null&&b.object!=null&&epubSameField(a,b)&&APP.equals(device.getCurrentPackageName())&&
+                                b.object.isEnabled()&&b.object.isScrollable()&&b.bounds.equals(b.object.getVisibleBounds())&&EpubReplaceFieldPolicy.flagsPreserved(scrollFlags,epubHierarchyFlags(),EPUB_HIERARCHY_FLAG))scroll=b;
                         else last=QaTrace.Reason.EPUB_FIELD_SCROLL_PREACTION_UNSTABLE;
                     }
                 }
@@ -455,50 +534,49 @@ public final class EpubPdfUiTest {
                 // to be visible together, without guessing individual coordinates.
                 final boolean more;
                 try{more=scroll.object.scroll(reverse?Direction.UP:Direction.DOWN,.25f);}
-                catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_SCROLL_ATTEMPT_STALE);return EpubNode.missing();}
+                catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_SCROLL_ATTEMPT_STALE);return EpubInputPair.reject(QaTrace.Reason.EPUB_FIELD_SCROLL_ATTEMPT_STALE,false);}
                 if(reverse)up++;else down++;
                 if(!reverse&&(!more||down>=8))reverse=true;
                 else if(reverse&&!more)up=8;
             }
             SystemClock.sleep(150);
         }
-        QaTrace.require(false,last);return EpubNode.missing();
+        QaTrace.require(false,last);return EpubInputPair.reject(last,false);
     }
     private void epubField(String label,String value){
         boolean replacement=EPUB_NEW_LABEL.equals(label);
         QaTrace.require(replacement?FormatIndependent.NEW_EPUB.equals(value):
                 EPUB_OLD_LABEL.equals(label)&&FormatIndependent.OLD_EPUB.equals(value),QaTrace.Reason.EPUB_FIELD_PAIR_VALUE);
-        EpubNode n=awaitEpubInput(replacement);
+        if(replacement)QaTrace.require(epubPairWitnessed&&epubOldVerified&&epubVerifiedPair!=null,QaTrace.Reason.EPUB_FIELD_PAIR_NOT_WITNESSED);
+        long inputDeadline=SystemClock.uptimeMillis()+WAIT;EpubInputPair before=awaitEpubInput(replacement,inputDeadline);
+        EpubReplaceFieldPolicy.Phase pre=replacement?EpubReplaceFieldPolicy.Phase.OLD:EpubReplaceFieldPolicy.Phase.EMPTY,
+                post=replacement?EpubReplaceFieldPolicy.Phase.BOTH:EpubReplaceFieldPolicy.Phase.OLD;
+        final EpubInputPair[] acted={null};
+        // Final full source+geometry+value rebind, then only one setText on
+        // the exact actual tagged EditText. Never retry an uncertain action.
+        try{
+            EpubReplaceFieldPolicy.once(before,()->epubInputPair(pre),(a,b)->epubPairSame(a,b,true,true),at->{
+                QaTrace.require(APP.equals(device.getCurrentPackageName())&&at.target.object.isEnabled()&&at.target.object.isClickable()&&
+                        at.target.bounds.equals(at.target.object.getVisibleBounds())&&EpubReplaceFieldPolicy.flagsPreserved(at.flags,epubHierarchyFlags(),EPUB_HIERARCHY_FLAG)&&SystemClock.uptimeMillis()<inputDeadline,
+                        QaTrace.Reason.EPUB_FIELD_PAIR_UNSTABLE);
+                acted[0]=at;at.target.object.setText(value);
+            });
+        }catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_INPUT_ATTEMPT_STALE);return;}
+        catch(AssertionError refusal){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_PAIR_UNSTABLE);return;}
         if(!replacement)epubPairWitnessed=true;
-        // One actual action, never retry uncertain input.
-        try{n.object.setText(value);}
-        catch(StaleObjectException stale){QaTrace.require(false,QaTrace.Reason.EPUB_FIELD_INPUT_ATTEMPT_STALE);return;}
         long end=SystemClock.uptimeMillis()+WAIT;
         QaTrace.Reason last=QaTrace.Reason.EPUB_FIELD_POST_VALUE_MISSING;
         while(SystemClock.uptimeMillis()<end){
             try{
-                EpubNode editor=epubRoot(EPUB_EDITOR);
-                if(!APP.equals(device.getCurrentPackageName())||editor.object==null||epubTagged(editor,"document_name","book.epub").object==null){
-                    last=QaTrace.Reason.EPUB_FIELD_POST_EDITOR_IDENTITY;SystemClock.sleep(150);continue;
+                EpubInputPair first=epubInputPair(post);SystemClock.sleep(150);EpubInputPair fresh=epubInputPair(post);
+                if(epubPairSame(first,fresh,true,true)&&epubPairSame(acted[0],fresh,false,false)&&SystemClock.uptimeMillis()<end){
+                    epubVerifiedPair=fresh;if(!replacement)epubOldVerified=true;return;
                 }
-                EpubNode first=epubFieldValue(value),fresh=epubFieldValue(value);
-                if(first.object!=null&&fresh.object!=null&&first.bounds.equals(fresh.bounds)&&APP.equals(device.getCurrentPackageName())&&SystemClock.uptimeMillis()<end){
-                    if(!replacement)epubOldVerified=true;
-                    return;
-                }
-                last=first.ambiguous||fresh.ambiguous?QaTrace.Reason.EPUB_FIELD_POST_VALUE_AMBIGUOUS:
-                        first.disabled||fresh.disabled?QaTrace.Reason.EPUB_FIELD_POST_VALUE_DISABLED:
-                        first.object!=null||fresh.object!=null?QaTrace.Reason.EPUB_FIELD_POST_VALUE_UNSTABLE:QaTrace.Reason.EPUB_FIELD_POST_VALUE_MISSING;
+                last=fresh.target.object!=null?QaTrace.Reason.EPUB_FIELD_POST_VALUE_UNSTABLE:fresh.reason;
             }catch(StaleObjectException stale){last=QaTrace.Reason.EPUB_FIELD_VALUE_STALE;}
             SystemClock.sleep(150);
         }
         QaTrace.require(false,last);
-    }
-    private EpubNode epubFieldValue(String value){
-        EpubNode root=epubRoot(EPUB_EDITOR);if(root.object==null)return root;
-        EpubNode exact=epubNode(root.object.findObjects(By.pkg(APP).clazz(EPUB_FIELD).text(value)),false,root.bounds);
-        if(exact.object!=null&&!exact.object.isEnabled())return new EpubNode(null,null,false,true);
-        return exact;
     }
     private EpubNode epubTagged(EpubNode root,String tag,String label){
         if(root.object==null)return root;
@@ -518,17 +596,17 @@ public final class EpubPdfUiTest {
     private static final String EPUB_SAVED_MESSAGE="Saved copy verified byte-for-byte. The original source was not modified.";
     private boolean epubEditValuesVerified;
     private static final class EpubApplyWitness {
-        final EpubNode control;final android.graphics.Rect editor,pane,mode,label,oldValue,newValue;
+        final EpubNode control;final android.graphics.Rect editor,pane,mode,label,oldValue,newValue;final EpubInputPair pair;
         final QaTrace.Reason reason;final boolean mayScroll;
         EpubApplyWitness(EpubNode c,android.graphics.Rect e,android.graphics.Rect p,android.graphics.Rect m,android.graphics.Rect l,
-                         android.graphics.Rect old,android.graphics.Rect replacement,QaTrace.Reason r,boolean scroll){
-            control=c;editor=e;pane=p;mode=m;label=l;oldValue=old;newValue=replacement;reason=r;mayScroll=scroll;
+                         android.graphics.Rect old,android.graphics.Rect replacement,EpubInputPair pair,QaTrace.Reason r,boolean scroll){
+            control=c;editor=e;pane=p;mode=m;label=l;oldValue=old;newValue=replacement;this.pair=pair;reason=r;mayScroll=scroll;
         }
         static EpubApplyWitness fail(QaTrace.Reason r,boolean scroll){
-            return new EpubApplyWitness(EpubNode.missing(),null,null,null,null,null,null,r,scroll);
+            return new EpubApplyWitness(EpubNode.missing(),null,null,null,null,null,null,null,r,scroll);
         }
         boolean same(EpubApplyWitness b){
-            return control.object!=null&&b.control.object!=null&&control.bounds.equals(b.control.bounds)&&editor.equals(b.editor)&&
+            return control.object!=null&&b.control.object!=null&&control.object.equals(b.control.object)&&control.bounds.equals(b.control.bounds)&&editor.equals(b.editor)&&
                     pane.equals(b.pane)&&mode.equals(b.mode)&&label.equals(b.label)&&oldValue.equals(b.oldValue)&&newValue.equals(b.newValue);
         }
     }
@@ -581,8 +659,13 @@ public final class EpubPdfUiTest {
         if(android.graphics.Rect.intersects(action.bounds,oldBounds)||android.graphics.Rect.intersects(action.bounds,newBounds)||
                 android.graphics.Rect.intersects(action.bounds,mode.bounds))
             return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_CONTROL_GEOMETRY,false);
+        EpubInputPair paired=epubInputPair(EpubReplaceFieldPolicy.Phase.BOTH);
+        if(paired.target.object==null)return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_VALUES,paired.mayScroll&&pane.object.isScrollable());
+        if(!epubPairSame(epubVerifiedPair,paired,false,true)||!epubSameField(editor,paired.root.node)||!epubSameField(pane,paired.pane.node)||
+                !epubSameField(mode,paired.mode.node)||!oldBounds.equals(paired.old.field.node.bounds)||!newBounds.equals(paired.replacement.field.node.bounds))
+            return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_VALUES,false);
         if(!APP.equals(device.getCurrentPackageName()))return EpubApplyWitness.fail(QaTrace.Reason.EPUB_APPLY_FOREGROUND,false);
-        return new EpubApplyWitness(action,editor.bounds,pane.bounds,mode.bounds,label.bounds,oldBounds,newBounds,QaTrace.Reason.NONE,false);
+        return new EpubApplyWitness(action,editor.bounds,pane.bounds,mode.bounds,label.bounds,oldBounds,newBounds,paired,QaTrace.Reason.NONE,false);
     }
     private void epubApply(){
         long end=SystemClock.uptimeMillis()+WAIT;int down=0,up=0;boolean reverse=false;
@@ -593,7 +676,7 @@ public final class EpubPdfUiTest {
                 EpubApplyWitness first=epubApplyObserve();last=first.reason;
                 SystemClock.sleep(200);
                 EpubApplyWitness fresh=epubApplyObserve();
-                if(first.same(fresh)&&APP.equals(fresh.control.object.getApplicationPackage())&&
+                if(first.same(fresh)&&epubPairSame(first.pair,fresh.pair,true,true)&&APP.equals(fresh.control.object.getApplicationPackage())&&
                         APP.equals(device.getCurrentPackageName())&&fresh.control.object.isEnabled()&&fresh.control.object.isClickable()&&
                         fresh.control.bounds.equals(fresh.control.object.getVisibleBounds())&&SystemClock.uptimeMillis()<end)action=fresh.control;
                 else if(fresh.control.object!=null)last=QaTrace.Reason.EPUB_APPLY_FRESH_CHANGED;
