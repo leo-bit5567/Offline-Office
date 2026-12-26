@@ -219,6 +219,37 @@ XLSX_STRUCTURAL_WORKFLOW_DELTA={
 XLSX_STRUCTURAL_SEAL_CONTROL_DELTA={
     'tools/qa/test-native-lane.py': {'before': '1c072dbc4a4085c150fcd29299d80f9728f007119033ac121a22a3c25b31a63d', 'after': 'adc02d562559bb27728f64ca72661445183b1bf06f369ad00219c4bd88fc6fbe'},
 }
+NATIVE_REGRESSION_PRODUCT_DELTA={
+    'app/src/main/java/org/example/officeshell/EpubImageFitPolicy.kt': {'before': None, 'after': 'ddd517ad3e542de8ad840161f8d15822e0aff87ca4c194b5ea7134d5894f40cc'},
+    'app/src/main/java/org/example/officeshell/EpubPanel.kt': {'before': '1f1692fb72d05704e49f4857770e54b9371d843e0d431659d3c19cb4780b106a', 'after': '4fa75832adee411124924b8c7b0d75a4f271703dfd10d2c53201770d702df648'},
+    'app/src/main/java/org/example/officeshell/EpubTextToolbarPolicy.kt': {'before': None, 'after': 'a0e682f2eff9c0318ee01b6576c111d15df509a93110c4b71c60d3a5257f1686'},
+    'app/src/main/java/org/example/officeshell/notebook/NotebookInkView.kt': {'before': '1b08c6c4dfa8c1b4af19c100be7c731e583b884626db64850dd4de547ac03e66', 'after': 'fcdaad66ee93918838babb467dc004739ca9739ce9ca41dc33930550b55443a2'},
+    'app/src/main/res/values/notebook_view_ids.xml': {'before': None, 'after': 'b4301f454c52f87dbb389731edebf671258e2afc7a48f93e25d0c4ac36077917'},
+    'app/src/test/java/org/example/officeshell/EpubImageFitPolicyTest.kt': {'before': None, 'after': 'ce06e951833e5f64720921895213f4ef52406ab18acb3be42c41dc9f3380df1d'},
+    'app/src/test/java/org/example/officeshell/EpubTextToolbarPolicyTest.kt': {'before': None, 'after': 'c61ffe0d7c7672ef0e6ffea1bb41e45846d143419a78c5b3ea4216b5b244aace'},
+}
+NATIVE_REGRESSION_QA_DELTA={
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookGeometryTargetPolicy.java': {'before': None, 'after': 'dcae86a092b8c69ec801603a945e3fe4e883d27e50899909b45ae9650ee96841'},
+    'qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookGeometryUiTest.java': {'before': 'd063c4cf7cc8cc931801a83cdfd07fec6c5a3c3a843530a31f66e8a7c5c2e0e5', 'after': '224fbcebc784769a37db677940108ff49caa11c88b1f984daa5017566182443c'},
+    'tools/qa/NotebookGeometryTargetPolicyTest.java': {'before': None, 'after': 'c31bc764949fe56574f879298910bdbc29daa6e80f2d1d680998aa9d72f8efd8'},
+}
+NOTEBOOK_CANVAS_RESOURCE_DELTA={
+    'tools/qa/test-notebook-canvas-resource.py': {'before': None, 'after': '1c1ecb7c2c0615852bdc2a8e31b743efeb110501963ec09680c57959a6b08240'},
+    'tools/qa/verify-notebook-canvas-resource.py': {'before': None, 'after': 'cdb1acfce2b72721ea724a2db6dd70752435fa50204d21804f0e4cd9bbde6dc9'},
+}
+NATIVE166_RUNNER_DELTA={
+    'tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json': {'before': '557117602af8d9a39b610c5f0868036828432a126b1b73f2ea4f9168adfecdb9', 'after': 'd779ac03e47978adf453a2731914e660c12ef3159db539ceb293e3597fecc185'},
+    'tools/qa/run-native-public-qa.sh': {'before': 'bee905a695b912cea5c8ae145bafe83b1a52a9d3dd60c5fc3987d9d4af3e194f', 'after': 'e49cd92b05a091b9987a5b41d010bfc1837d5783d6befbedec9fbe6b7502eaaf'},
+    'tools/qa/test-native-lane.py': {'before': 'adc02d562559bb27728f64ca72661445183b1bf06f369ad00219c4bd88fc6fbe', 'after': 'c798099477eaa35e1abbe318bf86592363fed7bdd0bc1610fa2997393649a2fb'},
+    'tools/qa/test-native-supplemental.py': {'before': '9c7a7c83afc1dd1ec35fa45dc6486b1414cbd8464dd83f3572860b25e05d03e8', 'after': '4a4c85fffd6a3f0697f04dae91c81aa83441aa8ee1eb49ccb41becb9f3eb0fd0'},
+    'tools/qa/test-notebook-canvas-runner.py': {'before': None, 'after': '8238b7089625d9a3aa8a0b27f1ec4790a62b80cfc3fb38874e76478f1de2bef5'},
+    'tools/qa/test-xlsx-lane.py': {'before': 'c26d4e668b2e69e8dedf54bc17a30b89da657a8861a952676e6c829505a74d1e', 'after': '6e8b5dd2c19a8d9dcbbd1481da2a7ab88c426d5c9b982068dd9e0a682772c59f'},
+    'tools/qa/test-xlsx-structural.py': {'before': '1c5a0d3ee8cea931cf55e484196c7199b3ab07a5755c6fad182759e5b569215f', 'after': '6ec678e8766cc05d2755a33ad54c462df6deb8cf2e6f4580eebfb14e967d58c2'},
+    'tools/qa/verify-native-jvm-results.py': {'before': '84e2023801b0a8fa0b6d3d0243c5d461da1530606c8a7f00ac52124086f97951', 'after': '67c69896dbea2c243a617d84f9e8bfd5b885194af954358730aeef74c063ca56'},
+}
+NATIVE166_SEAL_CONTROL_DELTA={
+    'tools/qa/test-native-lane.py': {'before': 'c798099477eaa35e1abbe318bf86592363fed7bdd0bc1610fa2997393649a2fb', 'after': 'f8fc1db6b2c389324583fc7198ccb81231b40b7655733fcbda2682516152e9c2'},
+}
 FIXED_LANE_ADDITIONS={
     'tools/qa/test-xlsx-lane.py': '213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53',
     '.github/workflows/native-synthetic-qa.yml': 'a6632c4dc1bc16857c3c2d77d8b7210d44bb5aab52788a6a99cb5f558f3c7ec4',
@@ -243,7 +274,7 @@ def read_json(p,maxsize):
 def path_ok(s):return isinstance(s,str) and bool(s) and not s.startswith('/') and '\\' not in s and all(q not in ('','.','..') for q in s.split('/'))
 def digestmap(x):need(type(x) is dict and x and all(path_ok(k) and isinstance(v,str) and H.fullmatch(v) for k,v in x.items()))
 def validate(lock,m):
-    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','lane_additions','self_path'})
+    need(type(m) is dict and set(m)=={'base','base_lock_sha256','baseline_source_sha256','baseline_tools','baseline_outputs','native_overlay','reviewed_recovery_delta','reviewed_epub_save_delta','reviewed_radio_delta','reviewed_xlsx_delta','reviewed_xlsx_ready_diagnostic_delta','reviewed_xlsx_ready_breadcrumb_delta','reviewed_xlsx_phase_timeout_delta','reviewed_xlsx_surface_observation_delta','reviewed_xlsx_short_height_delta','reviewed_xlsx_short_height_output_delta','reviewed_xlsx_zero_height_layout_delta','reviewed_xlsx_document_root_delta','reviewed_xlsx_document_root_output_delta','reviewed_supplemental_product_delta','reviewed_supplemental_qa_delta','reviewed_supplemental_runner_delta','reviewed_supplemental_workflow_delta','reviewed_supplemental_seal_control_delta','reviewed_xlsx_structural_product_delta','reviewed_xlsx_structural_qa_delta','reviewed_xlsx_structural_runner_delta','reviewed_xlsx_structural_workflow_delta','reviewed_xlsx_structural_seal_control_delta','reviewed_native_regression_product_delta','reviewed_native_regression_qa_delta','reviewed_notebook_canvas_resource_delta','reviewed_native166_runner_delta','reviewed_native166_seal_control_delta','lane_additions','self_path'})
     need(m['base']==BASE and m['base_lock_sha256']==BASE_LOCK and m['self_path']==MANIFEST)
     need(canonical_hash({k:m[k] for k in ('baseline_source_sha256','baseline_tools','baseline_outputs')})==BASELINE_COMPONENTS_SHA256)
     need(lock['tools']==m['baseline_tools'])
@@ -409,6 +440,23 @@ def validate(lock,m):
             need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json') and entry['before']==expected.get(path))
             need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
             expected[path]=entry['after']
+    # Exact regression correction and notebook-only post-sign gate layers.
+    regression_product=m['reviewed_native_regression_product_delta'];need(type(regression_product) is dict and regression_product==NATIVE_REGRESSION_PRODUCT_DELTA)
+    regression_qa=m['reviewed_native_regression_qa_delta'];need(type(regression_qa) is dict and regression_qa==NATIVE_REGRESSION_QA_DELTA)
+    canvas_resource=m['reviewed_notebook_canvas_resource_delta'];need(type(canvas_resource) is dict and canvas_resource==NOTEBOOK_CANVAS_RESOURCE_DELTA)
+    native166_runner=m['reviewed_native166_runner_delta'];need(type(native166_runner) is dict and native166_runner==NATIVE166_RUNNER_DELTA)
+    native166_control=m['reviewed_native166_seal_control_delta'];need(type(native166_control) is dict and native166_control==NATIVE166_SEAL_CONTROL_DELTA)
+    need(not set(regression_product)&set(regression_qa))
+    need(not set(regression_product|regression_qa)&set(canvas_resource|native166_runner))
+    need(not set(canvas_resource)&set(native166_runner))
+    need(set(native166_control)=={'tools/qa/test-native-lane.py'})
+    need(native166_runner['tools/qa/test-native-lane.py']['before']==structural_seal_control['tools/qa/test-native-lane.py']['after'])
+    need(native166_control['tools/qa/test-native-lane.py']['before']==native166_runner['tools/qa/test-native-lane.py']['after'])
+    for layer in (regression_product,regression_qa,canvas_resource,native166_runner,native166_control):
+        for path,entry in layer.items():
+            need(path not in (MANIFEST,VALIDATOR,'tools/qa/run-public-qa.sh','tools/qa/preflight.py','tools/qa/observed/JVM-TEST-INVENTORY.json','tools/qa/observed/EPUBCHECK-QA-RECEIPT.json','.github/workflows/native-synthetic-qa.yml') and entry['before']==expected.get(path))
+            need((path in expected and entry['before'] is not None) or (path not in expected and entry['before'] is None))
+            expected[path]=entry['after']
     actual=lock['source_sha256'];digestmap(actual)
     # Manifest hash itself is anchored by the independently supplied full review-lock digest (preflight).
     # A tracked self-reference would be impossible; all other source paths must match exactly.
@@ -419,7 +467,7 @@ def validate(lock,m):
     observation_product={k:observation[k] for k in ['app/src/main/java/org/example/officeshell/DocxEditor.kt', 'app/src/main/java/org/example/officeshell/WebEditorProtocol.kt', 'app/src/test/java/org/example/officeshell/WebEditorProtocolTest.kt']}
     need(set(observation_product)==set(phase_product))
     chain_product={k:chain[k] for k in phase_product};need(set(chain_product)==set(phase_product))
-    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow|structural_product|structural_workflow
+    product=RECOVERY_DELTA|EPUB_SAVE_DELTA|phase_product|observation_product|chain_product|supplemental_product|supplemental_workflow|structural_product|structural_workflow|regression_product
     need(not set(RECOVERY_DELTA)&set(EPUB_SAVE_DELTA))
     need(all(actual[k]==(product[k]['after'] if k in product else v) for k,v in old.items() if k.startswith(('app/','gradle/','native/','.github/workflows/')) or k in ('build.gradle.kts','settings.gradle.kts','gradle.properties')))
     return True

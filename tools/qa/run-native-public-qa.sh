@@ -27,6 +27,7 @@ ADB=""
 PASSED_JVM=0
 PASSED_NATIVE=0
 NATIVE_INDEPENDENT=not_run
+NOTEBOOK_CANVAS_RESOURCE=not_run
 ACCEL=0
 DISPLAY_PROFILE=not_run
 GRADLE_SUBSTAGE=not_applicable
@@ -58,7 +59,7 @@ qa_allowed(){
   fixture:venv|fixture:pip_install|fixture:generate|fixture:verify|fixture:native_generate|fixture:native_verify) return 0;;
   web:candidate_build|web:candidate_verify|web:candidate_lock|web:candidate_stage) return 0;;
   pdf:prepare_dependencies|pdf:native_build|pdf:native_checksum|pdf:native_lock) return 0;;
-  sign:keygen|sign:sign_pair|sign:verify_packaging|sign:native_fixture_assets) return 0;;
+  sign:keygen|sign:sign_pair|sign:verify_packaging|sign:native_fixture_assets|sign:notebook_canvas_resource) return 0;;
   boot:avd_create|boot:guest_launch|boot:wait_device|boot:boot_poll|boot:identity) return 0;;
   install:app_install|install:test_install|export:pull|export:verify) return 0;;
   *) return 1;;
@@ -171,7 +172,10 @@ finish(){
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
  format_report(){
   local heading="$1" status_label="$2" exit_label="$3"
-  printf '## %s\n\n- %s: %s\n- Cohort: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 159 (2 browser-fixture tests outside scope)\n- Native trace-verified tests: %s / %s\n- Independent synthetic package verification: %s\n%s\n- DOCX and SAF baseline: not run in this separate lane\n' "$heading" "$status_label" "$STATUS" "$COHORT" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_NATIVE" "$NATIVE_TOTAL" "$NATIVE_INDEPENDENT" "$runtime_native"
+  printf '## %s\n\n- %s: %s\n- Cohort: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 166 (2 browser-fixture tests outside scope)\n- Native trace-verified tests: %s / %s\n- Independent synthetic package verification: %s\n%s\n- DOCX and SAF baseline: not run in this separate lane\n' "$heading" "$status_label" "$STATUS" "$COHORT" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_NATIVE" "$NATIVE_TOTAL" "$NATIVE_INDEPENDENT" "$runtime_native"
+  if [[ "$COHORT" == NOTEBOOK_GEOMETRY ]];then
+   case "$NOTEBOOK_CANVAS_RESOURCE" in not_run|refused|verified) printf '%s\n' "- Notebook canvas resource preflight: $NOTEBOOK_CANVAS_RESOURCE";; *) printf '%s\n' "- Notebook canvas resource preflight: unavailable";; esac
+  fi
   if [[ "$1" == "Native synthetic Android QA" ]];then
    printf '%s\n' "- Pre-cleanup test exit status: $original_rc" "- Cleanup: $cleanup" "- Summary write: $summary_delivery"
   else
@@ -475,7 +479,7 @@ qa_substage gradle verify_jvm
 GRADLE_FAILURE=jvm_inventory
 qa_bounded 60 python3 tools/qa/verify-native-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
 GRADLE_FAILURE=not_applicable
-PASSED_JVM=159
+PASSED_JVM=166
 GRADLE_SUBSTAGE=runner_gradle
 qa_substage gradle runner_gradle
 checked_gradle -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease
@@ -532,6 +536,14 @@ else
  qa_bounded 60 python3 tools/qa/verify-native-runner-assets.py "$TEST" >>"$LOG" 2>&1
 fi
 [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
+# Notebook geometry requires the stable native canvas ID on this exact signed
+# package, not just source or resource-only build evidence. No device action.
+if [[ "$COHORT" == NOTEBOOK_GEOMETRY ]];then
+ qa_substage sign notebook_canvas_resource
+ NOTEBOOK_CANVAS_RESOURCE=refused
+ qa_bounded 30 python3 tools/qa/verify-notebook-canvas-resource.py "$BT/aapt2" "$APP" "$APP_SHA" >>"$LOG" 2>&1
+ NOTEBOOK_CANVAS_RESOURCE=verified
+fi
 # The exact APKs are already aligned/signed and verified; no further Gradle build.
 # Remove only this run's generated build outputs/caches, never runner preinstalled SDKs.
 cd "$WORK"
@@ -637,7 +649,7 @@ fi
 if [[ "$COHORT" == XLSX_STRUCTURAL ]];then
  # Only an exact completed real two-case transcript permits the independent
  # workbook proof. The same-provider control may fail, never rescue workbook.
- [[ "$PASSED_JVM" == 159 ]]
+ [[ "$PASSED_JVM" == 166 ]]
  [[ "$parser_rc:$PASSED_NATIVE" == 0:2 || "$parser_rc:$PASSED_NATIVE" == 1:1 ]]
  qa_bounded 15 python3 "tools/qa/$parser_script" workbook "$WORK/native-summary.json" "$NATIVE_CLASS" >>"$LOG" 2>&1
  [[ "${ACCEL:-0}" == 1 && "${DISPLAY_PROFILE:-not_run}" == verified && "${EMU_PID:-}" =~ ^[1-9][0-9]*$ ]]
@@ -723,7 +735,7 @@ fi
 [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
 PHASE=complete
 qa_phase complete
-[[ "$PASSED_JVM" == 159 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
+[[ "$PASSED_JVM" == 166 && "$PASSED_NATIVE" == "$NATIVE_TOTAL" ]]
 [[ "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK:onb_in_device_verified || "$COHORT:$NATIVE_INDEPENDENT" == FORMAT:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == XLSX:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == XLSX_STRUCTURAL:host_export_verified || "$COHORT:$NATIVE_INDEPENDENT" == NOTEBOOK_GEOMETRY:host_geometry_verified || "$COHORT:$NATIVE_INDEPENDENT" == EPUB_IMAGE:host_epub_image_verified ]]
 qa_budget_check
 STATUS=PASS

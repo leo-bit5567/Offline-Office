@@ -1021,7 +1021,7 @@
     "tools/qa/test-native-lane.py": "aca4c4a9701526684a50a09d89d78eb2dc771d634fb935b997df8d976384c491",
     "tools/qa/test-xlsx-lane.py": "213e6b50bc3577eed5affd4682175788bbeeb511c4be11abb7440bce615f3d53",
     "tools/qa/verify-native-jvm-results.py": "f2d5274ca25ae651defa98ea4321f6c66be5cb09640a8d304aad2978321d9e95",
-    "tools/qa/verify-native-lane-source.py": "7361d984f8a146e536006cb53878d7cc1dca5602c127bc729127752c831c366d",
+    "tools/qa/verify-native-lane-source.py": "ed214299057f3576daa23a00ccf4521c1fc069b0ecc2cc0d15f553ae1a2f3a25",
     "tools/qa/verify-native-runner-assets.py": "05b3b6ad1510b8b78b720b279bfe8a7e3bc01eda321958df5da1e8e44938d972"
   },
   "native_overlay": {
@@ -1146,6 +1146,100 @@
     "app/src/test/java/org/example/officeshell/recovery/V6RecoveryTest.kt": {
       "after": "e8c94d61aadfba80b6deb027f68b2e651d7ea44666466cdb0188c48113695f84",
       "before": "e6757cf8087a36ac662e7dd753175bbd3b89edff06292d8854f1194350848b25"
+    }
+  },
+  "reviewed_native166_runner_delta": {
+    "tools/qa/observed/NATIVE-JVM-TEST-INVENTORY.json": {
+      "after": "d779ac03e47978adf453a2731914e660c12ef3159db539ceb293e3597fecc185",
+      "before": "557117602af8d9a39b610c5f0868036828432a126b1b73f2ea4f9168adfecdb9"
+    },
+    "tools/qa/run-native-public-qa.sh": {
+      "after": "e49cd92b05a091b9987a5b41d010bfc1837d5783d6befbedec9fbe6b7502eaaf",
+      "before": "bee905a695b912cea5c8ae145bafe83b1a52a9d3dd60c5fc3987d9d4af3e194f"
+    },
+    "tools/qa/test-native-lane.py": {
+      "after": "c798099477eaa35e1abbe318bf86592363fed7bdd0bc1610fa2997393649a2fb",
+      "before": "adc02d562559bb27728f64ca72661445183b1bf06f369ad00219c4bd88fc6fbe"
+    },
+    "tools/qa/test-native-supplemental.py": {
+      "after": "4a4c85fffd6a3f0697f04dae91c81aa83441aa8ee1eb49ccb41becb9f3eb0fd0",
+      "before": "9c7a7c83afc1dd1ec35fa45dc6486b1414cbd8464dd83f3572860b25e05d03e8"
+    },
+    "tools/qa/test-notebook-canvas-runner.py": {
+      "after": "8238b7089625d9a3aa8a0b27f1ec4790a62b80cfc3fb38874e76478f1de2bef5",
+      "before": null
+    },
+    "tools/qa/test-xlsx-lane.py": {
+      "after": "6e8b5dd2c19a8d9dcbbd1481da2a7ab88c426d5c9b982068dd9e0a682772c59f",
+      "before": "c26d4e668b2e69e8dedf54bc17a30b89da657a8861a952676e6c829505a74d1e"
+    },
+    "tools/qa/test-xlsx-structural.py": {
+      "after": "6ec678e8766cc05d2755a33ad54c462df6deb8cf2e6f4580eebfb14e967d58c2",
+      "before": "1c5a0d3ee8cea931cf55e484196c7199b3ab07a5755c6fad182759e5b569215f"
+    },
+    "tools/qa/verify-native-jvm-results.py": {
+      "after": "67c69896dbea2c243a617d84f9e8bfd5b885194af954358730aeef74c063ca56",
+      "before": "84e2023801b0a8fa0b6d3d0243c5d461da1530606c8a7f00ac52124086f97951"
+    }
+  },
+  "reviewed_native166_seal_control_delta": {
+    "tools/qa/test-native-lane.py": {
+      "after": "f8fc1db6b2c389324583fc7198ccb81231b40b7655733fcbda2682516152e9c2",
+      "before": "c798099477eaa35e1abbe318bf86592363fed7bdd0bc1610fa2997393649a2fb"
+    }
+  },
+  "reviewed_native_regression_product_delta": {
+    "app/src/main/java/org/example/officeshell/EpubImageFitPolicy.kt": {
+      "after": "ddd517ad3e542de8ad840161f8d15822e0aff87ca4c194b5ea7134d5894f40cc",
+      "before": null
+    },
+    "app/src/main/java/org/example/officeshell/EpubPanel.kt": {
+      "after": "4fa75832adee411124924b8c7b0d75a4f271703dfd10d2c53201770d702df648",
+      "before": "1f1692fb72d05704e49f4857770e54b9371d843e0d431659d3c19cb4780b106a"
+    },
+    "app/src/main/java/org/example/officeshell/EpubTextToolbarPolicy.kt": {
+      "after": "a0e682f2eff9c0318ee01b6576c111d15df509a93110c4b71c60d3a5257f1686",
+      "before": null
+    },
+    "app/src/main/java/org/example/officeshell/notebook/NotebookInkView.kt": {
+      "after": "fcdaad66ee93918838babb467dc004739ca9739ce9ca41dc33930550b55443a2",
+      "before": "1b08c6c4dfa8c1b4af19c100be7c731e583b884626db64850dd4de547ac03e66"
+    },
+    "app/src/main/res/values/notebook_view_ids.xml": {
+      "after": "b4301f454c52f87dbb389731edebf671258e2afc7a48f93e25d0c4ac36077917",
+      "before": null
+    },
+    "app/src/test/java/org/example/officeshell/EpubImageFitPolicyTest.kt": {
+      "after": "ce06e951833e5f64720921895213f4ef52406ab18acb3be42c41dc9f3380df1d",
+      "before": null
+    },
+    "app/src/test/java/org/example/officeshell/EpubTextToolbarPolicyTest.kt": {
+      "after": "c61ffe0d7c7672ef0e6ffea1bb41e45846d143419a78c5b3ea4216b5b244aace",
+      "before": null
+    }
+  },
+  "reviewed_native_regression_qa_delta": {
+    "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookGeometryTargetPolicy.java": {
+      "after": "dcae86a092b8c69ec801603a945e3fe4e883d27e50899909b45ae9650ee96841",
+      "before": null
+    },
+    "qa/standard-junit/app/src/main/java/qa/officeshell/labqa/NotebookGeometryUiTest.java": {
+      "after": "224fbcebc784769a37db677940108ff49caa11c88b1f984daa5017566182443c",
+      "before": "d063c4cf7cc8cc931801a83cdfd07fec6c5a3c3a843530a31f66e8a7c5c2e0e5"
+    },
+    "tools/qa/NotebookGeometryTargetPolicyTest.java": {
+      "after": "c31bc764949fe56574f879298910bdbc29daa6e80f2d1d680998aa9d72f8efd8",
+      "before": null
+    }
+  },
+  "reviewed_notebook_canvas_resource_delta": {
+    "tools/qa/test-notebook-canvas-resource.py": {
+      "after": "1c1ecb7c2c0615852bdc2a8e31b743efeb110501963ec09680c57959a6b08240",
+      "before": null
+    },
+    "tools/qa/verify-notebook-canvas-resource.py": {
+      "after": "cdb1acfce2b72721ea724a2db6dd70752435fa50204d21804f0e4cd9bbde6dc9",
+      "before": null
     }
   },
   "reviewed_radio_delta": {

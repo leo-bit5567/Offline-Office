@@ -8,6 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +59,23 @@ import kotlinx.coroutines.withContext
    };return
  }
  val v=rendered.base
+ // The mode selector and Apply share a shorter, reachable command row for
+ // Replace text. One actual command and the same form callback serve both
+ // layouts; other authoring modes keep their existing bottom command.
+ val modeControl: @Composable (Modifier,Boolean)->Unit = { container,fullWidth ->
+  Box(container){
+   OutlinedButton(onClick={opMenu=true},enabled=!busy,
+    modifier=if(fullWidth)Modifier.fillMaxWidth().heightIn(min=48.dp) else Modifier){Text(op)}
+   DropdownMenu(expanded=opMenu,onDismissRequest={opMenu=false}){
+    for(option in listOf("Replace text","Rename resource","Add chapter","Remove chapter","Book title","Replace CSS"))
+     DropdownMenuItem(text={Text(option)},onClick={op=option;opMenu=false;a="";b="";c="";d=""})
+   }
+  }
+ }
+ val applyControl: @Composable (Modifier)->Unit = { control ->
+  Button(onClick={if(op=="Remove chapter")confirm=true else apply()},enabled=!busy,
+   modifier=control.heightIn(min=48.dp)){Text("Apply edit")}
+ }
  LazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(8.dp)) {
  item {
   Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()){
@@ -74,7 +95,19 @@ import kotlinx.coroutines.withContext
   val dir=block.direction;val bitmap=block.bitmap
   if(bitmap!=null){
    Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-    Image(bitmap.asImageBitmap(),contentDescription=block.text,modifier=Modifier.fillMaxWidth().heightIn(max=360.dp))
+    // Keep the described image's actual layout proportional to the
+    // decoded bitmap. A full-width outer box centers wide/tall images,
+    // but does not itself carry the image's accessibility description.
+    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center,propagateMinConstraints=false){
+     Image(bitmap.asImageBitmap(),contentDescription=block.text,contentScale=ContentScale.Fit,
+      modifier=Modifier.layout{measurable,constraints->
+       val availableWidth=if(constraints.hasBoundedWidth)constraints.maxWidth else bitmap.width
+       val heightCap=minOf(constraints.maxHeight,360.dp.roundToPx())
+       val fit=EpubImageFitPolicy.fit(bitmap.width,bitmap.height,availableWidth,heightCap)
+       val image=measurable.measure(Constraints.fixed(fit.width,fit.height))
+       layout(fit.width,fit.height){image.placeRelative(0,0)}
+      })
+    }
     Text(block.text,style=MaterialTheme.typography.bodySmall)
     block.selection?.let{selection->
      Text("Replace with a PNG of the same dimensions and color type.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -87,7 +120,20 @@ import kotlinx.coroutines.withContext
     style=MaterialTheme.typography.bodyLarge.copy(textDirection=when(dir){"rtl"->TextDirection.Rtl;"ltr"->TextDirection.Ltr;else->TextDirection.Content}),textAlign=if(dir=="rtl")TextAlign.End else TextAlign.Start)
   }
  }
- if(authoring) item { HorizontalDivider();Text("Authoring",style=MaterialTheme.typography.titleMedium);Box { OutlinedButton(onClick={opMenu=true},enabled=!busy){Text(op)};DropdownMenu(expanded=opMenu,onDismissRequest={opMenu=false}){for(option in listOf("Replace text","Rename resource","Add chapter","Remove chapter","Book title","Replace CSS"))DropdownMenuItem(text={Text(option)},onClick={op=option;opMenu=false;a="";b="";c="";d=""})}} }
+ if(authoring) item {
+  HorizontalDivider();Text("Authoring",style=MaterialTheme.typography.titleMedium)
+  if(op=="Replace text")BoxWithConstraints(Modifier.fillMaxWidth()){
+   if(EpubTextToolbarPolicy.inlineActions(maxWidth.value,LocalDensity.current.fontScale)){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+     modeControl(Modifier.weight(1f),true)
+     applyControl(Modifier.weight(1f))
+    }
+   }else Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    modeControl(Modifier.fillMaxWidth(),true)
+    applyControl(Modifier.fillMaxWidth())
+   }
+  }else modeControl(Modifier,false)
+ }
  if(authoring) item { Column(verticalArrangement=Arrangement.spacedBy(10.dp)) { when(op){
  "Replace text"->{OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("Exact existing text")},enabled=!busy);OutlinedTextField(b,{b=it},Modifier.fillMaxWidth(),label={Text("Replacement")},enabled=!busy)}
  "Rename resource"->{Text(v.resources.joinToString("\n"),style=MaterialTheme.typography.bodySmall);OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("Current path")},enabled=!busy);OutlinedTextField(b,{b=it},Modifier.fillMaxWidth(),label={Text("New path (same folder & suffix)")},enabled=!busy)}
@@ -95,7 +141,7 @@ import kotlinx.coroutines.withContext
  "Remove chapter"->Text("Remove selected chapter: $selected (original unchanged)")
  "Book title"->OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("New book title")},enabled=!busy)
  "Replace CSS"->{Text(v.resources.filter{it.endsWith(".css")}.joinToString("\n"));OutlinedTextField(a,{a=it},Modifier.fillMaxWidth(),label={Text("Stylesheet path")},enabled=!busy);TextButton(onClick={scope.launch{onBusy(true);try{b=withContext(Dispatchers.IO){book.stylesheet(a)}}catch(e:Exception){onMessage(e.message.orEmpty())}finally{onBusy(false)}}},enabled=!busy){Text("Load current CSS")};OutlinedTextField(b,{b=it},Modifier.fillMaxWidth(),label={Text("Replacement CSS")},enabled=!busy)}
- };Button(onClick={if(op=="Remove chapter")confirm=true else apply()},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Apply edit")} } }
+ };if(op!="Replace text")applyControl(Modifier.fillMaxWidth()) } }
  }
  if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Remove this chapter?")},text={Text("Remove $selected from the working copy only.")},confirmButton={TextButton(onClick={confirm=false;apply()}){Text("Remove")}},dismissButton={TextButton(onClick={confirm=false}){Text("Cancel")}})
 }

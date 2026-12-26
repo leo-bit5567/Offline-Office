@@ -91,7 +91,7 @@ qa_bounded(){ local cap=$1;shift; if [[ "$1" == /fake/adb ]];then
 """
         # Keep fake-owned sleep cleanup separate from the claimed PID in the negative.
         prefix=prefix.replace("EMU_PID=$!","EMU_PID=$!; OWNED_SLEEP=$!").replace('kill "$EMU_PID"','kill "$OWNED_SLEEP"').replace('wait "$EMU_PID"','wait "$OWNED_SLEEP"')
-        for mode in ("valid","control-fail","workbook-fail","both-fail","malformed","contradictory-header","timeout","nonzero","bad-output","missing-output","extra-output","wrong-source","wrong-docx","stale155","stale157","unowned"):
+        for mode in ("valid","control-fail","workbook-fail","both-fail","malformed","contradictory-header","timeout","nonzero","bad-output","missing-output","extra-output","wrong-source","wrong-docx","stale155","stale157","stale159","stale162","unowned"):
             with self.subTest(mode=mode),tempfile.TemporaryDirectory() as td:
                 d=pathlib.Path(td);work=d/"work";work.mkdir();tools=d/"tools/qa";tools.mkdir(parents=True)
                 for n in ("verify-xlsx-structural-instrumentation.py","verify-instrumentation.py","verify-native-runner-assets.py","verify-xlsx-results.py"):shutil.copyfile(HERE/n,tools/n)
@@ -104,10 +104,10 @@ qa_bounded(){ local cap=$1;shift; if [[ "$1" == /fake/adb ]];then
                     assert marker
                     raw=head+marker+rest.replace("synthetic private failure","contradictory private throwable",1)
                 (work/"fake-raw").write_text(raw)
-                env=dict(os.environ,COHORT="XLSX_STRUCTURAL",NATIVE_CLASS=p.CLASS,NATIVE_TOTAL="2",NATIVE_CAP="900",APP_SHA="a"*64,APP_SIGNER="b"*64,WORK=str(work),LOG=str(work/"log"),ADB="/fake/adb",FAKE_RC="124" if mode=="timeout" else "1" if mode=="nonzero" else "0",PY=sys.executable,XLSX_FIXTURES=str(source),FIXTURE=str(DOCX),ORIGINAL_SHA="0"*64 if mode=="wrong-docx" else a.ORIGINAL,PASSED_JVM="155" if mode=="stale155" else "157" if mode=="stale157" else "159",PASSED_NATIVE="0",NATIVE_INDEPENDENT="not_run",STATUS="FAILED",ACCEL="1",DISPLAY_PROFILE="verified",MODE=mode,REAL_OUTPUT=str(OUTPUT),PYTHONDONTWRITEBYTECODE="1")
+                env=dict(os.environ,COHORT="XLSX_STRUCTURAL",NATIVE_CLASS=p.CLASS,NATIVE_TOTAL="2",NATIVE_CAP="900",APP_SHA="a"*64,APP_SIGNER="b"*64,WORK=str(work),LOG=str(work/"log"),ADB="/fake/adb",FAKE_RC="124" if mode=="timeout" else "1" if mode=="nonzero" else "0",PY=sys.executable,XLSX_FIXTURES=str(source),FIXTURE=str(DOCX),ORIGINAL_SHA="0"*64 if mode=="wrong-docx" else a.ORIGINAL,PASSED_JVM="155" if mode=="stale155" else "157" if mode=="stale157" else "159" if mode=="stale159" else "162" if mode=="stale162" else "166",PASSED_NATIVE="0",NATIVE_INDEPENDENT="not_run",STATUS="FAILED",ACCEL="1",DISPLAY_PROFILE="verified",MODE=mode,REAL_OUTPUT=str(OUTPUT),PYTHONDONTWRITEBYTECODE="1")
                 r=subprocess.run(["bash","-c",prefix+tail],cwd=d,env=env,capture_output=True,text=True,timeout=30)
                 calls=(work/"calls").read_text().splitlines()
-                self.assertEqual(calls,["instrument"] if mode in ("workbook-fail","both-fail","malformed","contradictory-header","timeout","nonzero","stale155","stale157","unowned") else ["instrument","pull"],(r.stdout,r.stderr))
+                self.assertEqual(calls,["instrument"] if mode in ("workbook-fail","both-fail","malformed","contradictory-header","timeout","nonzero","stale155","stale157","stale159","stale162","unowned") else ["instrument","pull"],(r.stdout,r.stderr))
                 if mode=="valid":self.assertEqual(r.returncode,0,(r.stdout,r.stderr,(work/"log").read_text()));self.assertEqual(r.stdout.strip(),"PASS:2:host_export_verified")
                 elif mode=="control-fail":self.assertEqual(r.returncode,1);self.assertEqual(r.stdout.strip(),"FAILED:1:host_export_verified")
                 else:self.assertNotEqual(r.returncode,0);self.assertNotIn("host_export_verified",r.stdout);self.assertNotIn("PASS:",r.stdout)

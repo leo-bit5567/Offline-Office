@@ -25,7 +25,7 @@ import static qa.officeshell.labqa.QaTrace.Stage.*;
  * No production model introspection, physical stylus or performance claim. */
 @RunWith(AndroidJUnit4.class)
 public final class NotebookGeometryUiTest {
- private static final String APP=DocxSmokeTest.APP, CLASS="org.example.officeshell.notebook.InkView";
+ private static final String APP=DocxSmokeTest.APP, RESOURCE=APP+":id/"+NotebookGeometryTargetPolicy.ENTRY;
  private static final String DESC="Editable handwriting canvas", SAVED="Saved on this device";
  private static final long WAIT=30000;
  @Rule public final QaTrace trace=new QaTrace(QaTrace.Group.NOTEBOOK_GEOMETRY);
@@ -45,10 +45,11 @@ public final class NotebookGeometryUiTest {
   int x(float n){return Math.round(left()+paperW()*n);}
   int y(float n){return Math.round(top()+paperH()*n);}
  }
- private static boolean scan(View v,int depth,int[] count,List<View> found){
+ private static boolean scan(View v,int targetId,int depth,int[] count,List<View> ids,List<View> descriptions){
   if(v==null||depth>24||++count[0]>768)return false;
-  if(CLASS.equals(v.getClass().getName()))found.add(v);
-  if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)if(!scan(g.getChildAt(i),depth+1,count,found))return false;}
+  if(v.getId()==targetId)ids.add(v);
+  if(DESC.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))descriptions.add(v);
+  if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;int children=g.getChildCount();for(int i=0;i<children;i++)if(!scan(g.getChildAt(i),targetId,depth+1,count,ids,descriptions))return false;if(g.getChildCount()!=children)return false;}
   return true;
  }
  private Canvas nativeCanvas(){
@@ -61,14 +62,28 @@ public final class NotebookGeometryUiTest {
    Activity a=resumed.iterator().next();
    if(a==null||!APP.equals(a.getPackageName())||!"org.example.officeshell.MainActivity".equals(a.getClass().getName())||a.isFinishing()||a.isDestroyed()||!a.hasWindowFocus())return;
    View decor=a.getWindow().getDecorView();if(decor==null||!decor.isShown())return;
-   List<View> ink=new ArrayList<>();if(!scan(decor,0,new int[]{0},ink)||ink.size()!=1)return;
-   View v=ink.get(0);if(!v.isAttachedToWindow()||!v.isShown()||!v.isEnabled()||!v.hasWindowFocus()||!DESC.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return;
+   // Native resource identity is independent of R8's private implementation class name.
+   android.content.res.Resources resources=a.getResources();
+   int id=resources.getIdentifier(NotebookGeometryTargetPolicy.ENTRY,"id",APP);
+   if(id==0||!NotebookGeometryTargetPolicy.resourceIdentity(id,APP,resources.getResourcePackageName(id),resources.getResourceTypeName(id),resources.getResourceEntryName(id)))return;
+   List<View> ink=new ArrayList<>(),labels=new ArrayList<>();
+   if(!scan(decor,id,0,new int[]{0},ink,labels)||!NotebookGeometryTargetPolicy.uniqueIdentity(id,ink.size(),labels.size(),ink.size()==1&&labels.size()==1&&ink.get(0)==labels.get(0)))return;
+   View v=ink.get(0);
+   android.content.res.Resources own=v.getResources();
+   if(!APP.equals(v.getContext().getPackageName())||!NotebookGeometryTargetPolicy.resourceIdentity(v.getId(),APP,own.getResourcePackageName(id),own.getResourceTypeName(id),own.getResourceEntryName(id)))return;
+   if(!v.isAttachedToWindow()||!v.isShown()||!v.isEnabled()||!v.hasWindowFocus()||!DESC.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return;
    // Enough actual pixels for integer sample mapping; no hidden/clipped view.
    int w=v.getWidth(),h=v.getHeight();if(w<120||h<120||v.getDisplay()==null||v.getDisplay().getDisplayId()!=Display.DEFAULT_DISPLAY)return;
-   for(View q=v;;){if(!q.getMatrix().isIdentity()||q.getAlpha()!=1f)return;if(q==decor)break;ViewParent p=q.getParent();if(!(p instanceof View))return;q=(View)p;}
-   int[] pos=new int[2];v.getLocationOnScreen(pos);Rect full=new Rect(pos[0],pos[1],pos[0]+w,pos[1]+h),visible=new Rect();
+   for(View q=v;;){if(!q.getMatrix().isIdentity()||q.getAlpha()!=1f||q.getScrollX()!=0||q.getScrollY()!=0)return;if(q==decor)break;ViewParent p=q.getParent();if(!(p instanceof View))return;q=(View)p;}
+   // Full visibility is proved in native local coordinates, without assuming the root
+   // window origin equals screen (getGlobalVisibleRect is root-relative).
+   Rect local=new Rect();boolean visible=v.getLocalVisibleRect(local);
+   if(!NotebookGeometryTargetPolicy.fullLocal(visible,local.left,local.top,local.right,local.bottom,w,h,v.getScrollX(),v.getScrollY()))return;
+   int[] pos=new int[2];v.getLocationOnScreen(pos);
    android.util.DisplayMetrics m=new android.util.DisplayMetrics();v.getDisplay().getRealMetrics(m);
-   if(m.densityDpi!=420||!((m.widthPixels==944&&m.heightPixels==1890)||(m.widthPixels==1890&&m.heightPixels==944))||!v.getGlobalVisibleRect(visible)||!full.equals(visible)||full.left<0||full.top<0||full.right>m.widthPixels||full.bottom>m.heightPixels)return;
+   if(m.densityDpi!=420||!((m.widthPixels==944&&m.heightPixels==1890)||(m.widthPixels==1890&&m.heightPixels==944))||
+      !NotebookGeometryTargetPolicy.fullScreen(pos[0],pos[1],w,h,m.widthPixels,m.heightPixels))return;
+   Rect full=new Rect(pos[0],pos[1],pos[0]+w,pos[1]+h);
    if(live.get())result.set(new Canvas(a,v,full,m.widthPixels,m.heightPixels));
   }catch(RuntimeException refused){}finally{done.countDown();}};
   try{if(!handler.post(task)||!done.await(2,TimeUnit.SECONDS)){live.set(false);handler.removeCallbacks(task);return null;}return result.get();}
@@ -77,8 +92,8 @@ public final class NotebookGeometryUiTest {
  private Canvas observed(){
   try{
    if(!APP.equals(device.getCurrentPackageName()))return null;
-   List<UiObject2> nodes=device.findObjects(By.pkg(APP).desc(DESC));
-   if(nodes.size()!=1||!nodes.get(0).isEnabled())return null;
+   List<UiObject2> nodes=device.findObjects(By.pkg(APP).desc(DESC)),ids=device.findObjects(By.pkg(APP).res(RESOURCE));
+   if(nodes.size()!=1||ids.size()!=1||!nodes.get(0).equals(ids.get(0))||!nodes.get(0).isEnabled()||!RESOURCE.equals(nodes.get(0).getResourceName()))return null;
    Rect ax=nodes.get(0).getVisibleBounds();Canvas c=nativeCanvas();
    if(c==null||!c.screen.equals(ax)||!APP.equals(device.getCurrentPackageName()))return null;
    // Source places a 3:4 aspect-ratio AndroidView centered in its Box;

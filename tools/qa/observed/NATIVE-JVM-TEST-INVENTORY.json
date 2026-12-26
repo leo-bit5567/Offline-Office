@@ -81,6 +81,22 @@
       "utf8RoundTrip"
     ],
     [
+      "org.example.officeshell.EpubImageFitPolicyTest",
+      "calibratedWiderThanIntrinsicImageFitsEntireAspectRatio"
+    ],
+    [
+      "org.example.officeshell.EpubImageFitPolicyTest",
+      "existingHeightCapFitsWideTallAndSquareImagesWithoutExceedingWidth"
+    ],
+    [
+      "org.example.officeshell.EpubImageFitPolicyTest",
+      "invalidSourceDimensionsOrNegativeConstraintsRefused"
+    ],
+    [
+      "org.example.officeshell.EpubImageFitPolicyTest",
+      "variedDensitiesAndAspectsRoundOneEdgeWithoutCropOrLetterboxArea"
+    ],
+    [
       "org.example.officeshell.EpubImageUiModelTest",
       "actualChapterPreviewBytesAndOrdinaryEligibilityPreserveText"
     ],
@@ -147,6 +163,18 @@
     [
       "org.example.officeshell.EpubSessionTest",
       "verifiedPrivateCopyRegeneratesAfterCacheEviction"
+    ],
+    [
+      "org.example.officeshell.EpubTextToolbarPolicyTest",
+      "constrainedOrLargeTextPaneUsesFullWidthStackedControls"
+    ],
+    [
+      "org.example.officeshell.EpubTextToolbarPolicyTest",
+      "invalidLayoutInputRefused"
+    ],
+    [
+      "org.example.officeshell.EpubTextToolbarPolicyTest",
+      "normalPaneKeepsReplaceTextCommandsTogether"
     ],
     [
       "org.example.officeshell.ImportPolicyTest",

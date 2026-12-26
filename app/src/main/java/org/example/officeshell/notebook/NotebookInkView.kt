@@ -5,10 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
+import org.example.officeshell.R
 
 /** One pointer owns one gesture on a single immutable page/viewport.
  * Gutter input cannot become a stroke; resizing or page replacement cancels it. */
 internal class InkView(context: Context):View(context) {
+    init { id=R.id.notebook_ink_canvas }
     private var strokes:List<InkStroke> = emptyList()
     private var pageId = -1
     private var pageSnapshot:NotebookPage? = null

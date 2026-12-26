@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Stable native handwriting surface identity for accessibility and UI automation. -->
+    <item name="notebook_ink_canvas" type="id"/>
+</resources>
