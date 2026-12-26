@@ -147,7 +147,7 @@ esac
             work=self.root/"work";work.mkdir()
             if raw is not None:(work/"postboot-status.txt").write_bytes(raw)
             (work/"webview.txt").write_text("PRIVATE_PROVIDER_DATA");(work/"log.txt").write_text("PRIVATE_ADB_LOGS")
-            env=dict(os.environ,HERE=str(HERE),WORK=str(work),ADB="",EMU_PID="",PHASE=phase,STATUS="FAILED" if rc else "PASS",ACCEL="1",DISPLAY_PROFILE="verified",GRADLE_SUBSTAGE="complete",GRADLE_FAILURE="not_applicable",PASSED_JVM="117",PASSED_DOCX="0",PASSED_SAF="0",PASSED_INDEPENDENT="0",DOCX_COMMAND="not_run",DOCX_PARSER="not_run",SAF_COMMAND="not_run",SAF_PARSER="not_run",SUMMARY_PATH="")
+            env=dict(os.environ,HERE=str(HERE),WORK=str(work),ADB="",EMU_PID="",PHASE=phase,STATUS="FAILED" if rc else "PASS",ACCEL="1",DISPLAY_PROFILE="verified",GRADLE_SUBSTAGE="complete",GRADLE_FAILURE="not_applicable",PASSED_JVM="120",PASSED_DOCX="0",PASSED_SAF="0",PASSED_INDEPENDENT="0",DOCX_COMMAND="not_run",DOCX_PARSER="not_run",SAF_COMMAND="not_run",SAF_PARSER="not_run",SUMMARY_PATH="")
             run=subprocess.run(["bash","-c","set -uo pipefail\nexec 3>&1\n"+fn+"trap finish EXIT\nexit "+str(rc)],env=env,capture_output=True,text=True)
             self.assertEqual(run.returncode,rc,run.stderr)
             self.assertIn("- Synthetic postboot: "+expected,run.stdout);self.assertIn(f"- Exit status: {rc}",run.stdout)

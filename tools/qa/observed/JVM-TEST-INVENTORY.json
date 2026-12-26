@@ -362,6 +362,10 @@
     ],
     [
       "org.example.officeshell.recovery.NativeRecoveryIndexTest",
+      "invalidEpubPreflightCannotConsumeQuotaOrDiscardExistingRecovery"
+    ],
+    [
+      "org.example.officeshell.recovery.NativeRecoveryIndexTest",
       "refusesNonContentSourceAndBound"
     ],
     [
@@ -455,6 +459,14 @@
     [
       "org.example.officeshell.recovery.TabSessionManagerTest",
       "simultaneousExportAndSwitchWaitForVerifiedBytesAndRejectDiscardDuringTransition"
+    ],
+    [
+      "org.example.officeshell.recovery.TabSessionManagerTest",
+      "startupCancellationAndCorruptLayoutAreNotAnOwnershipBypass"
+    ],
+    [
+      "org.example.officeshell.recovery.TabSessionManagerTest",
+      "startupWaitsForOwnerWithoutForcingDirtySessionOrLosingVerifiedBytes"
     ],
     [
       "org.example.officeshell.recovery.TabSessionManagerTest",

@@ -163,7 +163,7 @@ finish(){
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
  format_report(){
   local heading="$1" status_label="$2" exit_label="$3"
-  printf '## %s\n\n- %s: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 117 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n' "$heading" "$status_label" "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker"
+  printf '## %s\n\n- %s: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 120 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n%s\n%s\n%s\n%s\n' "$heading" "$status_label" "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker"
   if [[ "$1" == "Synthetic Android QA" ]];then
    printf '%s\n' "- Pre-cleanup test exit status: $original_rc" "- Cleanup: $cleanup" "- Summary write: $summary_delivery"
   else
@@ -437,7 +437,7 @@ qa_substage gradle verify_jvm
 GRADLE_FAILURE=jvm_inventory
 qa_bounded 60 python3 tools/qa/verify-jvm-results.py app/build/test-results/testDebugUnitTest tools/qa/observed/JVM-TEST-INVENTORY.json >>"$LOG" 2>&1
 GRADLE_FAILURE=not_applicable
-PASSED_JVM=117
+PASSED_JVM=120
 GRADLE_SUBSTAGE=runner_gradle
 qa_substage gradle runner_gradle
 checked_gradle -p qa/standard-junit "${GFLAGS[@]}" :app:assembleRelease
@@ -650,6 +650,6 @@ if [[ "$DOCX_RC" != 0 ]];then
 fi
 PHASE=complete
 qa_phase complete
-[[ "$PASSED_DOCX" == 3 && "$PASSED_INDEPENDENT" == 1 && "$PASSED_SAF" == 6 ]]
+[[ "$PASSED_JVM" == 120 && "$PASSED_DOCX" == 3 && "$PASSED_INDEPENDENT" == 1 && "$PASSED_SAF" == 6 ]]
 qa_budget_check
 STATUS=PASS

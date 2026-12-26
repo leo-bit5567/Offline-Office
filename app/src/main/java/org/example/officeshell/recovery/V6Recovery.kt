@@ -26,10 +26,18 @@ class V6Recovery(private val root: File) {
                 }
             })
 
+    private fun validateEpub(bytes:ByteArray){
+        EpubSession.load(bytes.inputStream(),checks).use { /* actual parser validates structural safety */ }
+    }
+    /** Preflight a NEW indexed EPUB before any persistent document directory
+     * is allocated. The normal RecoveryStore byte checks/validation remain
+     * authoritative for original publication, snapshots and restore. */
+    internal fun prepareNewEpub(original:ByteArray):ByteArray {
+        require(original.size<=EpubSession.LIMIT){"Snapshot exceeds recovery limit"}
+        return original.copyOf().also(::validateEpub)
+    }
     fun openEpub(id:String,original:ByteArray?) =
-        RecoveryStore(sessions,4*1024*1024).open(id,original) { bytes ->
-            EpubSession.load(bytes.inputStream(),checks).use { /* actual parser validates structural safety */ }
-        }
+        RecoveryStore(sessions,EpubSession.LIMIT).open(id,original,::validateEpub)
 
     private fun <T> temp(extension:String,bytes:ByteArray,use:(File)->T):T {
         val file=File.createTempFile("validate-",".$extension",checks)

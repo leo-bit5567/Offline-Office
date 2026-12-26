@@ -92,7 +92,7 @@ esac
             (work/"docx-summary.json").write_text(json.dumps(v.diagnose(raw,3,v.DOCX)))
             (work/"docx-ax-summary.json").write_text(json.dumps(cap.interpret(wire().encode(),scope)))
             (work/"raw-secret").write_text("PRIVATE_DO_NOT_EMIT")
-            env=dict(os.environ,HERE=str(HERE),WORK=str(work),ADB="",EMU_PID="",PHASE="visible_docx" if exitcode else "complete",STATUS=status,ACCEL="1",PASSED_JVM="117",PASSED_DOCX=str(passed),PASSED_SAF="0" if exitcode else "6",PASSED_INDEPENDENT="0" if exitcode else "1",DOCX_COMMAND="OK",DOCX_PARSER="REFUSED" if exitcode else "PASS",SAF_COMMAND="not_run",SAF_PARSER="not_run",SUMMARY_PATH="")
+            env=dict(os.environ,HERE=str(HERE),WORK=str(work),ADB="",EMU_PID="",PHASE="visible_docx" if exitcode else "complete",STATUS=status,ACCEL="1",PASSED_JVM="120",PASSED_DOCX=str(passed),PASSED_SAF="0" if exitcode else "6",PASSED_INDEPENDENT="0" if exitcode else "1",DOCX_COMMAND="OK",DOCX_PARSER="REFUSED" if exitcode else "PASS",SAF_COMMAND="not_run",SAF_PARSER="not_run",SUMMARY_PATH="")
             p=subprocess.run(["bash","-c","set -uo pipefail\nexec 3>&1\n"+fn+"trap finish EXIT\nexit "+str(exitcode)],env=env,capture_output=True,text=True)
             self.assertEqual(p.returncode,exitcode);self.assertIn("INITIAL / OBSERVED",p.stdout);self.assertIn("Outcome: "+status,p.stdout);self.assertNotIn("PRIVATE_DO_NOT_EMIT",p.stdout+p.stderr);self.assertFalse(work.exists())
 if __name__=="__main__":unittest.main()

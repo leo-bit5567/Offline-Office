@@ -158,9 +158,9 @@ class Gate:
                 self.pause(2)
         self.fail('readiness', reason)
 
-    def command(self, stage, *args, empty=True):
+    def command(self, stage, *args, empty=True, attempts=ATTEMPTS):
         self.mark(stage, 'pending')
-        for attempt in range(ATTEMPTS):
+        for attempt in range(attempts):
             # Recheck exact emulator identity before every action/retry.
             if not self.identity():
                 self.fail(stage, 'verification_failed')
@@ -178,7 +178,7 @@ class Gate:
                 transient = True
             if stage == 'airplane_enable':
                 transient = False
-            if not transient or attempt + 1 == ATTEMPTS:
+            if not transient or attempt + 1 == attempts:
                 self.fail(stage, 'timeout' if reply.code == 124 else 'command_failed')
             self.pause(2)
         self.fail(stage, 'command_failed')
@@ -445,6 +445,11 @@ class Gate:
         last_failed = None
         seen_failures = set()
         sole_nonzero = 0
+        # Only this initial startup path may repeat the pair. Never replay
+        # during WebView re-verification, after any successful read, or after
+        # any ambiguous, unsupported, or unsuccessful probe.
+        reassert_allowed = allow_airplane
+        on_streak = 0
         for attempt in range(OFFLINE_ATTEMPTS):
             identity = self.identity_detail()
             if identity != 'verified':
@@ -466,10 +471,28 @@ class Gate:
                           sim_topology=self.sim_detail(sim))
             if all(value == ('setting_nonzero' if k == 'mobile_setting' else 'verified') for k,value in checks.items()):
                 sole_nonzero += 1
-            # Exactly the existing readback predicates, now named individually.
-            # Two consecutive valid observations are still mandatory; never
-            # retry with settings writes or change SIM/profile settings.
-            if all(value == 'verified' for value in checks.values()):
+            # Exact existing success predicates; two consecutive valid
+            # observations are still mandatory. AOSP API35 svc.sh uses
+            # set-wifi-enabled disabled / phone data disable. The shell
+            # handlers discard the service boolean, and enable/disable can
+            # be queued before the real Wi-Fi/telephony state changes. Only
+            # the documented, coherent ON state (WIFI_ENABLED=1, MOBILE_DATA=1)
+            # may authorize one bounded replay; a nonzero/unknown setting
+            # by itself is not evidence for this path.
+            # A status/setting contradiction is an incoherent observation,
+            # even if each field independently looks documented. Permanently
+            # disqualify replay rather than treating it as transition evidence.
+            wifi_pair = (checks['wifi_status'], tuple(wifi_on.out.splitlines()))
+            known = (self.clean(wifi_on) and wifi_pair in (('enabled', ('1',)), ('verified', ('0',)))
+                     and self.clean(data) and data.out.splitlines() in (['0'], ['1'])
+                     and checks['sim_topology'] == 'verified')
+            all_on = (known and checks['wifi_status'] == 'enabled'
+                      and wifi_on.out.splitlines() == ['1'] and data.out.splitlines() == ['1'])
+            good = all(value == 'verified' for value in checks.values())
+            if not known or good:
+                reassert_allowed = False
+            on_streak = on_streak + 1 if reassert_allowed and all_on else 0
+            if good:
                 consecutive += 1
                 if consecutive == 2:
                     return
@@ -484,6 +507,17 @@ class Gate:
                 reason = 'command_failed'
             else:
                 reason = 'verification_failed'
+            # Leave at least two original poll slots to demonstrate
+            # convergence. Preserve the full observation history and budget;
+            # do not restart the poll, authorize airplane fallback, reinject
+            # unlock, write settings, or retry an unsuccessful replay command.
+            if reassert_allowed and on_streak == 2 and attempt + 2 < OFFLINE_ATTEMPTS:
+                reassert_allowed = False
+                # command() revalidates exact synthetic identity before EACH
+                # action; attempts=1 makes failure/timeout terminal.
+                self.command('wifi_disable', 'shell', 'svc', 'wifi', 'disable', attempts=1)
+                self.command('data_disable', 'shell', 'svc', 'data', 'disable', attempts=1)
+                self.mark('offline_verify', 'pending')
             if attempt + 1 < OFFLINE_ATTEMPTS:
                 self.pause(2)
         # No fallback for any other failed/unreadable/ambiguous sample. Do not

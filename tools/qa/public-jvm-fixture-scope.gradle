@@ -1,6 +1,6 @@
 // Public synthetic fixtures deliberately lack browser-generated candidate DOCX exports.
 // This init script excludes precisely two private browser-fixture-dependent tests, not other tests.
-// The external result parser requires the exact remaining 117 test IDs and no skipped/failed tests.
+// The external result parser requires the exact remaining 120 test IDs and no skipped/failed tests.
 allprojects {
     if (path == ':app') {
         tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {

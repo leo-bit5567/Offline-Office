@@ -80,8 +80,12 @@ class NativeRecoveryIndex(private val root:File, private val maxSessions:Int=16)
         require(name.length in 1..255 && sourceUri.length <= 2048 && (sourceUri.isEmpty() || sourceUri.startsWith("content://")) && sourceUri.toByteArray().size <= 4096)
         // Count even orphan directories from a failed index commit so disk usage stays bounded.
         require((File(root,"documents").listFiles()?.count{it.isDirectory} ?: 0)<maxSessions){"Recovery session limit ($maxSessions) reached; close/clean old private sessions after verified export"}
+        // Invalid new EPUBs must not consume persistent recovery quota. The
+        // preflight is bounded, under the existing index lock, and does not
+        // inspect/delete any prior document directory or change orphan accounting.
+        val prepared=if(kind==Kind.EPUB)v6.prepareNewEpub(original) else original
         val e=Entry(UUID.randomUUID().toString(),name,kind,sourceUri)
-        val session=open(e,original)
+        val session=open(e,prepared)
         try {save(e);Opened(e,session,session.restore())}
         catch(ex:Exception){session.close();throw ex}
     }

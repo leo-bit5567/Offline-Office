@@ -2,6 +2,7 @@ package org.example.officeshell.recovery
 
 import java.io.*
 import java.nio.channels.FileChannel
+import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardOpenOption.READ
@@ -23,6 +24,39 @@ class TabSessionManager(
     private val onState:(State)->Unit = {},
     private val executor:ExecutorService=Executors.newSingleThreadExecutor()
 ) {
+    /** Only actual contention on the manager owner lock is retryable. A
+     * corrupt index/layout, disk error, or unrelated session lock failure is not. */
+    class OwnerUnavailableException internal constructor(cause:Throwable?=null):IOException("Another tab manager owns recovery",cause)
+
+    companion object {
+        /** Called off the UI thread during host startup only. The old manager
+         * retains ownership until its ordinary teardown completes. No lock is
+         * forcibly released and no existing recovery is removed. A host that
+         * dies while waiting stops trying; if destruction races successful
+         * acquisition, the caller must release the returned manager. */
+        fun acquireForHost(root:File,dispatchEditor:(()->Unit)->Unit,
+            createEditor:(NativeRecoveryIndex.Opened,(Result<HotEditor>)->Unit)->Unit,
+            onState:(State)->Unit,hostAlive:()->Boolean,waitMillis:Long=5000L):TabSessionManager? {
+            require(waitMillis in 0..5000)
+            val deadline=System.nanoTime()+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(waitMillis)
+            var last:OwnerUnavailableException?=null
+            while(hostAlive()) {
+                if(Thread.currentThread().isInterrupted)throw InterruptedException("Host startup interrupted")
+                if(last!=null && deadline-System.nanoTime()<=0L)throw last
+                try{return TabSessionManager(root,dispatchEditor,createEditor,onState)}
+                catch(e:OwnerUnavailableException){
+                    last=e
+                    if(!hostAlive())return null
+                    val remaining=deadline-System.nanoTime()
+                    if(remaining<=0L)throw e
+                    // Sleep at most the remaining time, off the UI thread;
+                    // interruption propagates rather than acquiring after cancellation.
+                    java.util.concurrent.TimeUnit.NANOSECONDS.sleep(minOf(remaining,50_000_000L))
+                }
+            }
+            return null
+        }
+    }
     interface HotEditor {
         fun park(done:(Result<Unit>)->Unit)
         /** Call after successful park only: destroys view/engine, not private recovery. */
@@ -51,8 +85,10 @@ class TabSessionManager(
     init {
         check(root.mkdirs() || root.isDirectory)
         managerLockFile=RandomAccessFile(File(root,"tabs-owner.lock"),"rw")
-        managerLock=try {managerLockFile.channel.tryLock() ?: throw IOException("Another tab manager owns recovery")}
-                    catch(e:Exception){managerLockFile.close();throw e}
+        managerLock=try {
+            try {managerLockFile.channel.tryLock() ?: throw OwnerUnavailableException()}
+            catch(e:OverlappingFileLockException){throw OwnerUnavailableException(e)}
+        }catch(e:Exception){managerLockFile.close();throw e}
         try{
             refresh()
             layout=if(layoutFile.exists())readLayout() else Layout(entries.keys.toList(),entries.keys.firstOrNull())

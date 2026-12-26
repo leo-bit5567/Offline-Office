@@ -13,7 +13,7 @@ class Tests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.root=pathlib.Path(self.temp.name)
         self.work=self.root/"private";self.work.mkdir();(self.work/"private-log").write_text("PRIVATE_ADB_DATA")
         self.summary=self.root/"summary"
-        self.env=dict(os.environ,HERE=str(HERE),WORK=str(self.work),ADB="",EMU_PID="",PHASE="complete",STATUS="PASS",ACCEL="1",DISPLAY_PROFILE="verified",GRADLE_SUBSTAGE="complete",GRADLE_FAILURE="not_applicable",PASSED_JVM="117",PASSED_DOCX="3",PASSED_SAF="6",PASSED_INDEPENDENT="1",DOCX_COMMAND="OK",DOCX_PARSER="PASS",SAF_COMMAND="OK",SAF_PARSER="PASS",SUMMARY_PATH=str(self.summary))
+        self.env=dict(os.environ,HERE=str(HERE),WORK=str(self.work),ADB="",EMU_PID="",PHASE="complete",STATUS="PASS",ACCEL="1",DISPLAY_PROFILE="verified",GRADLE_SUBSTAGE="complete",GRADLE_FAILURE="not_applicable",PASSED_JVM="120",PASSED_DOCX="3",PASSED_SAF="6",PASSED_INDEPENDENT="1",DOCX_COMMAND="OK",DOCX_PARSER="PASS",SAF_COMMAND="OK",SAF_PARSER="PASS",SUMMARY_PATH=str(self.summary))
     def tearDown(self):self.temp.cleanup()
     def run_finish(self,code="exit 0",env=None):
         return subprocess.run(["bash","-c",shell_prefix()+code+"\n"],env=env or self.env,capture_output=True,text=True,timeout=35)
@@ -40,7 +40,7 @@ class Tests(unittest.TestCase):
         result=self.run_finish(env=self.fake_timeout_refusal());self.assertEqual(result.returncode,1)
         terminal=self.terminal(result);self.assertIn("- Provisional result: PASS",result.stdout)
         self.assertIn("- Outcome: CLEANUP_INCOMPLETE",terminal);self.assertIn("- Exit status: 1",terminal);self.assertIn("- Pre-cleanup test exit status: 0",terminal)
-        self.assertIn("- Cleanup: incomplete",terminal);self.assertIn("- Public JVM tests passed: 117 / 117",terminal);self.assertIn("- DOCX tests passed: 3 / 3",terminal)
+        self.assertIn("- Cleanup: incomplete",terminal);self.assertIn("- Public JVM tests passed: 120 / 120",terminal);self.assertIn("- DOCX tests passed: 3 / 3",terminal)
         self.assertNotIn("PRIVATE_TIMEOUT",result.stdout+result.stderr);self.assertTrue(self.work.exists())
     def test_cleanup_incomplete_preserves_nonzero(self):
         result=self.run_finish("STATUS=FAILED;exit 20",self.fake_timeout_refusal());self.assertEqual(result.returncode,20)

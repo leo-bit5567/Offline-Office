@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Check exact public JVM test inventory, no false green if a class/test was skipped."""
-import json,sys,xml.etree.ElementTree as ET
+import hashlib,json,sys,xml.etree.ElementTree as ET
 from pathlib import Path
 
 def verify(directory,inventory):
-    d=json.loads(inventory.read_text())
+    # The exact 120 reviewed names match the native lane's independently
+    # approved recovery delta; neither count alone nor a substituted name is evidence.
+    if not inventory.is_file() or inventory.is_symlink():raise ValueError("wrong reviewed inventory")
+    raw=inventory.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!="08dbf895a173dabcfe8af678192f8048b5190c9fda2fdd450e5024a26cc4ec1c":raise ValueError("wrong reviewed inventory")
+    d=json.loads(raw)
     expected={tuple(t) for t in d["expected"]}
     omitted={tuple(t) for t in d["omitted_browser_fixture_tests"]}
-    if len(expected)!=117 or len(omitted)!=2 or expected & omitted:raise ValueError("wrong reviewed inventory")
+    if len(d["expected"])!=120 or len(expected)!=120 or len(d["omitted_browser_fixture_tests"])!=2 or len(omitted)!=2 or expected & omitted:raise ValueError("wrong reviewed inventory")
     found=set()
     files=list(directory.glob("TEST-*.xml"))
     if not files:raise ValueError("no test evidence")

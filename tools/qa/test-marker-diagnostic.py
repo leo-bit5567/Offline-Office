@@ -337,7 +337,7 @@ esac
         script=(HERE/"run-public-qa.sh").read_text();fn="finish(){"+script.split("finish(){",1)[1].split("\n}\ntrap finish EXIT",1)[0]+"\n}\n"
         w=self.root/"work";w.mkdir();(w/"docx-summary.json").write_text(json.dumps(v.diagnose(fixture.good(v.DOCX),3,v.DOCX)))
         (w/"docx-marker-summary.json").write_text(json.dumps(cap.interpret(full().encode(),3,3)));(w/"raw").write_text("PRIVATE_DATA")
-        env=dict(os.environ,HERE=str(HERE),WORK=str(w),ADB="",EMU_PID="",PHASE="complete",STATUS="PASS",ACCEL="1",PASSED_JVM="117",PASSED_DOCX="3",PASSED_SAF="6",PASSED_INDEPENDENT="1",DOCX_COMMAND="OK",DOCX_PARSER="PASS",SAF_COMMAND="OK",SAF_PARSER="PASS",SUMMARY_PATH="")
+        env=dict(os.environ,HERE=str(HERE),WORK=str(w),ADB="",EMU_PID="",PHASE="complete",STATUS="PASS",ACCEL="1",PASSED_JVM="120",PASSED_DOCX="3",PASSED_SAF="6",PASSED_INDEPENDENT="1",DOCX_COMMAND="OK",DOCX_PARSER="PASS",SAF_COMMAND="OK",SAF_PARSER="PASS",SUMMARY_PATH="")
         run=subprocess.run(["bash","-c","set -uo pipefail\nexec 3>&1\n"+fn+"trap finish EXIT\nexit 0"],env=env,capture_output=True,text=True)
         self.assertEqual(run.returncode,0);self.assertIn("DOCX marker locator attempts (diagnostic only): OBSERVED",run.stdout);self.assertNotIn("PRIVATE_DATA",run.stdout+run.stderr);self.assertFalse(w.exists())
 if __name__=="__main__":unittest.main()
