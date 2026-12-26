@@ -1,4 +1,5 @@
 name: Public Android synthetic QA (manual only)
+run-name: Public Android synthetic QA / ${{ inputs.cohort }} / ${{ inputs.reviewed_commit }}
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +16,14 @@ on:
         required: true
         default: "NO"
         type: string
+      cohort:
+        description: "FULL original proof or separate fresh-AVD supplemental semantic proof"
+        required: true
+        default: FULL
+        type: choice
+        options:
+          - FULL
+          - DOCX_SEMANTIC
 permissions:
   contents: read
 concurrency:
@@ -31,12 +40,14 @@ jobs:
           REQUESTED_COMMIT: ${{ inputs.reviewed_commit }}
           ACKNOWLEDGMENT: ${{ inputs.acknowledgment }}
           REVIEW_LOCK_SHA: ${{ inputs.review_lock_sha256 }}
+          COHORT: ${{ inputs.cohort }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$ACKNOWLEDGMENT" == SYNTHETIC-QA-ONLY-FREE-RUNNER ]]
           [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$REQUESTED_COMMIT" == "$GITHUB_SHA" ]]
           [[ "$REVIEW_LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$COHORT" == FULL || "$COHORT" == DOCX_SEMANTIC ]]
       - name: Checkout exact dispatched source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -50,5 +61,6 @@ jobs:
           REQUESTED_COMMIT: ${{ inputs.reviewed_commit }}
           ACKNOWLEDGMENT: ${{ inputs.acknowledgment }}
           REVIEW_LOCK_SHA: ${{ inputs.review_lock_sha256 }}
+          COHORT: ${{ inputs.cohort }}
         shell: bash
-        run: bash tools/qa/run-public-qa.sh "$REQUESTED_COMMIT" "$ACKNOWLEDGMENT" "$REVIEW_LOCK_SHA"
+        run: bash tools/qa/run-public-qa.sh "$REQUESTED_COMMIT" "$ACKNOWLEDGMENT" "$REVIEW_LOCK_SHA" "$COHORT"

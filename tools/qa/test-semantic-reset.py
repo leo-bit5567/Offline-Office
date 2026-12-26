@@ -162,7 +162,7 @@ class ResetTests(unittest.TestCase):
                 self.assertEqual(r.report(d/'semantic-snapshot-result.txt',d/'semantic-reset-result.txt'),'- Supplemental semantic reset diagnostics: snapshot refused snapshot/guest_boot; reset refused reset_origin/origin_file')
                 self.assertFalse((d/'log').exists())
     def test_semantic_runner_fixed_case_real_parser(self):
-        script=(HERE/'run-public-qa.sh').read_text();fn='run_semantic_runtime(){'+script.split('run_semantic_runtime(){',1)[1].split('\n}\nprepare_saf_group',1)[0]+'\n}\n';k=fx.v.SEMANTIC
+        script=(HERE/'run-public-qa.sh').read_text();fn='run_semantic_runtime(){'+script.split('run_semantic_runtime(){',1)[1].split('\n}\n# The existing full proof remains mandatory',1)[0]+'\n}\n';k=fx.v.SEMANTIC
         raw=fx.good(k);n=next(iter(fx.v.EXPECTED[k]))
         fake='''qa_bounded(){ shift; if [[ "$1" == /fake/adb ]];then [[ "$4" == shell && "$5" == am && "$6" == instrument && "${11}" == qa.officeshell.labqa.DocxSemanticRoundTripTest ]];printf 'instrument\\n' >>"$WORK/actions";cat "$WORK/raw";return "$FAKE_RC";fi; "$@"; }\n'''
         for text,rc,want in ((raw,0,1),(raw,124,0),(raw.replace('office_event=PASS','office_event=UNKNOWN'),0,0),(fx.good(fx.v.DOCX),0,0),(fx.case(k,n,'SEMANTIC_REPLACE_ONCE','SEMANTIC_ACTION_REJECTED')+'FAILURES!!!\nINSTRUMENTATION_CODE: -1\n',0,0)):

@@ -38,6 +38,8 @@ class Static(unittest.TestCase):
         self.assertEqual(list(w["on"]),["workflow_dispatch"])
         self.assertEqual(w["permissions"],{"contents":"read"})
         self.assertEqual(w["on"]["workflow_dispatch"]["inputs"]["acknowledgment"]["default"],"NO")
+        cohort=w["on"]["workflow_dispatch"]["inputs"]["cohort"]
+        self.assertEqual((cohort["type"],cohort["required"],cohort["default"],cohort["options"]),("choice","true","FULL",["FULL","DOCX_SEMANTIC"]))
         self.assertEqual(w["jobs"]["qa"]["runs-on"],"ubuntu-24.04")
         self.assertEqual(w["concurrency"]["cancel-in-progress"],"false")
         self.assertIn("repository.private == false",w["jobs"]["qa"]["if"])

@@ -8,6 +8,9 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 COMMIT="${1:?reviewed 40-character commit required}"
 ACK="${2:?explicit acknowledgment required}"
 LOCK_SHA="${3:?reviewed lock SHA256 required}"
+COHORT="${4-FULL}"
+[[ $# == 3 || $# == 4 ]]
+[[ "$COHORT" == FULL || "$COHORT" == DOCX_SEMANTIC ]]
 PHASE=review
 STATUS=BLOCKED
 WORK=""
@@ -81,6 +84,7 @@ qa_phase(){
  # ignored, never used to override actual PHASE or the release gate.
  case "$CHECKPOINT_PHASE:$1" in
   :review|review:kvm_preflight|kvm_preflight:provider_sdk_license|provider_sdk_license:source_copy|source_copy:verified_web_tools|verified_web_tools:fixture_generation|fixture_generation:web_asset_build|web_asset_build:deckcraft_build|deckcraft_build:pdf_build|pdf_build:stage_assets|stage_assets:android_build_tools|android_build_tools:gradle_build|gradle_build:sign_disposable|sign_disposable:emulator_tools|emulator_tools:emulator_boot|emulator_boot:emulator_display_profile|emulator_display_profile:emulator_boot|emulator_display_profile:emulator_postboot|emulator_postboot:install|install:visible_docx|visible_docx:independent_export|visible_docx:saf_initialization|independent_export:saf_initialization|saf_initialization:saf_faults|saf_faults:semantic_initialization|semantic_initialization:semantic_runtime|semantic_runtime:semantic_independent_export|semantic_independent_export:docx_failure_saf_completed|semantic_independent_export:complete) ;;
+  install:semantic_runtime) [[ "${COHORT:-FULL}" == DOCX_SEMANTIC ]] || return 0;;
   *) return 0;;
  esac
  qa_close_substage
@@ -175,8 +179,12 @@ finish(){
  case "${DISPLAY_PROFILE:-not_run}" in not_run|prepare_failed|prepared|verify_failed|verified)display_profile="${DISPLAY_PROFILE:-not_run}";;esac
  format_report(){
   local heading="$1" status_label="$2" exit_label="$3"
+  if [[ "${COHORT:-FULL}" == DOCX_SEMANTIC ]];then
+   printf '## %s\n\n- %s: %s\n- Cohort: DOCX_SEMANTIC (fresh AVD; supplemental proof only)\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 125 (2 browser-fixture tests outside scope)\n- Original mandatory DOCX pointer gate: NOT RUN\n- SAF faults: NOT RUN\n- Original pointer independent package gate: NOT RUN\n- Supplemental DOCX semantic tests passed: %s / 1\n- Supplemental independent DOCX package verification: %s\n%s\n- Separate semantic evidence cannot satisfy the original mandatory DOCX pointer/SAF release gate.\n' "$heading" "$status_label" "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "${PASSED_SEMANTIC:-0}" "${PASSED_SEMANTIC_INDEPENDENT:-0}" "$runtime_semantic"
+  else
   printf '## %s\n\n- %s: %s\n- Stage: %s\n- DeckCraft substage: %s\n- Gradle substage: %s\n- Gradle failure category: %s\n%s\n- %s: %s\n- Hardware acceleration verified: %s\n- Synthetic display profile: %s\n%s\n- Public JVM tests passed: %s / 125 (2 browser-fixture tests outside scope)\n- DOCX tests passed: %s / 3\n- SAF tests passed: %s / 6\n- Independent synthetic package verification: %s\n- Supplemental DOCX semantic tests passed: %s / 1\n- Supplemental independent DOCX package verification: %s\n%s\n%s\n%s\n%s\n%s\n' "$heading" "$status_label" "$STATUS" "$PHASE" "$deck_stage" "$gradle_stage" "$gradle_category" "$gradle_detail" "$exit_label" "$rc" "$ACCEL" "$display_profile" "$postboot" "$PASSED_JVM" "$PASSED_DOCX" "$PASSED_SAF" "$PASSED_INDEPENDENT" "${PASSED_SEMANTIC:-0}" "${PASSED_SEMANTIC_INDEPENDENT:-0}" "$runtime_docx" "$runtime_saf" "$runtime_ax" "$runtime_marker" "$runtime_semantic"
   printf '%s\n' "$runtime_reset"
+  fi
   if [[ "$1" == "Synthetic Android QA" ]];then
    printf '%s\n' "- Pre-cleanup test exit status: $original_rc" "- Cleanup: $cleanup" "- Summary write: $summary_delivery"
   else
@@ -283,9 +291,20 @@ qa_phase review
 # This script only executes on the specified standard public runner, after a manual dispatch.
 # Local reviewers may run preflight.py and the static tests without creating a VM.
 [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REPOSITORY:-}" == leo-bit5567/Offline-Office && ( "${GITHUB_REF:-}" == refs/heads/main || "${GITHUB_REF:-}" == refs/heads/qa/integrated-runtime ) && "${GITHUB_SHA:-}" == "$COMMIT" && "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]]
-python3 - "$GITHUB_EVENT_PATH" 3>&- <<'PY'
+# The new supplemental-only option is scoped to the exact registered workflow
+# on its reviewed branch. Legacy FULL retains its pre-existing ref check.
+if [[ "$COHORT" == DOCX_SEMANTIC ]];then
+ [[ "$GITHUB_REF" == refs/heads/qa/integrated-runtime && "${GITHUB_WORKFLOW_REF:-}" == leo-bit5567/Offline-Office/.github/workflows/public-android-qa.yml@refs/heads/qa/integrated-runtime ]]
+fi
+python3 - "$GITHUB_EVENT_PATH" "$COHORT" "$COMMIT" "$ACK" "$LOCK_SHA" 3>&- <<'PY'
 import json,sys
 e=json.load(open(sys.argv[1]));assert e["repository"]["private"] is False
+cohort=sys.argv[2];inputs=e.get("inputs",{})
+if cohort=="FULL":
+    # Preserve legacy schema1 dispatch and the new workflow default FULL.
+    assert isinstance(inputs,dict) and inputs.get("cohort","FULL")=="FULL"
+else:
+    assert cohort=="DOCX_SEMANTIC" and inputs=={"reviewed_commit":sys.argv[3],"acknowledgment":sys.argv[4],"review_lock_sha256":sys.argv[5],"cohort":"DOCX_SEMANTIC"}
 PY
 [[ "$ACK" == SYNTHETIC-QA-ONLY-FREE-RUNNER && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$LOCK_SHA" =~ ^[0-9a-f]{64}$ ]]
 # Missing review lock, missing reviewed sources, or pending DeckCraft/SAF/a11y integration stops here.
@@ -568,7 +587,9 @@ qa_bounded 120 "$ADB" -s emulator-5554 install "$TEST" >>"$LOG" 2>&1
 # Optional capture for the supplemental reset only. Failure never relaxes or
 # blocks the original strict pointer and SAF gates; the supplemental reset
 # will refuse absent/unverifiable identity after those gates have completed.
+if [[ "$COHORT" == FULL ]];then
 qa_bounded 60 python3 tools/qa/reset-semantic-install.py snapshot "$ADB" "$WORK" "$EMU_PID" "$APP_SHA" "$TEST_SHA" >"$WORK/semantic-snapshot-result.txt" 2>&1 || true
+fi
 # Retain the exact 480-second time limit. Even a nonzero adb/timeout exit gets a
 # bounded diagnostic parse before the failing return; no raw output leaves WORK.
 # Only the already installed, exact synthetic QA packages on the disposable AVD.
@@ -593,6 +614,34 @@ run_semantic_runtime(){
  if [[ "$command_rc" != 0 ]];then PASSED_SEMANTIC=0;return "$command_rc";fi
  return "$parser_rc"
 }
+# The existing full proof remains mandatory for release. This distinct cohort
+# runs the exact supplemental test on the already verified fresh installation,
+# never repeating pointer/SAF or the previously failed reinstall operation.
+if [[ "$COHORT" == DOCX_SEMANTIC ]];then
+ [[ "$PASSED_DOCX" == 0 && "$PASSED_SAF" == 0 && "$PASSED_INDEPENDENT" == 0 ]]
+ [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
+ PHASE=semantic_runtime
+ qa_phase semantic_runtime
+ run_semantic_runtime
+ [[ "$PASSED_SEMANTIC" == 1 ]]
+ PHASE=semantic_independent_export
+ qa_phase semantic_independent_export
+ qa_substage export pull
+ [[ ! -e "$WORK/semantic-edited-output.docx" && ! -L "$WORK/semantic-edited-output.docx" ]]
+ qa_bounded 120 "$ADB" -s emulator-5554 pull /sdcard/Android/data/org.example.officeshell.office.qa/files/qa-junit-results/semantic-edited-output.docx "$WORK/semantic-edited-output.docx" >>"$LOG" 2>&1
+ [[ -f "$WORK/semantic-edited-output.docx" && ! -L "$WORK/semantic-edited-output.docx" && "$(stat -c %h -- "$WORK/semantic-edited-output.docx" 3>&-)" == 1 && "$(stat -c %s -- "$WORK/semantic-edited-output.docx" 3>&-)" -gt 0 && "$(stat -c %s -- "$WORK/semantic-edited-output.docx" 3>&-)" -le 2097152 ]]
+ [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
+ qa_substage export verify
+ qa_bounded 120 "$PY" tools/qa/verify-docx-export.py "$FIXTURE" "$WORK/semantic-edited-output.docx" >>"$LOG" 2>&1
+ PASSED_SEMANTIC_INDEPENDENT=1
+ [[ "$(sha256sum "$FIXTURE" 3>&- |cut -d' ' -f1 3>&-)" == "$ORIGINAL_SHA" ]]
+ PHASE=complete
+ qa_phase complete
+ [[ "$PASSED_JVM" == 125 && "$PASSED_SEMANTIC" == 1 && "$PASSED_SEMANTIC_INDEPENDENT" == 1 && "$PASSED_DOCX" == 0 && "$PASSED_INDEPENDENT" == 0 && "$PASSED_SAF" == 0 ]]
+ qa_budget_check
+ STATUS=PASS
+ exit 0
+fi
 prepare_saf_group(){
  local pkg pids rc i absent state boot pid_err="$WORK/saf-pid-check.err"
  if ! state=$(qa_bounded 10 "$ADB" -s emulator-5554 get-state 2>>"$LOG");then return 1;fi
