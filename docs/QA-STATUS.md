@@ -32,6 +32,13 @@
   - [EPUB_IMAGE](https://github.com/leo-bit5567/Offline-Office/actions/runs/51988350978): **0/2**, both at `ORIGINAL_PIXELS` before certified replacement or wrong-dimension refusal round-trip. Independent package verification did not run. Specific identity, geometry or raster predicate is unknown; no actual image authoring claim.
   - FORMAT, NOTEBOOK_GEOMETRY and EPUB_IMAGE each passed postboot/offline two-read convergence. All four cleanup steps completed. The earlier native v6 7/7 result is still historical, not a pass for these four cohorts.
 
+- Native172 adaptive notebook layout and EPUB image reveal QA correction, [exact source abef4c94](https://github.com/leo-bit5567/Offline-Office/tree/abef4c94ac06ef418c41c34132ff00ca41ba96ea): four cohorts completed on 26 December, 20:54 UTC cutoff; each passed 172/172 named JVM tests, hardware acceleration and display checks, and cleanup.
+  - [NOTEBOOK](https://github.com/leo-bit5567/Offline-Office/actions/runs/51999985137): **2/2 Android cases passed** (ink/pages/reopen/export and import/edit/new copy), independent in-device ONB verification passed.
+  - [FORMAT](https://github.com/leo-bit5567/Offline-Office/actions/runs/51999994071): **5/5 Android cases passed**, independent host export verification passed (EPUB3 text edit/save/reopen, EPUB2/DRM refusal, scoped PDF edit/save/reopen, rotated PDF read-only, fake PDF refusal).
+  - [NOTEBOOK_GEOMETRY](https://github.com/leo-bit5567/Offline-Office/actions/runs/52000006796): signed canvas resource preflight verified. Offline safety check failed before instrumentation, with Wi-Fi still enabled and settings nonzero and no convergence. No rotation or erase case ran on this revision; independent package verification did not run. The adaptive landscape correction is host-verified only.
+  - [EPUB_IMAGE](https://github.com/leo-bit5567/Offline-Office/actions/runs/52000015523): **0/2** overall, both advanced past the original-image stage to `PICKER_ACTION`, then refused. No picker-action success, actual image substitution or wrong-dimension round-trip, or independent package verification. The exact failing predicate is unknown. NOTEBOOK, FORMAT and EPUB_IMAGE passed postboot/offline two-read convergence. These are synthetic, bounded checks, not physical-device or release clearance.
+  - **Existing baseline 7/7 independently verified on this exact source; supplemental geometry/image acceptance remains incomplete.** No weaker offline, image, source-ownership, or output-acceptance gates have been substituted.
+
 The original mandatory DOCX pointer test remains required; a supplemental semantic result cannot compensate for an original failure.
 
 ## Host-only evidence
