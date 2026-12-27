@@ -26,3 +26,7 @@ With the exact three repositories already checked out, run `python3 tools/pdfcra
 ## Synthetic Android acceptance source
 
 This checkpoint also preserves QA-only source for actual stock Files normal/unknown-size pipe document opening, fully delivered malformed ZIP refusal, deliberately signalled partial provider failure, and PDF painted fit-width/page-77/zoom witnesses. The QA-only instrumentation harness assembled strictly with 383/383 pinned artifacts. The host screenshot and result-parser controls passed 108/108 and 11/11 respectively. No Android instrumentation has been executed; a compiled harness and synthetic host controls do not establish application runtime correctness. No workflow, APK, fixture binary, private run plan or signing key is published by this checkpoint.
+
+## Pinned upstream notice supplement
+
+The PdfCraft upstream pin declares 26 source-license documents in LICENSES.toml. All 26 were fetched from that exact public Git revision and matched their SHA-256 values. The supplement also preserves the craft-image-codecs NOTICE, original LICENSES.toml and scope statement. A minified local x86_64 notice-only rebuild succeeded: 631/631 staged hashes and 609/609 packaged inputs matched, all previously existing APK payload entries were unchanged, and only the 29 new readable notice documents were added. No application code changed. These source notice files are included here; this is not a linked WASM dependency audit or binary redistribution clearance, and Android runtime acceptance remains unverified.

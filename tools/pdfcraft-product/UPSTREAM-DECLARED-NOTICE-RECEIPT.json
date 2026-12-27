@@ -1,0 +1,181 @@
+{
+  "source_pin": "b6b28cf021ec740acba11814c4b6a66a6d9f6ce6",
+  "declared_source_docs": 26,
+  "linked_dependency_closure_verified": false,
+  "files": [
+    {
+      "path": "upstream-declared/LICENSE-APACHE",
+      "source": "LICENSE-APACHE",
+      "bytes": 10174,
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "path": "upstream-declared/LICENSE-MIT",
+      "source": "LICENSE-MIT",
+      "bytes": 1100,
+      "sha256": "cd7032ea33b71427f188e34ffb4aee9d6868a57fd196037c5c8b2be03a2a0352"
+    },
+    {
+      "path": "upstream-declared/NOTICE",
+      "source": "NOTICE",
+      "bytes": 8130,
+      "sha256": "c0cd7347f4c596dc01ac7fdc4aca323b6ba97385eb399bc5dd40e460bacf247d"
+    },
+    {
+      "path": "upstream-declared/vendor/edit-session/LICENSE-MIT",
+      "source": "vendor/edit-session/LICENSE-MIT",
+      "bytes": 1067,
+      "sha256": "665a942f9317a358930b470ad522a22a58ff6c346db0395463ec84dd3e19d775"
+    },
+    {
+      "path": "upstream-declared/vendor/edit-session/LICENSE-APACHE",
+      "source": "vendor/edit-session/LICENSE-APACHE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "upstream-declared/assets/app-icon/LICENSE-document.txt",
+      "source": "assets/app-icon/LICENSE-document.txt",
+      "bytes": 1580,
+      "sha256": "64a3137e3d5cc41e5b78d2ad8dd9ddddd6588283f9f7b3128aa6a8a50852fb9a"
+    },
+    {
+      "path": "upstream-declared/assets/app-icon/LICENSE.txt",
+      "source": "assets/app-icon/LICENSE.txt",
+      "bytes": 555,
+      "sha256": "b768acafe6cbad8247eedf86b5b5381feefcd4ee0f8c7808b86811bc687cf37b"
+    },
+    {
+      "path": "upstream-declared/assets/fonts/OFL-DancingScript.txt",
+      "source": "assets/fonts/OFL-DancingScript.txt",
+      "bytes": 4443,
+      "sha256": "6f090277c00af96651ce6dbcc38ff1591047a3bffef486e80b6a32e8276a8201"
+    },
+    {
+      "path": "upstream-declared/assets/fonts/OFL-Inter.txt",
+      "source": "assets/fonts/OFL-Inter.txt",
+      "bytes": 4380,
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+    },
+    {
+      "path": "upstream-declared/assets/fonts/OFL-JetBrainsMono.txt",
+      "source": "assets/fonts/OFL-JetBrainsMono.txt",
+      "bytes": 4399,
+      "sha256": "a76abf002c49097d146e86740a3105a5d00450b1592e820a1109a8c5680cd697"
+    },
+    {
+      "path": "upstream-declared/assets/icons/LICENSE-freehand-highlighter.txt",
+      "source": "assets/icons/LICENSE-freehand-highlighter.txt",
+      "bytes": 6554,
+      "sha256": "83cba0ac883f6ef4866e457536bf58727a5702ebf6e7b407579e4f1863ca4c7d"
+    },
+    {
+      "path": "upstream-declared/assets/icons/LICENSE-lucide.txt",
+      "source": "assets/icons/LICENSE-lucide.txt",
+      "bytes": 3208,
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+    },
+    {
+      "path": "upstream-declared/docs/brand/LICENSE-brand.txt",
+      "source": "docs/brand/LICENSE-brand.txt",
+      "bytes": 2256,
+      "sha256": "0f33f48e7a96cd359d4e4e5b11424b13cebeb59cc70c77928186695e4173585c"
+    },
+    {
+      "path": "upstream-declared/licenses/CMap-LICENSE.txt",
+      "source": "licenses/CMap-LICENSE.txt",
+      "bytes": 1453,
+      "sha256": "742665db9c8e1bc72603c6d319ca3e90b83bd6d95202f0cd4ef11068a07a9c29"
+    },
+    {
+      "path": "upstream-declared/licenses/ICU4X-LICENSE.txt",
+      "source": "licenses/ICU4X-LICENSE.txt",
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    {
+      "path": "upstream-declared/licenses/egui-Hack-Regular.txt",
+      "source": "licenses/egui-Hack-Regular.txt",
+      "bytes": 3734,
+      "sha256": "47c0cccbeec7e8614548cc485588b28149e7874188df5f41b36efebcee285c87"
+    },
+    {
+      "path": "upstream-declared/licenses/egui-OFL.txt",
+      "source": "licenses/egui-OFL.txt",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    },
+    {
+      "path": "upstream-declared/licenses/egui-UFL.txt",
+      "source": "licenses/egui-UFL.txt",
+      "bytes": 4673,
+      "sha256": "2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002"
+    },
+    {
+      "path": "upstream-declared/licenses/egui-emoji-icon-font-mit-license.txt",
+      "source": "licenses/egui-emoji-icon-font-mit-license.txt",
+      "bytes": 1069,
+      "sha256": "b9d2c1d909aa149996fd4c91dcb92b2362a04431640c1d200959da94caf8cde1"
+    },
+    {
+      "path": "upstream-declared/licenses/prc-rs-LICENSE.txt",
+      "source": "licenses/prc-rs-LICENSE.txt",
+      "bytes": 1072,
+      "sha256": "ddb846513d92153d8fa16b18ed3e7c86953a582f0d2f49f02b29f1bd569dac58"
+    },
+    {
+      "path": "upstream-declared/licenses/pdf-backend/hayro-interpret/LICENSE-APACHE",
+      "source": "licenses/pdf-backend/hayro-interpret/LICENSE-APACHE",
+      "bytes": 10173,
+      "sha256": "0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9"
+    },
+    {
+      "path": "upstream-declared/licenses/pdf-backend/hayro-interpret/LICENSE-MIT",
+      "source": "licenses/pdf-backend/hayro-interpret/LICENSE-MIT",
+      "bytes": 1063,
+      "sha256": "51b50e6120c344dcc146bbd6375ca1c78e079d97c8bea76e67a53d6ff0efebac"
+    },
+    {
+      "path": "upstream-declared/licenses/pdf-backend/hayro-interpret/assets/CGATS_LICENSE.txt",
+      "source": "licenses/pdf-backend/hayro-interpret/assets/CGATS_LICENSE.txt",
+      "bytes": 6552,
+      "sha256": "469d87b5fa48f8aaf69e25f4fcac3a309c97dbb7d561b917638abdb640e004d9"
+    },
+    {
+      "path": "upstream-declared/licenses/pdf-backend/hayro-interpret/assets/LICENSE_FOXIT",
+      "source": "licenses/pdf-backend/hayro-interpret/assets/LICENSE_FOXIT",
+      "bytes": 1553,
+      "sha256": "b578cdd2345840ada550bd12519533812320d5f1d21cf4c1c7e1b1b0a31c98b7"
+    },
+    {
+      "path": "upstream-declared/licenses/pdf-backend/hayro-cmap/LICENSE.txt",
+      "source": "licenses/pdf-backend/hayro-cmap/LICENSE.txt",
+      "bytes": 1453,
+      "sha256": "742665db9c8e1bc72603c6d319ca3e90b83bd6d95202f0cd4ef11068a07a9c29"
+    },
+    {
+      "path": "upstream-declared/vendor/vello_common/LICENSE-MIT",
+      "source": "vendor/vello_common/LICENSE-MIT",
+      "bytes": 1057,
+      "sha256": "adf157330f722fe7cfd5964a2a6974eff851b718228c6735724a11706e6f4dec"
+    },
+    {
+      "path": "upstream-declared/LICENSES.toml",
+      "source": "LICENSES.toml",
+      "bytes": 10154,
+      "sha256": "f9e6150ee6de33e547231d203b2651d5972f0dc8a271e1ef5af220e912ca8919"
+    },
+    {
+      "path": "upstream-declared/vendor/craft-image-codecs/NOTICE",
+      "source": "vendor/craft-image-codecs/NOTICE",
+      "bytes": 5585,
+      "sha256": "40a0be32e35eb8cb495c82adde42bfcb5cfb39fef7ee6d9c277c30c2bec9c482"
+    },
+    {
+      "path": "upstream-declared/README-notice-scope.txt",
+      "source": "project-authored",
+      "bytes": 650,
+      "sha256": "64bae9e0a363227f3429135f3008d8ea1746295b3fe312a2bf40873a810a1bf2"
+    }
+  ]
+}
