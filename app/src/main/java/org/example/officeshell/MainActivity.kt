@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 private data class Active(val name: String, val source: Uri, val session: DocumentSession)
-private data class SaveSnapshot(val source:Uri, val bytes:ByteArray, val kind:OfficeKind?, val epub:Boolean=false,val pdf:Boolean=false,val revision:Long=0)
+private data class SaveSnapshot(val source:Uri, val bytes:ByteArray, val kind:OfficeKind?, val epub:Boolean=false,val pdf:Boolean=false,val revision:Long=0,val owner:DocumentSession?=null)
 
 @Composable
 private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
@@ -102,6 +102,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     val mainThread=remember{Handler(Looper.getMainLooper())}
     var pendingExternal by remember { mutableStateOf<IncomingOpen?>(null) }
     var saveSnapshot by remember { mutableStateOf<SaveSnapshot?>(null) }
+    var failedSaveSnapshot by remember { mutableStateOf<SaveSnapshot?>(null) }
     var docxController by remember { mutableStateOf<DocxController?>(null) }
     val currentActive by rememberUpdatedState(active)
     val currentManager by rememberUpdatedState(tabManager)
@@ -165,6 +166,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         pdfPrepared?.fill(0);pdfPrepared=null;pdfDraftDirty=false
         recoveryCoordinator=null;recoveryLabel=null
         active?.session?.close(); active=null; text="";editRevision=0L;exportedRevision=0L;textHistory.clear();undoAvailable=false; saveSnapshot?.bytes?.fill(0); saveSnapshot=null
+        failedSaveSnapshot?.bytes?.fill(0);failedSaveSnapshot=null
         message="Open a local text, EPUB, DOCX, XLSX or PPTX file."
     }
     fun createManagedEditor(opened:NativeRecoveryIndex.Opened,done:(Result<TabSessionManager.HotEditor>)->Unit){
@@ -280,26 +282,41 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
             finally{busy=false}
         }
     }
+    fun retainFailed(snapshot:SaveSnapshot){
+        if(failedSaveSnapshot !== snapshot) failedSaveSnapshot?.bytes?.fill(0)
+        failedSaveSnapshot=snapshot
+    }
     fun saveTo(uri:Uri?) {
-        val snapshot=saveSnapshot
+        val snapshot=saveSnapshot ?: return
         saveSnapshot=null
-        if(uri == null || snapshot == null) { snapshot?.bytes?.fill(0); return }
-        if(!ImportPolicy.acceptableUri(uri.scheme,uri.authority)){snapshot.bytes.fill(0);message="Invalid save destination; choose a local document provider.";return}
-        if(uri == snapshot.source) { snapshot.bytes.fill(0); message="Choose a new file, not the original source."; return }
+        // Cancel/refusal keeps the exact verified stage for another Save copy.
+        if(uri==null){retainFailed(snapshot);return}
+        if(active?.session!==snapshot.owner){snapshot.bytes.fill(0);message="Document changed; choose Save copy again.";return}
         busy=true
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    resolver.openOutputStream(uri,"wt")?.use { it.write(snapshot.bytes) } ?: error("Cannot write selected destination")
-                    EpubSession.Readback.verify(snapshot.bytes,resolver.openInputStream(uri) ?: error("Provider read grant unavailable for verification"))
+                val result=withContext(Dispatchers.IO){SafDocumentCopy.write(ctx.applicationContext,snapshot.source,uri,snapshot.bytes)}
+                if(result.status==SafCopyGate.Status.VERIFIED){
+                    val current=active
+                    if(current!=null && current.session===snapshot.owner){
+                        exportedRevision=maxOf(exportedRevision,snapshot.revision)
+                        if(current.session is TextSession && recoveryCoordinator==null) active=current.copy(session=current.session.copy(text=text))
+                        if(snapshot.epub)(current.session as? EpubSession)?.verifiedExport()
+                    }
+                    if(failedSaveSnapshot!==snapshot)failedSaveSnapshot?.bytes?.fill(0)
+                    failedSaveSnapshot=null;snapshot.bytes.fill(0)
+                    message=if(editRevision>exportedRevision)"Saved an earlier verified copy. Newer edits remain in the editor." else "Saved copy verified byte-for-byte. The original source was not modified."
+                }else {
+                    retainFailed(snapshot)
+                    message=SafCopyGate.failureMessage(result,snapshot.epub)
                 }
-                val current=active
-                if(current?.source==snapshot.source)exportedRevision=maxOf(exportedRevision,snapshot.revision)
-                if(current != null && snapshot.kind==null && current.session is TextSession && recoveryCoordinator==null) active=current.copy(session=current.session.copy(text=text))
-                if(snapshot.epub)(current?.session as? EpubSession)?.verifiedExport()
-                message=if(editRevision>exportedRevision)"Saved an earlier verified copy. Newer edits remain in the editor." else "Saved copy verified byte-for-byte. The original source was not modified."
-            } catch(e:Exception) { message=if(snapshot.epub) "Save not verified: ${e.message.orEmpty().take(160)}. Destination may be partial; private stage retained for retry until close." else "Save not verified: ${e.message.orEmpty().take(180)}. Original unchanged; working copy retained." }
-            finally { busy=false; snapshot.bytes.fill(0) }
+            }catch(e:kotlinx.coroutines.CancellationException){
+                // Cancellation is not verification; keep existing private checkpoint/stage.
+                retainFailed(snapshot);throw e
+            }catch(e:Exception){
+                retainFailed(snapshot)
+                message="Save not verified: provider operation failed. Destination may be partial; original unchanged; working copy retained."
+            }finally{busy=false}
         }
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let{u->open(u,explicitPicker=true)} }
@@ -313,7 +330,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
     val epubSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(EpubSession.MIME)) { saveTo(it) }
     fun saveEpub() {
         val selected=active ?: return; val book=selected.session as? EpubSession ?: return;val requestedRevision=editRevision;busy=true
-        scope.launch { try {val bytes=withContext(Dispatchers.IO){book.export()};if(active !== selected){bytes.fill(0);return@launch};saveSnapshot=SaveSnapshot(selected.source,bytes,null,true,revision=requestedRevision);epubSaver.launch("edited-${selected.name.substringBeforeLast('.')}.epub")}catch(e:Exception){saveSnapshot?.bytes?.fill(0);saveSnapshot=null;message="EPUB export rejected: ${e.message.orEmpty().take(200)}"}finally{busy=false} }
+        scope.launch { try {val bytes=withContext(Dispatchers.IO){book.export()};if(active !== selected){bytes.fill(0);return@launch};saveSnapshot=SaveSnapshot(selected.source,bytes,null,true,revision=requestedRevision,owner=selected.session);epubSaver.launch("edited-${selected.name.substringBeforeLast('.')}.epub")}catch(e:Exception){saveSnapshot?.bytes?.fill(0);saveSnapshot=null;message="EPUB export rejected: ${e.message.orEmpty().take(200)}"}finally{busy=false} }
     }
     fun fromDocx(data:String) {
         val selected=active ?: return
@@ -330,7 +347,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
                     result
                 }
                 if(active !== selected) { bytes.fill(0); return@launch }
-                saveSnapshot=SaveSnapshot(selected.source,bytes,kind,revision=requestedRevision)
+                saveSnapshot=SaveSnapshot(selected.source,bytes,kind,revision=requestedRevision,owner=selected.session)
                 val destination="edited-${selected.name.substringBeforeLast('.')}.${kind.extension}"
                 when(kind) { OfficeKind.DOCX -> docxSaver.launch(destination); OfficeKind.XLSX -> xlsxSaver.launch(destination); OfficeKind.PPTX -> pptxSaver.launch(destination); OfficeKind.ODT -> odtSaver.launch(destination); OfficeKind.ODS -> odsSaver.launch(destination) }
             } catch(e:Exception) { message="${kind.label} save blocked: ${e.message.orEmpty().take(240)}" }
@@ -354,6 +371,23 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
         if(dirty&&tabState?.hotId==null) { afterDiscard=action; confirmDiscard=true } else action()
     }
     fun saveCurrent() {
+        val retry=failedSaveSnapshot
+        val current=active
+        if(retry!=null && current!=null && retry.owner===current.session && retry.revision==editRevision){
+            failedSaveSnapshot=null;saveSnapshot=retry
+            val base=current.name.substringBeforeLast('.')
+            when{
+                retry.pdf->pdfSaver.launch("edited-$base.pdf")
+                retry.epub->epubSaver.launch("edited-$base.epub")
+                retry.kind==null->textSaver.launch(if(current.source==Uri.EMPTY)current.name else "edited-${current.name}")
+                else->{
+                    val destination="edited-$base.${retry.kind.extension}"
+                    when(retry.kind){OfficeKind.DOCX->docxSaver.launch(destination);OfficeKind.XLSX->xlsxSaver.launch(destination);OfficeKind.PPTX->pptxSaver.launch(destination);OfficeKind.ODT->odtSaver.launch(destination);OfficeKind.ODS->odsSaver.launch(destination)}
+                }
+            }
+            return
+        }
+        // Newer revision must be captured afresh; never silently export a stale failed copy.
         val coord=recoveryCoordinator
         if(coord!=null){
            val selected=active?:return
@@ -364,20 +398,20 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>) {
                 result.fold(onSuccess={restored->
                     val bytes=restored.bytes
                     when(val e=selected.session){
-                        is TextSession->{saveSnapshot=SaveSnapshot(selected.source,bytes,null,revision=requestedRevision);textSaver.launch(if(selected.source==Uri.EMPTY)selected.name else "edited-${selected.name}")}
-                        is EpubSession->{saveSnapshot=SaveSnapshot(selected.source,bytes,null,true,revision=requestedRevision);epubSaver.launch("edited-${selected.name.substringBeforeLast('.')}.epub")}
-                        is WebDocumentSession->{saveSnapshot=SaveSnapshot(selected.source,bytes,e.kind,revision=requestedRevision);val destination="edited-${selected.name.substringBeforeLast('.')}.${e.kind.extension}";when(e.kind){OfficeKind.DOCX->docxSaver.launch(destination);OfficeKind.XLSX->xlsxSaver.launch(destination);OfficeKind.PPTX->pptxSaver.launch(destination);OfficeKind.ODT->odtSaver.launch(destination);OfficeKind.ODS->odsSaver.launch(destination)}}
+                        is TextSession->{saveSnapshot=SaveSnapshot(selected.source,bytes,null,revision=requestedRevision,owner=selected.session);textSaver.launch(if(selected.source==Uri.EMPTY)selected.name else "edited-${selected.name}")}
+                        is EpubSession->{saveSnapshot=SaveSnapshot(selected.source,bytes,null,true,revision=requestedRevision,owner=selected.session);epubSaver.launch("edited-${selected.name.substringBeforeLast('.')}.epub")}
+                        is WebDocumentSession->{saveSnapshot=SaveSnapshot(selected.source,bytes,e.kind,revision=requestedRevision,owner=selected.session);val destination="edited-${selected.name.substringBeforeLast('.')}.${e.kind.extension}";when(e.kind){OfficeKind.DOCX->docxSaver.launch(destination);OfficeKind.XLSX->xlsxSaver.launch(destination);OfficeKind.PPTX->pptxSaver.launch(destination);OfficeKind.ODT->odtSaver.launch(destination);OfficeKind.ODS->odsSaver.launch(destination)}}
                         else->{bytes.fill(0);message="No verified export for this editor."}
                     }
                 },onFailure={message="Private recovery could not be verified. Retry Save copy; original unchanged."})
            }
            return
         }
-        if(pdf != null){val selected=active?:return;val result=pdfPrepared?:return;saveSnapshot=SaveSnapshot(selected.source,result.copyOf(),null,pdf=true,revision=editRevision);pdfSaver.launch("edited-${selected.name.substringBeforeLast('.')}.pdf")} else if(epub != null) saveEpub() else if(docx != null) docxController?.requestSave() else if(session != null) {
+        if(pdf != null){val selected=active?:return;val result=pdfPrepared?:return;saveSnapshot=SaveSnapshot(selected.source,result.copyOf(),null,pdf=true,revision=editRevision,owner=selected.session);pdfSaver.launch("edited-${selected.name.substringBeforeLast('.')}.pdf")} else if(epub != null) saveEpub() else if(docx != null) docxController?.requestSave() else if(session != null) {
             val selected=active ?: return
             val bytes=session.encode(text)
             if(bytes.size>TextAdapter.EDIT_LIMIT) message="Text exceeds 256 KiB save limit."
-            else { saveSnapshot=SaveSnapshot(selected.source,bytes,null,revision=editRevision); textSaver.launch(if(selected.source==Uri.EMPTY) selected.name else "edited-${selected.name}") }
+            else { saveSnapshot=SaveSnapshot(selected.source,bytes,null,revision=editRevision,owner=selected.session); textSaver.launch(if(selected.source==Uri.EMPTY) selected.name else "edited-${selected.name}") }
         }
     }
     val awaiting=busy || managerStarting || tabState?.busy==true || docxController?.awaitingSave==true || docxController?.awaitingSnapshot==true || saveSnapshot!=null
