@@ -1,0 +1,1715 @@
+--- a/tools/pdfcraft-product/src/core/external.ts
++++ b/tools/pdfcraft-product/src/core/external.ts
+@@ -1,15 +1,2 @@
+-// Opening a web or mail address from inside a document. A browser takes it in a new tab; the Android
+-// WebView turns it into a navigation that it hands to the system browser instead. That navigation
+-// would trip the "unsaved changes" prompt of beforeunload, though the page is not going anywhere, so
+-// the handler asks whether an external open is under way.
+-
+-let until = 0;
+-
+-/** Opens a web or mail address outside the app. Anything else (a script, a file) is ignored. */
+-export function openExternal(url: string): void {
+-  if (!/^(https?:|mailto:)/i.test(url)) return;
+-  until = Date.now() + 2000;
+-  window.open(url, "_blank", "noopener,noreferrer");
+-}
+-
+-export const openingExternal = (): boolean => Date.now() < until;
++// Offline policy: document links cannot leave this editor.
++export function openExternal(_url:string):void { /* intentionally disabled */ }
+--- a/tools/pdfcraft-product/src/core/platform.ts
++++ b/tools/pdfcraft-product/src/core/platform.ts
+@@ -1,394 +1 @@
+-import { Capacitor, registerPlugin } from "@capacitor/core";
+-
+-// Platform helpers. On the web isNative() is false, so every web code path stays
+-// exactly as before; the native branches only run inside the Android/iOS app.
+-
+-export function isNative(): boolean {
+-  return Capacitor.isNativePlatform();
+-}
+-
+-// Native "Open with": the FileOpener plugin (android/.../FileOpenerPlugin.java) copies the
+-// file the OS handed us (a content:// URI the WebView itself cannot read) into the app cache
+-// and reports where. We pull that via getPendingFile() on startup and on resume (a pull model
+-// avoids the race where an onNewIntent fires before JS has a listener), then fetch it as a
+-// Blob so it takes the same streaming path a dropped file does.
+-//
+-// It used to come across as base64 in the bridge message. That cannot carry a video: the file
+-// is held in memory whole, a third larger encoded, as one JSON string - and when it failed the
+-// app opened an empty document, with nothing said about the file that had been asked for.
+-interface OpenedPayload {
+-  name?: string;
+-  mime?: string;
+-  /** An http URL the WebView can fetch, pointing at the staged copy. */
+-  url?: string;
+-  size?: number;
+-  /** The content:// URI, kept to write back and to reopen later. Absent with no write grant. */
+-  uri?: string;
+-  /** One identity per file, whichever URI the provider handed out. */
+-  key?: string;
+-  writable?: boolean;
+-  /** True when the grant outlives this run, so the file is worth a recent-list entry. */
+-  persisted?: boolean;
+-  /** Several files shared at once, described and not yet copied. */
+-  files?: NativeDoc[];
+-}
+-
+-/** A document the OS offered, described without having been copied: it is staged when it plays. */
+-export interface NativeDoc {
+-  uri: string;
+-  name: string;
+-  mime?: string;
+-  size?: number;
+-}
+-interface FileOpenerPlugin {
+-  getPendingFile(): Promise<OpenedPayload>;
+-  pickDocument(): Promise<OpenedPayload>;
+-  pickDocuments(): Promise<{ files?: NativeDoc[] }>;
+-  pickFolder(): Promise<{ files?: NativeDoc[]; name?: string }>;
+-  stageDocument(options: { uri: string }): Promise<OpenedPayload>;
+-  createDocument(options: { name: string; mime: string }): Promise<OpenedPayload>;
+-  reopenDocument(options: { uri: string }): Promise<OpenedPayload>;
+-  writeDocument(options: { uri: string; path: string }): Promise<void>;
+-  deleteDocument(options: { uri: string }): Promise<void>;
+-  forgetDocument(options: { uri: string }): Promise<void>;
+-}
+-const FileOpener = registerPlugin<FileOpenerPlugin>("FileOpener");
+-
+-interface SecretPlugin {
+-  setSecure(o: { value: boolean }): Promise<void>;
+-  copy(o: { text: string; seconds: number }): Promise<void>;
+-}
+-const Secret = registerPlugin<SecretPlugin>("Secret");
+-
+-/** Blocks screenshots and the recent-apps picture while secrets are on screen (Android app only). */
+-export async function setSecure(value: boolean): Promise<void> {
+-  if (isNative()) await Secret.setSecure({ value }).catch(() => undefined);
+-}
+-
+-/** Copies a secret, to be cleared after a while; Android is told not to show it. */
+-export async function copySecret(text: string, seconds: number): Promise<void> {
+-  if (isNative()) {
+-    await Secret.copy({ text, seconds });
+-    return;
+-  }
+-  await navigator.clipboard.writeText(text);
+-  const at = Date.now();
+-  const clear = async (): Promise<void> => {
+-    // A browser only lets the page in front touch the clipboard. Long after, it likely holds something else.
+-    if (document.hasFocus()) await navigator.clipboard.writeText("").catch(() => undefined);
+-    else window.addEventListener("focus", () => {
+-      if (Date.now() - at < 120_000) void navigator.clipboard.writeText("").catch(() => undefined);
+-    }, { once: true });
+-  };
+-  setTimeout(() => void clear(), seconds * 1000);
+-}
+-
+-interface HandoffPlugin {
+-  addEvent(o: { title: string; place: string; notes: string; start: number; end: number; allDay: boolean; rule: string; zone: string }): Promise<void>;
+-  addContact(o: { name: string; company: string; job: string; phones: string[]; emails: string[]; address: string; notes: string }): Promise<void>;
+-}
+-/** Filled-in forms of the phone's own calendar and contacts apps (native only). */
+-export const Handoff = registerPlugin<HandoffPlugin>("Handoff");
+-
+-interface PrinterPlugin {
+-  print(options: { name: string }): Promise<void>;
+-  printFile(options: { path: string; name: string }): Promise<void>;
+-}
+-const Printer = registerPlugin<PrinterPlugin>("Printer");
+-
+-interface SystemBarsPlugin {
+-  setImmersive(options: { value: boolean }): Promise<void>;
+-}
+-const SystemBars = registerPlugin<SystemBarsPlugin>("SystemBars");
+-
+-export interface PlaybackInfo {
+-  title: string;
+-  artist: string;
+-  playing: boolean;
+-  hasNext: boolean;
+-  hasPrevious: boolean;
+-  /** Seconds. */
+-  position: number;
+-  duration: number;
+-  rate: number;
+-}
+-export interface MediaPlaybackPlugin {
+-  update(info: PlaybackInfo): Promise<void>;
+-  stop(): Promise<void>;
+-  addListener(event: "action", fn: (e: { action: string; position?: number }) => void): Promise<{ remove(): Promise<void> }>;
+-}
+-const MediaPlayback = registerPlugin<MediaPlaybackPlugin>("MediaPlayback");
+-
+-/** What keeps music playing with the screen off; null on the web, where the browser does it. */
+-export function mediaPlaybackNative(): MediaPlaybackPlugin | null {
+-  return isNative() ? MediaPlayback : null;
+-}
+-
+-/**
+- * Hide the Android status and navigation bars while something is fullscreen. The WebView
+- * does not react to the page's Fullscreen API, so without this a fullscreen video still
+- * has the three system buttons sitting on it. No-op on the web and on older app builds.
+- */
+-export async function setImmersive(value: boolean): Promise<void> {
+-  if (!isNative()) return;
+-  try {
+-    await SystemBars.setImmersive({ value });
+-  } catch {
+-    /* build without the plugin */
+-  }
+-}
+-
+-/**
+- * Print through Android's PrintManager, returning false on the web so the caller falls back
+- * to window.print(). A WebView does not implement window.print() at all, so without this the
+- * app's print command did nothing on the phone and said nothing about why.
+- *
+- * The native side prints the WebView's own rendering, which means the print stylesheet that
+- * shapes a printed page in the browser shapes it here too.
+- */
+-/**
+- * Print an already-printable document (a PDF) through Android's printer, so its pages go
+- * out as the file describes them rather than as the canvases they are drawn on.
+- *
+- * Staged in the app cache and handed over as a path: the native side streams it from
+- * there. The alternative, sending the document across the bridge, is the thing that broke
+- * on real files when opening used to work that way.
+- */
+-export async function printFileNative(bytes: Uint8Array, filename: string): Promise<boolean> {
+-  if (!isNative()) return false;
+-  try {
+-    const { Filesystem, Directory } = await import("@capacitor/filesystem");
+-    const path = `print/${filename || "document.pdf"}`;
+-    await writeCacheFile(path, bytes, true);
+-    const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
+-    await Printer.printFile({ path: uri.replace(/^file:\/\//, ""), name: filename || "document" });
+-    return true;
+-  } catch (e) {
+-    console.error("[omnitext] native file print failed", e);
+-    return false;
+-  }
+-}
+-
+-export async function printNative(name: string): Promise<boolean> {
+-  if (!isNative()) return false;
+-  try {
+-    await Printer.print({ name });
+-    return true;
+-  } catch (e) {
+-    console.error("[omnitext] native print failed", e);
+-    return false;
+-  }
+-}
+-
+-export interface OpenedFile {
+-  /** The file itself, streamed from the staged copy rather than copied through the bridge. */
+-  file: File;
+-  name: string;
+-  mime?: string;
+-  /** Set when the OS granted write access: what Save writes back to. */
+-  uri?: string;
+-  key?: string;
+-  writable?: boolean;
+-  persisted?: boolean;
+-}
+-
+-/** Raised when the OS asked us to open something and we could not: better said than swallowed. */
+-export class OpenedFileError extends Error {
+-  constructor(readonly filename: string, cause?: unknown) {
+-    super(`could not read ${filename}`, cause === undefined ? undefined : { cause });
+-    this.name = "OpenedFileError";
+-  }
+-}
+-
+-/**
+- * A file opened via "Open with", if one is pending (null on the web or a normal launch).
+- * Throws OpenedFileError when one WAS pending and could not be read, so the caller can say so
+- * instead of quietly showing a blank document.
+- */
+-export async function getOpenedFile(): Promise<OpenedFile | null> {
+-  if (!isNative()) return null;
+-  let p: OpenedPayload;
+-  try {
+-    p = await FileOpener.getPendingFile();
+-  } catch {
+-    return null;
+-  }
+-  if (p?.files?.length) {
+-    // Several files were shared: no single file to open, the app opens them as a queue.
+-    sharedSelection = p.files;
+-    return null;
+-  }
+-  if (!p?.name) return null;
+-  return fetchStaged(p);
+-}
+-
+-let sharedSelection: NativeDoc[] | null = null;
+-
+-/** The files of a multiple share that getOpenedFile just saw, once. */
+-export function takeSharedSelection(): NativeDoc[] | null {
+-  const files = sharedSelection;
+-  sharedSelection = null;
+-  return files;
+-}
+-
+-/** The system picker with several documents allowed (native only). Empty when cancelled. */
+-export async function pickDocumentsNative(): Promise<NativeDoc[]> {
+-  const p = await FileOpener.pickDocuments();
+-  return p?.files ?? [];
+-}
+-
+-/** The system folder picker (native only): the folder's own files, empty when cancelled. */
+-export async function pickFolderNative(): Promise<NativeDoc[]> {
+-  const p = await FileOpener.pickFolder();
+-  return p?.files ?? [];
+-}
+-
+-/** Copy one described document to the app and hand it back, as a picked one would be. */
+-export async function stageDocumentNative(uri: string): Promise<PickedDocument> {
+-  const p = await FileOpener.stageDocument({ uri });
+-  if (!p?.name) throw new OpenedFileError(uri);
+-  return { ...(await fetchStaged(p)), uri, key: p.key || uri, writable: !!p.writable };
+-}
+-
+-/** A staged document's bytes as a Blob, for a queue entry that plays it later. */
+-export async function stagedBlob(uri: string): Promise<Blob> {
+-  return (await stageDocumentNative(uri)).file;
+-}
+-
+-/** Turn a staged payload into a File the app can open (it streams from the cache copy). */
+-async function fetchStaged(p: OpenedPayload): Promise<OpenedFile> {
+-  const name = p.name ?? "file";
+-  if (!p.url) throw new OpenedFileError(name);
+-  try {
+-    const res = await fetch(p.url);
+-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+-    const blob = await res.blob();
+-    const mime = p.mime || blob.type || undefined;
+-    return {
+-      file: new File([blob], name, mime ? { type: mime } : {}),
+-      name,
+-      ...(mime ? { mime } : {}),
+-      ...(p.uri ? { uri: p.uri, key: p.key || p.uri, writable: !!p.writable, persisted: !!p.persisted } : {}),
+-    };
+-  } catch (e) {
+-    throw new OpenedFileError(name, e);
+-  }
+-}
+-
+-/** A document picked through Android's own picker, with what is needed to save to it and reopen it. */
+-export interface PickedDocument extends OpenedFile {
+-  uri: string;
+-  /** Stable identity for the recent list (the same file can come back under another URI). */
+-  key: string;
+-  writable: boolean;
+-}
+-
+-/** Thrown when the phone has no app to create documents with; callers offer the share sheet. */
+-export class NoDocumentCreatorError extends Error {}
+-
+-/** The system "create document" sheet, for Save As (native only). Null when cancelled. */
+-export async function createDocumentNative(name: string, mime: string): Promise<PickedDocument | null> {
+-  let p: OpenedPayload;
+-  try {
+-    p = await FileOpener.createDocument({ name, mime });
+-  } catch (e) {
+-    if ((e as { code?: string })?.code === "unavailable") throw new NoDocumentCreatorError(String(e));
+-    throw e;
+-  }
+-  if (!p?.name || !p.uri) return null;
+-  return { ...(await fetchStaged(p)), uri: p.uri, key: p.key || p.uri, writable: !!p.writable };
+-}
+-
+-/** The system document picker (native only). Null when cancelled. */
+-export async function pickDocumentNative(): Promise<PickedDocument | null> {
+-  const p = await FileOpener.pickDocument();
+-  if (!p?.name || !p.uri) return null;
+-  return { ...(await fetchStaged(p)), uri: p.uri, key: p.key || p.uri, writable: !!p.writable };
+-}
+-
+-/** Reopen a document picked earlier. Null when its permission is gone (moved, deleted, or revoked). */
+-export async function reopenDocumentNative(uri: string): Promise<PickedDocument | null> {
+-  let p: OpenedPayload;
+-  try {
+-    p = await FileOpener.reopenDocument({ uri });
+-  } catch {
+-    return null;
+-  }
+-  if (!p?.name) return null;
+-  return { ...(await fetchStaged(p)), uri, key: p.key || uri, writable: !!p.writable };
+-}
+-
+-/** Write bytes back to a picked document, through a cache file so no bytes cross the bridge twice. */
+-export async function writeDocumentNative(uri: string, bytes: Uint8Array): Promise<void> {
+-  const { Filesystem, Directory } = await import("@capacitor/filesystem");
+-  const path = `writeback-${Date.now()}`;
+-  await writeCacheFile(path, bytes);
+-  const { uri: fileUri } = await Filesystem.getUri({ path, directory: Directory.Cache });
+-  await FileOpener.writeDocument({ uri, path: decodeURIComponent(fileUri.replace(/^file:\/\//, "")) });
+-}
+-
+-/** Remove a document, to clear away one just created that could not be written. */
+-export async function deleteDocumentNative(uri: string): Promise<void> {
+-  try {
+-    await FileOpener.deleteDocument({ uri });
+-  } catch {
+-    /* an empty file left behind is better than a failed save reported twice */
+-  }
+-}
+-
+-/** Release the lasting permission of a document the user removed from the recent list. */
+-export async function forgetDocumentNative(uri: string): Promise<void> {
+-  try {
+-    await FileOpener.forgetDocument({ uri });
+-  } catch {
+-    /* nothing to give back */
+-  }
+-}
+-
+-// A multiple of 3, so every piece encodes to base64 without padding and the pieces join cleanly.
+-export const CACHE_WRITE_CHUNK = 3 * 256 * 1024;
+-
+-/**
+- * Write bytes to the app cache in pieces. One message holding a whole file as base64 costs the
+- * native side 6 to 8 times its size and crashed low-memory phones with OutOfMemoryError.
+- */
+-export async function writeCacheFile(path: string, bytes: Uint8Array, recursive = false): Promise<void> {
+-  const { Filesystem, Directory } = await import("@capacitor/filesystem");
+-  const first = bytes.subarray(0, CACHE_WRITE_CHUNK);
+-  await Filesystem.writeFile({ path, data: bytesToBase64(first), directory: Directory.Cache, recursive });
+-  for (let i = CACHE_WRITE_CHUNK; i < bytes.length; i += CACHE_WRITE_CHUNK) {
+-    const data = bytesToBase64(bytes.subarray(i, i + CACHE_WRITE_CHUNK));
+-    await Filesystem.appendFile({ path, data, directory: Directory.Cache });
+-  }
+-}
+-
+-function bytesToBase64(bytes: Uint8Array): string {
+-  let binary = "";
+-  const chunk = 0x8000; // chunk to avoid String.fromCharCode arg limits on big files
+-  for (let i = 0; i < bytes.length; i += chunk) {
+-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+-  }
+-  return btoa(binary);
+-}
+-
+-/**
+- * Native "Save": a WebView ignores the blob-download trick, so write the bytes to
+- * a temp file and hand it to the Android share/save sheet, letting the user place
+- * it (Files, Drive, email, ...). The plugins load lazily so the web bundle is
+- * unaffected. Returns true when it handled the save (native), false on the web so
+- * the caller falls back to the File System Access API / download.
+- */
+-export async function saveBytesNative(bytes: Uint8Array, filename: string): Promise<boolean> {
+-  if (!isNative()) return false;
+-  const { Filesystem, Directory } = await import("@capacitor/filesystem");
+-  const { Share } = await import("@capacitor/share");
+-  const path = filename || "untitled";
+-  await writeCacheFile(path, bytes);
+-  const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
+-  try {
+-    await Share.share({ title: path, url: uri });
+-  } catch {
+-    // The user dismissing the share sheet rejects; that is not a save failure.
+-  }
+-  return true;
+-}
++export const isNative=()=>true;
+--- a/tools/pdfcraft-product/src/core/save-file.ts
++++ b/tools/pdfcraft-product/src/core/save-file.ts
+@@ -1,30 +1,2 @@
+-import { createDocumentNative, isNative, NoDocumentCreatorError, saveBytesNative, writeDocumentNative } from "./platform";
+-
+-/** Saves a file the person asked for: through the system picker in the app, as a download in a browser. */
+-export async function saveFile(bytes: Uint8Array, name: string, mime: string): Promise<boolean> {
+-  if (isNative()) {
+-    let picked;
+-    try {
+-      picked = await createDocumentNative(name, mime);
+-    } catch (e) {
+-      if (e instanceof NoDocumentCreatorError) return saveBytesNative(bytes, name);
+-      throw e;
+-    }
+-    if (!picked) return false;
+-    await writeDocumentNative(picked.uri, bytes);
+-    return true;
+-  }
+-  downloadBytes(bytes, name, mime);
+-  return true;
+-}
+-
+-/** Hands bytes to the browser as a download. The URL is revoked later: revoking it at once
+- *  can cancel the download before the browser has read the blob (seen in Firefox and Safari). */
+-export function downloadBytes(bytes: Uint8Array, name: string, mime = "application/octet-stream"): void {
+-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+-  const a = document.createElement("a");
+-  a.href = url;
+-  a.download = name;
+-  a.click();
+-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+-}
++// Embedded attachments and digital identity exports require separate native consent.
++export async function saveFile(_bytes:Uint8Array,_name:string,_mime:string):Promise<boolean>{return false;}
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-collab.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-collab.ts
+@@ -1,257 +1,6 @@
+-import { pictureFor, PDF_PICTURES, sniffPicture } from "../formats/picture-convert";
+-import type * as Y from "yjs";
+-import type { EditCall } from "craftbridge/pdf";
+-
+-// Sharing a PDF that the engine edits for real.
+-//
+-// The engine bakes each edit into the document, so there is no "file plus a set of edits" to
+-// merge as the older editor had. What peers share instead is the list of edits, in one order,
+-// and each one applies it to its own copy of the same starting file. The engine is
+-// deterministic, so the same edits in the same order give the same document everywhere.
+-//
+-// The order comes from a shared append-only log (a Y.Array). Two peers appending at the same
+-// moment is the normal case, and Yjs puts their entries in the same order for both once they
+-// meet. A peer that had already applied its own entry first then finds it is not where it
+-// thought: it takes back the engine's last steps until it reaches the point the two orders
+-// share, and applies the rest in the agreed order. Undo and redo are entries too, so one
+-// person's undo never touches another's work.
+-//
+-// An edit is addressed by position (the third object of page 2), not by a stable id, because
+-// the engine has none. That is exact when edits arrive in order and can point at a different
+-// object when two people change the same page at the same time; the same entries still make
+-// the same document everywhere, they just mean what the order says.
+-
+-export const LOG = "pdfcraft.log";
+-
+-/** An edit as it is stored: a picture travels as a hash and is fetched from the blob store. */
+-export type StoredCall =
+-  | Exclude<EditCall, { op: "addImage" | "insertPagesFrom" | "addPictureStamp" }>
+-  | { op: "addImage"; page: number; name: string; sha: string; view?: [number, number, number, number] }
+-  | { op: "insertPagesFrom"; name: string; sha: string; at: number }
+-  | { op: "addPictureStamp"; page: number; view: [number, number, number, number]; name: string; sha: string };
+-
+-export interface Entry {
+-  /** Unique, so the same entry is never taken for two. */
+-  id: string;
+-  /** Who wrote it: the author's Yjs client id. Undo and redo are per author. */
+-  by: number;
+-  kind: "op" | "undo" | "redo";
+-  op?: StoredCall;
++import type {EditCall} from "craftbridge/pdf";
++// Unreachable compatibility type, no collaboration runtime.
++export interface PdfLog {
++ canUndo():false;canRedo():false;perform(c:EditCall):Promise<never>;
++ undo():Promise<never>;redo():Promise<never>;stop():void;
+ }
+-
+-/**
+- * The edits in force, in log order, once every author's undo and redo are applied.
+- *
+- * An undo takes back its author's latest edit that is still in force; a redo puts back the latest
+- * one that was taken back, until the author does something new, which ends the redo line. A redone
+- * edit keeps its old place in the order rather than moving to the end, so everyone agrees where it is.
+- */
+-export function inForce(entries: readonly Entry[]): Entry[] {
+-  const done = new Map<number, Entry[]>();
+-  const undone = new Map<number, Entry[]>();
+-  for (const e of entries) {
+-    const d = done.get(e.by) ?? [];
+-    const u = undone.get(e.by) ?? [];
+-    if (e.kind === "op") {
+-      d.push(e);
+-      u.length = 0;
+-    } else if (e.kind === "undo") {
+-      const last = d.pop();
+-      if (last) u.push(last);
+-    } else {
+-      const last = u.pop();
+-      if (last) d.push(last);
+-    }
+-    done.set(e.by, d);
+-    undone.set(e.by, u);
+-  }
+-  const live = new Set<string>();
+-  for (const list of done.values()) for (const e of list) live.add(e.id);
+-  return entries.filter((e) => e.kind === "op" && live.has(e.id));
+-}
+-
+-export function canUndo(entries: readonly Entry[], me: number): boolean {
+-  return inForce(entries).some((e) => e.by === me);
+-}
+-
+-export function canRedo(entries: readonly Entry[], me: number): boolean {
+-  let undone = 0;
+-  for (const e of entries) {
+-    if (e.by !== me) continue;
+-    if (e.kind === "op") undone = 0;
+-    else if (e.kind === "undo") undone++;
+-    else undone = Math.max(0, undone - 1);
+-  }
+-  return undone > 0 && entries.some((e) => e.by === me && e.kind === "op");
+-}
+-
+-/** What the sequencer drives: the engine's copy of the document. */
+-export interface Machine {
+-  /** Applies one edit. Rejects when the engine refuses it (a stale index, say); it then has no step to undo. */
+-  apply(op: StoredCall): Promise<void>;
+-  /** Takes back the engine's last step. */
+-  undo(): Promise<void>;
+-}
+-
+-/** What a sync did: how many steps it took back and how many entries it applied. */
+-export interface Change {
+-  undone: number;
+-  applied: number;
+-}
+-
+-interface Applied {
+-  id: string;
+-  /** Whether the engine took it, so there is a step to take back. */
+-  effective: boolean;
+-}
+-
+-/** Puts a machine into the state the log says, taking back and re-applying only what differs. */
+-export class Sequencer {
+-  private applied: Applied[] = [];
+-  private queue: Promise<unknown> = Promise.resolve();
+-
+-  constructor(
+-    private readonly machine: Machine,
+-    private readonly onChanged?: (change: Change) => void,
+-  ) {}
+-
+-  /** The ids applied so far, in order. */
+-  get ids(): string[] {
+-    return this.applied.map((a) => a.id);
+-  }
+-
+-  /** Brings the machine to exactly `want`. Calls are queued; the promise settles when this one is done. */
+-  sync(want: readonly Entry[]): Promise<void> {
+-    const run = async (): Promise<void> => {
+-      let keep = 0;
+-      while (keep < this.applied.length && keep < want.length && this.applied[keep]!.id === want[keep]!.id) keep++;
+-      let undone = 0;
+-      let applied = 0;
+-      for (const dropped of this.applied.splice(keep).reverse()) {
+-        if (dropped.effective) {
+-          undone++;
+-          await this.machine.undo();
+-        }
+-      }
+-      for (const entry of want.slice(keep)) {
+-        applied++;
+-        let effective = true;
+-        try {
+-          if (entry.op) await this.machine.apply(entry.op);
+-          else effective = false;
+-        } catch {
+-          effective = false;
+-        }
+-        this.applied.push({ id: entry.id, effective });
+-      }
+-      if (undone || applied) this.onChanged?.({ undone, applied });
+-    };
+-    const next = this.queue.then(run, run);
+-    this.queue = next.catch(() => undefined);
+-    return next;
+-  }
+-}
+-
+-/** The part of a Yjs document and its session the log needs. */
+-export interface LogContext {
+-  doc: Y.Doc;
+-  readOnly: boolean;
+-  blobs?: {
+-    put(bytes: Uint8Array): Promise<string>;
+-    get(sha: string): Uint8Array | undefined;
+-    fetch(sha: string): Promise<Uint8Array | null>;
+-  };
+-}
+-
+-const newId = (): string => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+-
+-/** One peer's end of the shared log: records what this peer does, applies what everyone did. */
+-export class PdfLog {
+-  private readonly log: Y.Array<Entry>;
+-  private readonly origin = { pdfLog: true };
+-  private readonly sequencer: Sequencer;
+-  private readonly onChange = (): void => {
+-    void this.sequencer.sync(inForce(this.log.toArray()));
+-  };
+-
+-  /** `engine` runs an edit with its picture bytes in place; `changed` tells the editor to read the document again. */
+-  constructor(
+-    private readonly ctx: LogContext,
+-    engine: { run(call: EditCall): Promise<void>; undo(): Promise<void> },
+-    changed: (change: Change) => void,
+-  ) {
+-    this.log = ctx.doc.getArray<Entry>(LOG);
+-    this.sequencer = new Sequencer(
+-      {
+-        apply: async (op) => {
+-          if (op.op !== "addImage" && op.op !== "insertPagesFrom" && op.op !== "addPictureStamp") return engine.run(op);
+-          const bytes = this.ctx.blobs?.get(op.sha) ?? (await this.ctx.blobs?.fetch(op.sha)) ?? null;
+-          if (!bytes) throw new Error("the file never arrived");
+-          const { sha: _sha, ...rest } = op;
+-          // Older sessions may hold a TIFF picture, which the engine no longer reads.
+-          const kept = op.op !== "insertPagesFrom" && sniffPicture(bytes) === "tiff" ? (await pictureFor(op.name, bytes, PDF_PICTURES)).bytes : bytes;
+-          return engine.run({ ...rest, bytes: kept });
+-        },
+-        undo: () => engine.undo(),
+-      },
+-      changed,
+-    );
+-  }
+-
+-  get me(): number {
+-    return this.ctx.doc.clientID;
+-  }
+-
+-  /** Starts applying the log, including what it already holds when this peer joins late. */
+-  start(): Promise<void> {
+-    this.log.observe(this.onChange);
+-    return this.sequencer.sync(inForce(this.log.toArray()));
+-  }
+-
+-  stop(): void {
+-    this.log.unobserve(this.onChange);
+-  }
+-
+-  private append(entry: Omit<Entry, "id" | "by">): Promise<void> {
+-    if (this.ctx.readOnly) return Promise.reject(new Error("this session is view-only"));
+-    const full: Entry = { id: newId(), by: this.me, ...entry };
+-    this.ctx.doc.transact(() => this.log.push([full]), this.origin);
+-    // the observer has queued the sync; waiting on a fresh one settles after it
+-    return this.sequencer.sync(inForce(this.log.toArray()));
+-  }
+-
+-  /** Records an edit and resolves once it has been applied here (and, over time, everywhere). */
+-  async perform(call: EditCall): Promise<void> {
+-    if (call.op === "undo") return this.undo();
+-    if (call.op === "redo") return this.redo();
+-    let op: StoredCall;
+-    if (call.op === "addImage" || call.op === "insertPagesFrom" || call.op === "addPictureStamp") {
+-      const sha = await this.ctx.blobs?.put(call.bytes);
+-      if (!sha) throw new Error("files cannot be shared in this session");
+-      const { bytes: _bytes, ...rest } = call;
+-      op = { ...rest, sha };
+-    } else op = call;
+-    await this.append({ kind: "op", op });
+-  }
+-
+-  undo(): Promise<void> {
+-    return canUndo(this.log.toArray(), this.me) ? this.append({ kind: "undo" }) : Promise.resolve();
+-  }
+-
+-  redo(): Promise<void> {
+-    return canRedo(this.log.toArray(), this.me) ? this.append({ kind: "redo" }) : Promise.resolve();
+-  }
+-
+-  canUndo(): boolean {
+-    return canUndo(this.log.toArray(), this.me);
+-  }
+-
+-  canRedo(): boolean {
+-    return canRedo(this.log.toArray(), this.me);
+-  }
+-
+-  /** Resolves when every entry the log holds right now has been applied. */
+-  settled(): Promise<void> {
+-    return this.sequencer.sync(inForce(this.log.toArray()));
+-  }
+-}
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-commands.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-commands.ts
+@@ -42,15 +42,14 @@
+             ? [
+                 { label: t("pdfcraft.signDraw"), run: () => void this.chooseDrawnSignature() },
+                 { label: t("pdfcraft.signType"), run: () => void this.chooseTypedSignature() },
+-                { label: t("pdfcraft.signPicture"), run: () => void this.choosePicture(false) },
++                ...(this.officeAllowFilePick ? [{ label: t("pdfcraft.signPicture"), run: () => void this.choosePicture(false) }] : []),
+                 { label: t("pdfcraft.signCheck"), run: place("sign", { kind: "mark", mark: "check" }) },
+                 { label: t("pdfcraft.signCross"), run: place("sign", { kind: "mark", mark: "cross" }) },
+                 { label: t("pdfcraft.signTyped"), run: place("sign", { kind: "typewriter" }) },
+                 "sep",
+                 { label: t("pdfcraft.signFlatten"), run: () => void this.flattenMarks() },
+                 "sep",
+-                { label: t("pdfcraft.signCertificate"), run: () => void this.signWithCertificate() },
+-                { label: t("pdfcraft.signMakeId"), run: () => void this.makeDigitalId() },
++                // Certificate and identity exports require native support.
+               ]
+             : which === "redact"
+               ? [
+@@ -123,7 +122,7 @@
+       title: t("pdfcraft.stampsTitle"),
+       ok: t("pdfcraft.ok"),
+       cancel: t("pdfcraft.cancel"),
+-      fields: [{ key: "stamp", label: t("pdfcraft.stamp"), kind: "select", value: stamps[0]?.name, options: [...stamps.map((x): [string, string] => [x.name, x.label.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w/g, (c) => c.toLowerCase())]), ["picture", t("pdfcraft.stampPicture")]] }],
++      fields: [{ key: "stamp", label: t("pdfcraft.stamp"), kind: "select", value: stamps[0]?.name, options: [...stamps.map((x): [string, string] => [x.name, x.label.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w/g, (c) => c.toLowerCase())]), ...(this.officeAllowFilePick ? [["picture", t("pdfcraft.stampPicture")] as [string,string]] : [])] }],
+     });
+     if (!values) return;
+     if (values.stamp === "picture") {
+@@ -136,6 +135,7 @@
+ 
+   /** Reads a picture file the person picks, for a stamp or a signature. */
+   async choosePicture(this: PdfCraftInstance, stamp: boolean): Promise<void> {
++    if(!this.officeAllowFilePick)return;
+     const values = await formDialog(this.root, {
+       title: stamp ? t("pdfcraft.stampPicture") : t("pdfcraft.signPicture"),
+       ok: t("pdfcraft.ok"),
+@@ -350,15 +350,8 @@
+     ];
+     if (choice) fields.push({ key: "options", label: t("pdfcraft.fieldOptions"), kind: "textarea", value: "" });
+     if (field.kind === "button") fields.splice(1, 0, { key: "caption", label: t("pdfcraft.fieldCaption"), kind: "text", value: field.caption ?? "" });
+-    const actions = await this.doc?.fieldActions(field.name).catch(() => [] as FieldActionInfo[]) ?? [];
+-    const current = actions.find((a) => a.trigger === "mouse_up");
+-    const choiceOf = current ? actionChoice(current) : "none";
+-    fields.push({ key: "action", label: t("pdfcraft.actionWhen"), kind: "select", value: choiceOf, options: ACTION_CHOICES.filter(([k]) => k !== "keep" || choiceOf === "keep").map(([k, key]) => [k, t(`pdfcraft.${key}`)] as [string, string]) });
+-    fields.push({ key: "details", label: t("pdfcraft.actionDetails"), kind: "textarea", value: current ? actionDetails(current) : "" });
+     const v = await formDialog(this.root, { title: t("pdfcraft.fieldProps"), ok: t("pdfcraft.ok"), cancel: t("pdfcraft.cancel"), fields });
+     if (!v) return;
+-    const chosen = String(v.action) === "keep" ? current : actionFrom(String(v.action), String(v.details));
+-    const changed = JSON.stringify(chosen ?? null) !== JSON.stringify(current ?? null);
+     const change: { name?: string; tooltip?: string; required?: boolean; readOnly?: boolean; options?: string[]; caption?: string; widget?: number } = { required: !!v.required, readOnly: !!v.readOnly };
+     if (field.kind === "button" && String(v.caption) !== (field.caption ?? "")) Object.assign(change, { caption: String(v.caption), widget: field.widget });
+     if (String(v.name) && v.name !== field.name) change.name = String(v.name);
+@@ -366,11 +359,6 @@
+     if (choice && String(v.options).trim()) change.options = String(v.options).split("\n").map((x) => x.trim()).filter(Boolean);
+     const renamed = { ...field, name: change.name ?? field.name };
+     await this.run(page, async () => {
+-      if (changed) {
+-        const list = actions.filter((a) => a.trigger !== "mouse_up");
+-        if (chosen) list.push({ ...chosen, trigger: "mouse_up" } as FieldActionInfo);
+-        await this.commit({ op: "setFieldActions", name: field.name, actions: list });
+-      }
+       await this.commit({ op: "setFieldProps", name: field.name, change });
+     }, this.fieldSelection(page, renamed));
+   },
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-dialogs.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-dialogs.ts
+@@ -11,6 +11,9 @@
+ export const dialogMethods = {
+   /** Runs an edit that changes the whole document and shows the result. */
+   async wholeDoc(this: PdfCraftInstance, edit: () => Promise<void>): Promise<boolean> {
++    if(this.officeSaving)return false;
++    this.officeMutating++;
++    try {
+     try {
+       await edit();
+     } catch (e) {
+@@ -19,6 +22,7 @@
+     }
+     await this.reloadPages(this.currentIndex());
+     return true;
++    } finally {this.officeMutating--;}
+   },
+ 
+   async redactSelection(this: PdfCraftInstance): Promise<void> {
+@@ -377,6 +381,7 @@
+ 
+   /** Appends every page of the chosen PDF after the last page, then shows the first new one. */
+   async pickedPdf(this: PdfCraftInstance): Promise<void> {
++    if(!this.officeAllowFilePick)return;
+     const file = this.pdfInput.files?.[0];
+     this.pdfInput.value = "";
+     if (!file || !this.doc) return;
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-docs.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-docs.ts
+@@ -37,14 +37,14 @@
+ 
+ const fontField = (font: MarkFont | undefined): Field[] => (font ? [{ key: "font", label: t("pdfcraft.font"), kind: "element", element: font.select, read: font.value }] : []);
+ 
+-export async function watermarkDialog(root: HTMLElement, page: number, font?: MarkFont): Promise<EditCall | null> {
++export async function watermarkDialog(root: HTMLElement, page: number, font?: MarkFont, allowFile=true): Promise<EditCall | null> {
+   const v = await formDialog(root, {
+     title: t("pdfcraft.moreWatermark"),
+     ok: button.ok(),
+     cancel: button.cancel(),
+     fields: [
+       { key: "text", label: t("pdfcraft.wmText"), kind: "text", value: "" },
+-      { key: "picture", label: t("pdfcraft.wmPicture"), kind: "file", accept: "image/*" },
++      ...(allowFile ? [{ key: "picture", label: t("pdfcraft.wmPicture"), kind: "file" as const, accept: "image/*" }] : []),
+       ...fontField(font),
+       { key: "size", label: t("pdfcraft.wmSize"), kind: "number", value: 0, min: 0, max: 400 },
+       { key: "color", label: t("pdfcraft.wmColor"), kind: "color", value: "#999999" },
+@@ -90,14 +90,14 @@
+   return { op: "addHeaderFooter", spec: { text, ...(v.font ? { font: String(v.font) } : {}), size: Number(v.size), color: rgb(String(v.color)), shrink: !!v.shrink, pages: pagesOf(v.pages, page) } };
+ }
+ 
+-export async function backgroundDialog(root: HTMLElement, page: number): Promise<EditCall | null> {
++export async function backgroundDialog(root: HTMLElement, page: number, allowFile=true): Promise<EditCall | null> {
+   const v = await formDialog(root, {
+     title: t("pdfcraft.moreBackground"),
+     ok: button.ok(),
+     cancel: button.cancel(),
+     fields: [
+       { key: "color", label: t("pdfcraft.wmColor"), kind: "color", value: "#ffffd9" },
+-      { key: "picture", label: t("pdfcraft.bgPicture"), kind: "file", accept: "image/*" },
++      ...(allowFile ? [{ key: "picture", label: t("pdfcraft.bgPicture"), kind: "file" as const, accept: "image/*" }] : []),
+       { key: "opacity", label: t("pdfcraft.wmOpacity"), kind: "number", value: 100, min: 0, max: 100 },
+       pageScope(),
+       { key: "remove", label: t("pdfcraft.markRemove"), kind: "check", value: false },
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-formjs.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-formjs.ts
+@@ -1,110 +1,15 @@
+-import type { PdfCraftInstance } from "./pdfcraft.impl";
+-import { type FieldAction, type FieldActionInfo, type JsOutput, type JsRequest, type ScriptEvent, type FieldInfo } from "craftbridge/pdf";
+-import { formDialog, messageDialog } from "./ui/dialogs";
+-import { openExternal } from "../core/external";
+-import { t } from "../i18n";
+-import { GAP, message } from "./pdfcraft-shared";
+-
+-// Form JavaScript: field scripts, buttons, and what a script asks the viewer to do.
+-export const formScriptMethods = {
+-  /** A field's own scripts: what it works out, checks, shows and filters as it is used. */
+-  async fieldScripts(this: PdfCraftInstance, page: number, field: FieldInfo): Promise<void> {
+-    if (!this.doc) return;
+-    const current = await this.doc.fieldScripts(field.name).catch(() => ({}) as Partial<Record<ScriptEvent, string>>);
+-    const events: [ScriptEvent, string][] = [["calculate", "scriptCalculate"], ["validate", "scriptValidate"], ["format", "scriptFormat"], ["keystroke", "scriptKeystroke"]];
+-    const v = await formDialog(this.root, {
+-      title: t("pdfcraft.fieldScripts"),
+-      ok: t("pdfcraft.ok"),
+-      cancel: t("pdfcraft.cancel"),
+-      note: t("pdfcraft.scriptsNote"),
+-      fields: events.map(([key, label]) => ({ key, label: t(`pdfcraft.${label}`), kind: "textarea" as const, value: current[key] ?? "" })),
+-    });
+-    if (!v) return;
+-    await this.run(page, async () => {
+-      for (const [key] of events) if (String(v[key]) !== (current[key] ?? "")) await this.commit({ op: "setFieldScript", name: field.name, event: key, script: String(v[key]) });
+-    }, this.fieldSelection(page, field));
+-    this.afterEdit("all");
+-  },
+-
+-  /** Presses a button: runs the action it has for a click, then does what the script asked of the page. */
+-  async pressButton(this: PdfCraftInstance, page: number, field: FieldInfo): Promise<void> {
+-    await this.settleFonts();
+-    const doc = this.doc;
+-    if (!doc || this.viewOnly) return;
+-    const actions = await doc.fieldActions(field.name).catch(() => [] as FieldActionInfo[]);
+-    const action = actions.find((a) => a.trigger === "mouse_up");
+-    if (action?.kind === "other") return;
+-    // a button with no action of its own may be an XFA form's, whose behaviour sits in the form's template
+-    if (!action && field.kind !== "button") return;
+-    if (this.shared) {
+-      this.host.notifications.warn(t("pdfcraft.buttonsShared"));
+-      return;
+-    }
+-    const plain = action ? (({ trigger: _trigger, ...rest }) => rest)(action) : { kind: "click" as const };
+-    let out: JsOutput | null = null;
+-    await this.run(page, async () => {
+-      out = await doc.runAction(plain as FieldAction | { kind: "click" }, field.name);
+-    }, this.fieldSelection(page, field));
+-    this.afterEdit("all");
+-    if (out) await this.handleScriptOutput(out);
+-  },
+-
+-  async flushScriptOutput(this: PdfCraftInstance): Promise<void> {
+-    try {
+-      const out = await this.doc?.takeJsOutput();
+-      if (out) await this.handleScriptOutput(out);
+-    } catch {
+-      // output is a courtesy; the edit itself has been reported
+-    }
+-  },
+-
+-  /** Shows what scripts said and does what they asked of the page. */
+-  async handleScriptOutput(this: PdfCraftInstance, out: JsOutput): Promise<void> {
+-    for (const text of out.alerts.slice(0, 5)) await messageDialog(this.root, { title: t("pdfcraft.formMessage"), message: text, ok: t("pdfcraft.ok") });
+-    for (const error of out.errors.slice(0, 3)) this.host.notifications.warn(error);
+-    for (const request of out.requests.slice(0, 5)) await this.doRequest(request);
+-  },
+-
+-  goToPage(this: PdfCraftInstance, page: number): void {
+-    if (page < 0 || page >= this.sizes.length) return;
+-    this.scroller.scrollTop = Math.max(0, (this.layout.tops[page] ?? GAP) - GAP);
+-  },
+-
+-  async doRequest(this: PdfCraftInstance, r: JsRequest): Promise<void> {
+-    if (r.type === "goto") this.goToPage(r.page);
+-    else if (r.type === "named") {
+-      const here = this.currentIndex();
+-      const target: Record<string, number> = { NextPage: here + 1, PrevPage: here - 1, FirstPage: 0, LastPage: this.sizes.length - 1 };
+-      if (r.name in target) this.goToPage(target[r.name]!);
+-    } else if (r.type === "print") this.printDocument();
+-    else if (r.type === "url") {
+-      if (!/^(https?:|mailto:)/i.test(r.url)) return;
+-      if (await messageDialog(this.root, { title: t("pdfcraft.formMessage"), message: t("pdfcraft.openLinkAsk", { url: r.url }), ok: t("pdfcraft.openLink"), cancel: t("pdfcraft.cancel") })) openExternal(r.url);
+-    } else if (r.type === "submit") await this.submitForm(r.url);
+-  },
+-
+-  /** Prints the document the way the app does (a frame in the browser, the printer service on Android). */
+-  printDocument(this: PdfCraftInstance): void {
+-    this.host.workspace.print?.();
+-  },
+-
+-  /** Sends the form's values to a web address, after the person has seen where they go. */
+-  async submitForm(this: PdfCraftInstance, url: string): Promise<void> {
+-    const doc = this.doc;
+-    if (!doc || !/^https?:/i.test(url)) return;
+-    if (!(await messageDialog(this.root, { title: t("pdfcraft.formMessage"), message: t("pdfcraft.submitAsk", { url }), ok: t("pdfcraft.submit"), cancel: t("pdfcraft.cancel") }))) return;
+-    const body = new URLSearchParams();
+-    for (let p = 0; p < this.sizes.length; p++) for (const f of await doc.fields(p)) if (f.value != null && !body.has(f.name)) body.set(f.name, f.value);
+-    try {
+-      await fetch(url, { method: "POST", mode: "no-cors", body });
+-      this.host.notifications.info(t("pdfcraft.submitDone", { url }));
+-    } catch (e) {
+-      this.host.notifications.error(t("pdfcraft.editFailed", { message: message(e) }));
+-    }
+-  },
++import type {PdfCraftInstance} from "./pdfcraft.impl";
++import type {FieldInfo,JsOutput,JsRequest} from "craftbridge/pdf";
++import {GAP} from "./pdfcraft-shared";
++export const formScriptMethods={
++  async fieldScripts(this:PdfCraftInstance,_p:number,_f:FieldInfo){this.host.notifications.warn("PDF JavaScript is disabled");},
++  async pressButton(this:PdfCraftInstance,_p:number,_f:FieldInfo){this.host.notifications.warn("Active PDF actions are disabled");},
++  async flushScriptOutput(this:PdfCraftInstance){},
++  async handleScriptOutput(this:PdfCraftInstance,_out:JsOutput){},
++  async doRequest(this:PdfCraftInstance,_r:JsRequest){},
++  async submitForm(this:PdfCraftInstance,_url:string){},
++  printDocument(this:PdfCraftInstance){this.host.notifications.warn("Use Save Copy, then Android printing");},
++  goToPage(this:PdfCraftInstance,page:number){if(page>=0&&page<this.sizes.length)this.scroller.scrollTop=Math.max(0,(this.layout.tops[page]??GAP)-GAP);}
+ };
+-
+-type FormScriptMethods = typeof formScriptMethods;
+-declare module "./pdfcraft.impl" {
+-  interface PdfCraftInstance extends FormScriptMethods {}
+-}
++type Methods=typeof formScriptMethods;
++declare module "./pdfcraft.impl"{interface PdfCraftInstance extends Methods {}}
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-media.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-media.ts
+@@ -1,74 +1,10 @@
+-import type { PdfCraftInstance } from "./pdfcraft.impl";
+-import { listPdfMedia, pdfMediaBytes, type PdfMediaInfo } from "craftbridge/pdf";
+-import { playerDialog } from "./ui/dialogs";
+-import { t } from "../i18n";
+-import { el } from "./ui/dom";
+-import { message } from "./pdfcraft-shared";
+-
+-// Embedded sounds and videos: the play buttons over a page and the player.
+-export const mediaMethods = {
+-  /** Reads the file's embedded sounds and videos (once: they come from the file as opened). */
+-  async loadMedia(this: PdfCraftInstance): Promise<void> {
+-    const pages = this.sizes.length;
+-    const media = await listPdfMedia(this.original).catch(() => [] as PdfMediaInfo[]);
+-    if (this.disposed) return;
+-    this.media = media;
+-    this.mediaPages = pages;
+-    this.placeMediaButtons();
+-  },
+-
+-  /** A play button on each sound or video area. They sit in the page boxes, in % so zoom moves them. */
+-  placeMediaButtons(this: PdfCraftInstance): void {
+-    for (const slot of this.slots) for (const b of slot.box.querySelectorAll(".ot-pc-media")) b.remove();
+-    // Pages added, removed or moved since opening: the positions no longer match.
+-    if (this.sizes.length !== this.mediaPages) return;
+-    for (const m of this.media) {
+-      const slot = this.slots[m.page], size = this.sizes[m.page];
+-      if (!slot || !size) continue;
+-      const label = `${t("pdfcraft.mediaPlay")}: ${m.kind === "video" ? t("pdfcraft.mediaVideo") : t("pdfcraft.mediaSound")}`;
+-      const b = el("button", "ot-pc-media");
+-      b.type = "button";
+-      b.title = label;
+-      b.setAttribute("aria-label", label);
+-      b.innerHTML = '<svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" opacity=".92"/><path d="M9.5 7.5v9l7-4.5z" fill="#fff"/></svg>';
+-      const [x0, y0, x1, y1] = m.view;
+-      // Centred on the area, which LibreOffice draws as an empty frame.
+-      b.style.left = `${(((x0 + x1) / 2) / size.w) * 100}%`;
+-      b.style.top = `${(((y0 + y1) / 2) / size.h) * 100}%`;
+-      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+-      b.addEventListener("click", (e) => {
+-        e.stopPropagation();
+-        void this.playMedia(m);
+-      });
+-      slot.box.appendChild(b);
+-    }
+-  },
+-
+-  mediaAt(this: PdfCraftInstance, page: number, x: number, y: number): PdfMediaInfo | undefined {
+-    if (this.sizes.length !== this.mediaPages) return undefined;
+-    return this.media.find((m) => m.page === page && x >= m.view[0] && x <= m.view[2] && y >= m.view[1] && y <= m.view[3]);
+-  },
+-
+-  async playMedia(this: PdfCraftInstance, m: PdfMediaInfo): Promise<void> {
+-    try {
+-      const media = await pdfMediaBytes(this.original, m.page, m.index);
+-      if (!media) throw new Error(m.name || m.mime);
+-      const { createMediaPlayer } = await import("mediaplay");
+-      playerDialog(this.root, {
+-        title: m.kind === "video" ? t("pdfcraft.mediaVideo") : t("pdfcraft.mediaSound"),
+-        close: t("pdfcraft.close"),
+-        mount: (into) => {
+-          const player = createMediaPlayer(into, { bytes: media.bytes, mime: media.mime, filename: media.name });
+-          return () => player.destroy();
+-        },
+-      });
+-    } catch (e) {
+-      this.host.notifications.error(t("pdfcraft.mediaFailed", { message: message(e) }));
+-    }
+-  },
++import type {PdfCraftInstance} from "./pdfcraft.impl";
++import type {PdfMediaInfo} from "craftbridge/pdf";
++export const mediaMethods={
++ async loadMedia(this:PdfCraftInstance){this.media=[];this.mediaPages=0;},
++ placeMediaButtons(this:PdfCraftInstance){},
++ mediaAt(this:PdfCraftInstance,_p:number,_x:number,_y:number):PdfMediaInfo|undefined{return undefined;},
++ async playMedia(this:PdfCraftInstance,_m:PdfMediaInfo){this.host.notifications.warn("Embedded media disabled");}
+ };
+-
+-type MediaMethods = typeof mediaMethods;
+-declare module "./pdfcraft.impl" {
+-  interface PdfCraftInstance extends MediaMethods {}
+-}
++type Methods=typeof mediaMethods;
++declare module "./pdfcraft.impl"{interface PdfCraftInstance extends Methods {}}
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-picker.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-picker.ts
+@@ -16,6 +16,7 @@
+ 
+ export interface PickerHost {
+   root: HTMLElement;
++  allowFile?: boolean;
+   /** Registers a font file with the engine; resolves to the name styles use. */
+   register(bytes: Uint8Array): Promise<string>;
+   confirm(title: string, note: string, ok: string): Promise<boolean>;
+@@ -70,6 +71,7 @@
+     const picker = createFontSelect({
+       docFonts: this.docFonts(opts, resources),
+       remote: this.remote,
++      file: this.h.allowFile !== false,
+       container: this.h.root,
+       apply: (family) => void this.pick(family, opts, resources),
+     });
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-render.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-render.ts
+@@ -47,7 +47,8 @@
+     const n = currentPage(this.layout, this.scroller.scrollTop, this.scroller.clientHeight) + 1;
+     this.pill.hidden = false;
+     this.pill.textContent = `${n} / ${this.sizes.length}`;
+-    this.pill.setAttribute("aria-label", t("pdfcraft.page", { n, total: this.sizes.length }));
++    this.pill.setAttribute("aria-label", t("pdfcraft.goToPage") + ": " + t("pdfcraft.page", { n, total: this.sizes.length }));
++    this.pill.title = t("pdfcraft.goToPage");
+   },
+ 
+   fit(this: PdfCraftInstance, kind: "page" | "width", cap = Infinity): void {
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-selection.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-selection.ts
+@@ -245,7 +245,7 @@
+       const field = sel.field;
+       if (field.kind === "button") add("play", t("pdfcraft.press"), () => void this.useField(sel.page, field));
+       if (field.kind === "text" || field.kind === "choice") add("edit", t("pdfcraft.editText"), () => void this.useField(sel.page, field));
+-      if (field.kind === "text" || field.kind === "choice") add("code", t("pdfcraft.fieldScripts"), () => void this.fieldScripts(sel.page, field));
++      // No active-script authoring in the offline profile.
+       if (field.kind === "check" || field.kind === "radio") add("check", t("pdfcraft.choose"), () => void this.useField(sel.page, field), !!field.on);
+       if (field.kind === "radio") {
+         add("plus", t("pdfcraft.radioAdd"), () => {
+@@ -552,6 +552,9 @@
+    * found where it was (existing paragraphs are grouped again after an edit, so their index can move).
+    */
+   async run(this: PdfCraftInstance, page: number, edit: () => Promise<void>, keep: Selection | null = null, pick?: (list: PageObject[]) => PageObject | undefined): Promise<void> {
++    if(this.officeSaving)return;
++    this.officeMutating++;
++    try {
+     try {
+       await edit();
+     } catch (e) {
+@@ -571,6 +574,7 @@
+     const list = await this.objects(page);
+     const found = pick ? pick(list) : list.find((o) => o.kind === keep!.obj.kind && o.index === keep!.obj.index && o.type === keep!.obj.type);
+     this.select(found ? { page, obj: found } : null);
++    } finally {this.officeMutating--;}
+   },
+ 
+   async styleSelection(this: PdfCraftInstance, style: TextStyle): Promise<void> {
+@@ -638,6 +642,7 @@
+   },
+ 
+   async pickedImage(this: PdfCraftInstance): Promise<void> {
++    if(!this.officeAllowFilePick)return;
+     const file = this.fileInput.files?.[0];
+     this.fileInput.value = "";
+     if (!file || !this.doc) return;
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-session.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-session.ts
+@@ -1,50 +1,9 @@
+-import type { PdfCraftInstance } from "./pdfcraft.impl";
+-import { openPdf } from "craftbridge/pdf";
+-import PdfWorker from "craftbridge/pdf/worker?worker";
+-import type { CollabContext } from "../core/types";
+-import { PdfLog, type Change } from "./pdfcraft-collab";
+-import { pdfFonts, EDIT_BUTTONS } from "./pdfcraft-shared";
+-
+-// The collaboration glue: joining and leaving a shared session.
+-export const sessionMethods = {
+-  async joinSession(this: PdfCraftInstance, ctx: CollabContext): Promise<void> {
+-    const base = ctx.seed ? (this.pendingBase ?? (await this.getBytes())) : this.original;
+-    this.pendingBase = null;
+-    this.sessionBase = base;
+-    this.viewOnly = ctx.readOnly;
+-    // every peer starts from the same file, so the same edits give the same document
+-    this.doc?.close();
+-    this.doc = await openPdf(base, { password: this.password, worker: new PdfWorker(), fonts: await pdfFonts() });
+-    const doc = this.doc;
+-    this.shared = new PdfLog({ doc: ctx.doc as never, readOnly: ctx.readOnly, blobs: ctx.blobs }, { run: (call) => doc.execute(call), undo: () => doc.execute({ op: "undo" }) }, (change) => this.onSharedChange(change));
+-    await this.shared.start();
+-    for (const k of EDIT_BUTTONS) if (this.buttons[k]) this.buttons[k]!.disabled = this.viewOnly;
+-    if (this.viewOnly) this.setReading(true);
+-    this.applyMode();
+-    await this.reloadPages(this.currentIndex());
+-    await this.refreshHistory();
+-  },
+-
+-  leaveSession(this: PdfCraftInstance): void {
+-    this.shared?.stop();
+-    this.shared = null;
+-    this.sessionBase = null;
+-    this.viewOnly = false;
+-    for (const k of EDIT_BUTTONS) if (this.buttons[k]) this.buttons[k]!.disabled = false;
+-    this.applyMode();
+-    void this.refreshHistory();
+-  },
+-
+-  /** The log changed the document: a lone edit of ours is already on screen, anything else needs a redraw. */
+-  onSharedChange(this: PdfCraftInstance, change: Change): void {
+-    if (this.disposed) return;
+-    if (this.localEdits > 0 && change.undone === 0 && change.applied === 1) return;
+-    this.edited = true;
+-    void this.reloadPages(this.currentIndex()).then(() => this.refreshHistory());
+-  },
++import type {PdfCraftInstance} from "./pdfcraft.impl";
++import type {CollabContext} from "../core/types";
++export const sessionMethods={
++ async joinSession(this:PdfCraftInstance,_ctx:CollabContext){throw new Error("Offline: sharing disabled");},
++ leaveSession(this:PdfCraftInstance){this.shared=null;},
++ onSharedChange(this:PdfCraftInstance,_change:unknown){}
+ };
+-
+-type SessionMethods = typeof sessionMethods;
+-declare module "./pdfcraft.impl" {
+-  interface PdfCraftInstance extends SessionMethods {}
+-}
++type Methods=typeof sessionMethods;
++declare module "./pdfcraft.impl"{interface PdfCraftInstance extends Methods {}}
+--- a/tools/pdfcraft-product/src/editors/pdfcraft-shared.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft-shared.ts
+@@ -9,13 +9,15 @@
+ export function pdfFonts(): Promise<PdfFontFace[]> {
+   fontFaces ??= Promise.all(
+     pdfFontFaces.map(async (f) => {
+-      const r = await fetch(f.url);
++      const u = new URL(f.url,location.href);
++      if(u.origin!==location.origin)throw new Error("Non-local font");
++      const r = await fetch(u,{cache:"no-store",credentials:"omit",redirect:"error"});
+       if (!r.ok) throw new Error(`font ${f.family}: ${r.status}`);
+       return { bytes: new Uint8Array(await r.arrayBuffer()), family: f.family, style: f.style, scripts: f.scripts };
+     }),
+-  ).catch(() => {
++  ).catch((error) => {
+     fontFaces = undefined;
+-    return [];
++    throw error;
+   });
+   return fontFaces;
+ }
+--- a/tools/pdfcraft-product/src/editors/pdfcraft.impl.ts
++++ b/tools/pdfcraft-product/src/editors/pdfcraft.impl.ts
+@@ -1,12 +1,12 @@
+ import { EngineError, openPdf, type PdfMediaInfo, type Box, type EditCall, type FieldInfo, type StampInfo, type FindMatch, type PageObject, type PdfDocument } from "craftbridge/pdf";
+ import PdfWorker from "craftbridge/pdf/worker?worker";
+ import type { CollabBinding, EditorInstance, HostAPI, EditorModule, EditorMountContext } from "../core/types";
+-import { PdfLog } from "./pdfcraft-collab";
++import type { PdfLog } from "./pdfcraft-collab";
+ import { documentFaces } from "./pdfcraft-fonts";
+ import { PdfFontPicker } from "./pdfcraft-picker";
+ import { isMac, keyLabel, SHORTCUT_LIST, shortcutFor, type Shortcut } from "./pdfcraft-keys";
+ import { backgroundDialog, headerFooterDialog, watermarkDialog } from "./pdfcraft-docs";
+-import { askText, listDialog, messageDialog } from "./ui/dialogs";
++import { askText, formDialog, listDialog, messageDialog } from "./ui/dialogs";
+ import { isNative } from "../core/platform";
+ import { t } from "../i18n";
+ import { el } from "./ui/dom";
+@@ -117,6 +117,11 @@
+   tap: { x: number; y: number; time: number; moved: boolean } | null = null;
+   rubber: { page: number; from: [number, number]; el: HTMLElement } | null = null;
+ 
++  opening: Promise<void> = Promise.resolve();
++  officeMutating = 0;
++  officeSaving = false;
++  officePageLimit = 200;
++  officeAllowFilePick = true;
+   mount(container: HTMLElement, ctx: EditorMountContext): void {
+     ensureStyles();
+     this.onChange = ctx.onChange;
+@@ -125,6 +130,7 @@
+     this.root = el("div", "ot-pc");
+     this.fonts = new PdfFontPicker({
+       root: this.root,
++      allowFile: this.officeAllowFilePick,
+       register: (bytes) => this.registerFont(bytes),
+       confirm: (title, message, ok) => messageDialog(this.root, { title, message, ok, cancel: t("pdfcraft.cancel") }),
+     });
+@@ -137,7 +143,9 @@
+     this.scroller = el("div", "ot-pc-scroll");
+     this.content = el("div", "ot-pc-content");
+     this.scroller.appendChild(this.content);
+-    this.pill = el("div", "ot-pc-pill");
++    this.pill = el("button", "btn ot-pc-pill");
++    (this.pill as HTMLButtonElement).type = "button";
++    this.pill.addEventListener("click", () => { if (!this.officeSaving && this.doc) void this.askPage(); });
+     this.pill.hidden = true;
+     const body = el("div", "ot-pc-body");
+     body.append(this.scroller);
+@@ -175,7 +183,7 @@
+     this.tipObserver = new MutationObserver(() => this.addTooltips());
+     this.tipObserver.observe(this.root, { childList: true, subtree: true });
+     this.addTooltips();
+-    void this.open();
++    this.opening = this.open();
+   }
+ 
+   lastWidth = 0;
+@@ -223,7 +231,7 @@
+     sep();
+     b("select", "select", t("pdfcraft.select"), () => this.setTool("select"));
+     b("text", "text", t("pdfcraft.addText"), () => this.setTool("text"));
+-    b("image", "image", t("pdfcraft.addImage"), () => this.fileInput.click());
++    if(this.officeAllowFilePick) b("image", "image", t("pdfcraft.addImage"), () => this.fileInput.click());
+     b("cover", "cover", t("pdfcraft.cover"), () => this.setTool("cover"));
+     b("textsel", "textSelect", t("pdfcraft.selectText"), () => this.setTool("textsel"));
+     sep();
+@@ -233,14 +241,14 @@
+     b("sign", "signPen", t("pdfcraft.sign"), () => this.openMenu("sign", this.barAnchor("sign")));
+     b("redact", "redact", t("pdfcraft.redact"), () => this.openMenu("redact", this.barAnchor("redact")));
+     sep();
+-    b("protect", "lock", t("pdfcraft.protect"), () => void this.protectDialog());
+-    b("layers", "layers", t("pdfcraft.layers"), () => void this.layersDialog());
++    // Encryption authoring deferred until native password/export checks.
++    // Layer toggles deferred until independently verified save behavior.
+     b("signatures", "badge", t("pdfcraft.signatures"), () => void this.signaturesDialog());
+-    b("watermark", "droplet", t("pdfcraft.moreWatermark"), () => void this.pageMark((root, page) => watermarkDialog(root, page, this.markFont(["Helvetica"]))));
++    b("watermark", "droplet", t("pdfcraft.moreWatermark"), () => void this.pageMark((root, page) => watermarkDialog(root, page, this.markFont(["Helvetica"]), this.officeAllowFilePick)));
+     b("headerFooter", "panelTop", t("pdfcraft.moreHeader"), () => void this.pageMark((root, page) => headerFooterDialog(root, page, this.markFont())));
+-    b("background", "bucket", t("pdfcraft.moreBackground"), () => void this.pageMark(backgroundDialog));
++    b("background", "bucket", t("pdfcraft.moreBackground"), () => void this.pageMark((root,page)=>backgroundDialog(root,page,this.officeAllowFilePick)));
+     b("bookmarks", "bookmark", t("pdfcraft.moreBookmarks"), () => void this.bookmarksDialog());
+-    b("attachments", "clip", t("pdfcraft.moreAttachments"), () => void this.attachmentsDialog());
++    // Attachment export is not offered until native SAF routing is available.
+     b("shortcuts", "keyboard", t("pdfcraft.shortcuts"), () => void this.shortcutsDialog());
+     // what does not fit goes behind this button, which only shows then
+     this.moreBtn = this.button(this.bar, this.buttons, "moreTools", "more", t("pdfcraft.moreTools"), () => this.openMenu("more"));
+@@ -279,6 +287,7 @@
+   // ------------------------------------------------------------------ keyboard
+ 
+   onKey = (e: KeyboardEvent): void => {
++    if(this.officeSaving){e.preventDefault();return;}
+     if (this.disposed || this.fs || !this.doc || !this.root.isConnected || this.root.offsetParent === null) return;
+     // a dialog or the app's own overlays have the keys
+     if (this.root.querySelector(".ot-pcd") || document.querySelector(".modal:not([hidden]), #palette:not([hidden])")) return;
+@@ -412,7 +421,7 @@
+         void this.confirmDeletePage();
+         return true;
+       case "appendPdf":
+-        if (!editable) return false;
++        if (!editable || !this.officeAllowFilePick) return false;
+         this.pdfInput.click();
+         return true;
+       case "help":
+@@ -423,9 +432,18 @@
+   }
+ 
+   async askPage(): Promise<void> {
+-    const text = await askText(this.root, { title: t("pdfcraft.goToPage"), label: t("pdfcraft.goToPageLabel", { total: this.sizes.length }), ok: t("pdfcraft.ok"), cancel: t("pdfcraft.cancel") });
+-    const n = parseInt(text ?? "", 10);
+-    if (Number.isFinite(n)) this.goToPage(Math.min(this.sizes.length, Math.max(1, n)) - 1);
++    if (!this.doc || !this.sizes.length || this.officeSaving) return;
++    const label = t("pdfcraft.goToPageLabel", { total: this.sizes.length });
++    const pageNumber = (raw: unknown) => {
++      const digits = String(raw ?? "").trim().replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) - (c.charCodeAt(0) < 0x06f0 ? 0x0660 : 0x06f0)));
++      return /^\d+$/.test(digits) ? Number(digits) : NaN;
++    };
++    const values = await formDialog(this.root, {
++      title: t("pdfcraft.goToPage"), ok: t("pdfcraft.ok"), cancel: t("pdfcraft.cancel"),
++      fields: [{ key: "page", label, kind: "text", inputMode: "numeric", value: String(this.currentIndex() + 1) }],
++      validate: v => { const n = pageNumber(v.page); return Number.isSafeInteger(n) && n >= 1 && n <= this.sizes.length ? null : label; },
++    });
++    if (values) this.goToPage(pageNumber(values.page) - 1);
+   }
+ 
+   async confirmDeletePage(): Promise<void> {
+@@ -639,7 +657,7 @@
+     b("up", "up", t("pdfcraft.moveUp"), () => void this.pageOp("up"));
+     b("down", "down", t("pdfcraft.moveDown"), () => void this.pageOp("down"));
+     b("blank", "blank", t("pdfcraft.addBlank"), () => void this.pageOp("blank"));
+-    b("append", "plus", t("pdfcraft.appendPdf"), () => this.pdfInput.click());
++    if(this.officeAllowFilePick) b("append", "plus", t("pdfcraft.appendPdf"), () => this.pdfInput.click());
+     b("deletePage", "delete", t("pdfcraft.deletePage"), () => void this.pageOp("delete"));
+   }
+ 
+@@ -746,6 +764,13 @@
+ 
+   /** Every change to the document goes through here: straight to the engine, or through the shared log in a session. */
+   async commit(call: EditCall): Promise<void> {
++    if(this.officeSaving) throw new Error("Save Copy in progress");
++    if(["setFieldScript","setFieldActions","setDocumentScript","runAction"].includes(call.op)) throw new Error("Active PDF actions disabled");
++    this.officeMutating++;
++    try { await this.commitInternal(call); } finally { this.officeMutating--; }
++  }
++
++  private async commitInternal(call: EditCall): Promise<void> {
+     await this.settleFonts();
+     const doc = this.doc;
+     if (!doc) return;
+@@ -755,6 +780,7 @@
+     if (this.shared && (call.op === "addAttachment" || ((call.op === "addWatermark" || call.op === "addBackground") && call.picture))) throw new Error(t("pdfcraft.notShared"));
+     if (!this.shared) {
+       await doc.execute(call);
++      this.edited=true; this.onChange?.();
+       if (call.op === "setField" || call.op === "setFieldScript") void this.flushScriptOutput();
+       return;
+     }
+@@ -860,6 +886,7 @@
+ 
+   async loadPages(): Promise<void> {
+     if (!this.doc) return;
++    if(!Number.isSafeInteger(this.doc.pageCount)||this.doc.pageCount<1||this.doc.pageCount>this.officePageLimit)throw new Error("PDF page count exceeds local limit");
+     const sizes: PageSize[] = [];
+     for (let i = 0; i < this.doc.pageCount; i++) {
+       const s = await this.doc.pageSize(i);
+@@ -908,6 +935,11 @@
+   }
+ 
+   async pageOp(op: "rotate" | "up" | "down" | "blank" | "delete"): Promise<void> {
++    if(this.officeSaving)return;
++    this.officeMutating++;
++    try {await this.pageOpInternal(op);} finally {this.officeMutating--;}
++  }
++  private async pageOpInternal(op: "rotate" | "up" | "down" | "blank" | "delete"): Promise<void> {
+     const doc = this.doc;
+     if (!doc) return;
+     const page = this.currentIndex();
+@@ -917,6 +949,7 @@
+       else if (op === "up" && page > 0) await this.commit({ op: "movePages", pages: [page], to: page - 1 });
+       else if (op === "down" && page < count - 1) await this.commit({ op: "movePages", pages: [page], to: page + 1 });
+       else if (op === "blank") {
++        if(count>=this.officePageLimit)throw new Error("PDF page count exceeds local limit");
+         const s = this.sizes[page] ?? { w: 612, h: 792 };
+         await this.commit({ op: "insertBlankPage", at: page + 1, width: s.w, height: s.h });
+       } else if (op === "delete" && count > 1) await this.commit({ op: "deletePages", pages: [page] });
+@@ -929,10 +962,17 @@
+   }
+ 
+   async history(which: "undo" | "redo"): Promise<void> {
++    if(this.officeSaving)return;
++    this.officeMutating++;
++    try {await this.historyInternal(which);}finally{this.officeMutating--;}
++  }
++
++  private async historyInternal(which: "undo" | "redo"): Promise<void> {
+     if (!this.doc) return;
+     try {
+       if (this.shared) await (which === "undo" ? this.shared.undo() : this.shared.redo());
+       else await this.doc.execute({ op: which });
++      this.edited=true;this.onChange?.();
+     } catch (e) {
+       this.host.notifications.error(t("pdfcraft.editFailed", { message: message(e) }));
+       return;
+--- a/tools/pdfcraft-product/src/editors/richdoc-fonts.ts
++++ b/tools/pdfcraft-product/src/editors/richdoc-fonts.ts
+@@ -1,7 +1 @@
+-import { remoteFontsInBuild } from "./ui/remote-fonts";
+-
+-// Font sources for the richdoc editors. "Get more fonts" (Google Fonts) is off in builds
+-// without remote fonts (F-Droid); "Show my fonts" stays on everywhere.
+-export function richdocFonts(): { remote: false | { provider: "google" } } {
+-  return { remote: remoteFontsInBuild() ? { provider: "google" } : false };
+-}
++export const richdocFonts=()=>({remote:false as const});
+--- a/tools/pdfcraft-product/src/editors/ui/dialogs.ts
++++ b/tools/pdfcraft-product/src/editors/ui/dialogs.ts
+@@ -68,7 +68,7 @@
+ }
+ 
+ export type Field =
+-  | { key: string; label: string; kind: "text" | "password"; value?: string; placeholder?: string }
++  | { key: string; label: string; kind: "text" | "password"; value?: string; placeholder?: string; inputMode?: "numeric" }
+   | { key: string; label: string; kind: "number"; value?: number; min?: number; max?: number }
+   | { key: string; label: string; kind: "textarea"; value?: string; placeholder?: string }
+   | { key: string; label: string; kind: "check"; value?: boolean }
+@@ -130,6 +130,7 @@
+           input.value = f.value ?? "";
+           input.placeholder = f.placeholder ?? "";
+           input.autocomplete = f.kind === "password" ? "new-password" : "off";
++          if (f.kind === "text" && f.inputMode) input.inputMode = f.inputMode;
+         }
+       }
+       input.id = id;
+--- a/tools/pdfcraft-product/src/editors/ui/remote-fonts.ts
++++ b/tools/pdfcraft-product/src/editors/ui/remote-fonts.ts
+@@ -1,6 +1 @@
+-// Whether this build may fetch fonts from a remote catalog (not in F-Droid, see __REMOTE_FONTS__ in vite.config.ts).
+-declare const __REMOTE_FONTS__: boolean | undefined;
+-
+-export function remoteFontsInBuild(): boolean {
+-  return typeof __REMOTE_FONTS__ === "boolean" ? __REMOTE_FONTS__ : true;
+-}
++export const remoteFontsInBuild=()=>false;
+--- a/tools/pdfcraft-product/src/formats/picture-convert.ts
++++ b/tools/pdfcraft-product/src/formats/picture-convert.ts
+@@ -1,156 +1,15 @@
+-// Turns a picture the user picked into one the target editor can keep. Each editor stores
+-// only some formats (a PDF engine, Word, Excel); any other picture Omnitext can open
+-// (WebP, HEIC, AVIF, TIFF, PSD, camera RAW, JPEG XL...) is redrawn as PNG, or as JPEG
+-// when it is a photo without transparency, so a phone's photos can be added anywhere.
+-
+-export type PictureKind =
+-  | "png" | "jpeg" | "gif" | "bmp" | "webp" | "tiff" | "jp2" | "pcx" | "heic" | "avif"
+-  | "psd" | "raw" | "jxl" | "ico" | "svg" | "unknown";
+-
+-/** What a PDF page can take as a picture (PdfCraft's image import). */
+-export const PDF_PICTURES: readonly PictureKind[] = ["png", "jpeg", "jp2", "gif", "bmp", "pcx"];
+-/** What Word, Excel, PowerPoint and LibreOffice all show, old versions included. */
+-export const OFFICE_PICTURES: readonly PictureKind[] = ["png", "jpeg", "gif", "bmp"];
+-
+-export interface Picture {
+-  name: string;
+-  bytes: Uint8Array;
+-  mime: string;
++export type PictureKind="png"|"jpeg";
++export const PDF_PICTURES:readonly PictureKind[]=["png","jpeg"];
++export async function pictureFromFile(file:File,accepted:readonly PictureKind[]){
++ if(file.size<=0||file.size>8*1024*1024)throw new Error("Image exceeds local limit");
++ const bytes=new Uint8Array(await file.arrayBuffer());
++ const png=[137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b);
++ const jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
++ const kind=png?"png":jpg?"jpeg":null;
++ if(!kind||!accepted.includes(kind))throw new Error("Choose PNG or JPEG");
++ // Check browser decoded dimensions before passing to WASM, and always close drawable.
++ const bitmap=await createImageBitmap(file);
++ try {if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>16_000_000)throw new Error("Image dimensions exceed local limit");}
++ finally {bitmap.close();}
++ return {name:file.name,bytes,mime:png?"image/png":"image/jpeg"};
+ }
+-
+-const RAW_EXTS = /\.(cr2|cr3|nef|nrw|arw|sr2|srf|dng|rw2|orf|raf|pef|srw|rwl|3fr|erf|mrw)$/i;
+-
+-const MIME: Record<PictureKind, string> = {
+-  png: "image/png", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp",
+-  tiff: "image/tiff", jp2: "image/jp2", pcx: "image/x-pcx", heic: "image/heic", avif: "image/avif",
+-  psd: "image/vnd.adobe.photoshop", raw: "image/x-dcraw", jxl: "image/jxl", ico: "image/x-icon",
+-  svg: "image/svg+xml", unknown: "application/octet-stream",
+-};
+-
+-const starts = (b: Uint8Array, sig: number[], at = 0): boolean => sig.every((v, i) => b[at + i] === v);
+-const ascii = (b: Uint8Array, from: number, to: number): string => String.fromCharCode(...b.subarray(from, to));
+-
+-/** The picture's format from its first bytes (RAW, being TIFF inside, from its name). */
+-export function sniffPicture(bytes: Uint8Array, name = ""): PictureKind {
+-  if (RAW_EXTS.test(name)) return "raw";
+-  if (starts(bytes, [0x89, 0x50, 0x4e, 0x47])) return "png";
+-  if (starts(bytes, [0xff, 0xd8, 0xff])) return "jpeg";
+-  if (ascii(bytes, 0, 4) === "GIF8") return "gif";
+-  if (ascii(bytes, 0, 2) === "BM") return "bmp";
+-  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP") return "webp";
+-  if (starts(bytes, [0x49, 0x49, 0x2a, 0x00]) || starts(bytes, [0x4d, 0x4d, 0x00, 0x2a])) return "tiff";
+-  if (starts(bytes, [0x00, 0x00, 0x00, 0x0c, 0x6a, 0x50, 0x20, 0x20]) || starts(bytes, [0xff, 0x4f, 0xff, 0x51])) return "jp2";
+-  if (starts(bytes, [0xff, 0x0a]) || starts(bytes, [0x00, 0x00, 0x00, 0x0c, 0x4a, 0x58, 0x4c, 0x20])) return "jxl";
+-  if (ascii(bytes, 0, 4) === "8BPS") return "psd";
+-  if (starts(bytes, [0x00, 0x00, 0x01, 0x00])) return "ico";
+-  if (bytes[0] === 0x0a && bytes[2] === 0x01 && bytes.length > 128) return "pcx";
+-  if (ascii(bytes, 4, 8) === "ftyp") {
+-    const brands = ascii(bytes, 8, Math.min(bytes.length, 40));
+-    if (/avi[fs]/.test(brands)) return "avif";
+-    if (/hei[cxms]|hev[cx]|mif1|msf1/.test(brands)) return "heic";
+-  }
+-  const head = new TextDecoder().decode(bytes.subarray(0, 512)).trimStart();
+-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(head) || /^<svg[\s>]/i.test(head)) return "svg";
+-  return "unknown";
+-}
+-
+-type Pixels = { width: number; height: number; data: Uint8ClampedArray };
+-
+-async function viaBrowser(bytes: Uint8Array, mime: string): Promise<Pixels> {
+-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+-  try {
+-    const img = new Image();
+-    img.src = url;
+-    await img.decode();
+-    const w = img.naturalWidth || 300;
+-    const h = img.naturalHeight || 150;
+-    const c = document.createElement("canvas");
+-    c.width = w;
+-    c.height = h;
+-    const g = c.getContext("2d")!;
+-    g.drawImage(img, 0, 0, w, h);
+-    return { width: w, height: h, data: g.getImageData(0, 0, w, h).data };
+-  } finally {
+-    URL.revokeObjectURL(url);
+-  }
+-}
+-
+-async function heic(bytes: Uint8Array): Promise<Pixels> {
+-  const lib = (await import("libheif-js/wasm-bundle")).default as unknown as {
+-    HeifDecoder: new () => { decode(b: Uint8Array): { get_width(): number; get_height(): number; display(d: ImageData, cb: (d: ImageData | null) => void): void }[] };
+-  };
+-  const [image] = new lib.HeifDecoder().decode(bytes);
+-  if (!image) throw new Error("no picture in this HEIC file");
+-  const out = new ImageData(image.get_width(), image.get_height());
+-  await new Promise<void>((resolve, reject) => image.display(out, (d) => (d ? resolve() : reject(new Error("HEIC decode failed")))));
+-  return { width: out.width, height: out.height, data: out.data };
+-}
+-
+-async function tiff(bytes: Uint8Array): Promise<Pixels> {
+-  const UTIF = (await import("utif")).default;
+-  const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+-  for (const ifd of UTIF.decode(buf)) {
+-    try {
+-      UTIF.decodeImage(buf, ifd);
+-    } catch {
+-      continue; // an EXIF or thumbnail directory
+-    }
+-    const width = Number(ifd.width), height = Number(ifd.height);
+-    if (width > 0 && height > 0) return { width, height, data: new Uint8ClampedArray(UTIF.toRGBA8(ifd)) };
+-  }
+-  throw new Error("no picture in this TIFF file");
+-}
+-
+-async function psd(bytes: Uint8Array): Promise<Pixels> {
+-  const Psd = (await import("@webtoon/psd")).default;
+-  const file = Psd.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+-  return { width: file.width, height: file.height, data: new Uint8ClampedArray(await file.composite()) };
+-}
+-
+-const hasAlpha = (p: Pixels): boolean => {
+-  for (let i = 3; i < p.data.length; i += 4) if (p.data[i] !== 255) return true;
+-  return false;
+-};
+-
+-/** Photos (lossy sources) without transparency become JPEG; anything else PNG. */
+-async function encode(p: Pixels, photo: boolean): Promise<{ bytes: Uint8Array; kind: "png" | "jpeg" }> {
+-  const kind = photo && !hasAlpha(p) ? "jpeg" : "png";
+-  const c = document.createElement("canvas");
+-  c.width = p.width;
+-  c.height = p.height;
+-  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height), 0, 0);
+-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, MIME[kind], 0.92));
+-  if (!blob) throw new Error("the picture could not be converted");
+-  return { bytes: new Uint8Array(await blob.arrayBuffer()), kind };
+-}
+-
+-const rename = (name: string, kind: "png" | "jpeg"): string => `${name.replace(/\.[^./\\]*$/, "") || "picture"}.${kind === "jpeg" ? "jpg" : "png"}`;
+-
+-/**
+- * The picture as the target can keep it: unchanged when its format is in `accepted`, else
+- * converted. Throws when Omnitext cannot read the picture at all.
+- */
+-export async function pictureFor(name: string, bytes: Uint8Array, accepted: readonly PictureKind[]): Promise<Picture> {
+-  const kind = sniffPicture(bytes, name);
+-  if (accepted.includes(kind)) return { name, bytes, mime: MIME[kind] };
+-  if (kind === "raw") {
+-    const { largestPreview } = await import("../editors/raw-preview");
+-    const preview = largestPreview(bytes);
+-    if (!preview) throw new Error("this RAW file has no preview picture");
+-    if (accepted.includes("jpeg")) return { name: rename(name, "jpeg"), bytes: preview, mime: MIME.jpeg };
+-    return pictureFor(rename(name, "jpeg"), preview, accepted);
+-  }
+-  const pixels =
+-    kind === "heic" ? await heic(bytes)
+-    : kind === "tiff" ? await tiff(bytes)
+-    : kind === "psd" ? await psd(bytes)
+-    : await viaBrowser(bytes, MIME[kind]); // WebP, AVIF, JPEG XL, ICO, SVG, and what the browser knows
+-  const lossyWebp = kind === "webp" && ascii(bytes, 12, 16) !== "VP8L";
+-  const out = await encode(pixels, kind === "heic" || kind === "avif" || kind === "jxl" || kind === "jpeg" || lossyWebp);
+-  return { name: rename(name, out.kind), bytes: out.bytes, mime: MIME[out.kind] };
+-}
+-
+-/** `pictureFor` for a picked File. */
+-export async function pictureFromFile(file: File, accepted: readonly PictureKind[]): Promise<Picture> {
+-  return pictureFor(file.name, new Uint8Array(await file.arrayBuffer()), accepted);
+-}
+--- a/tools/pdfcraft-product/vendor/craftbridge/src/pdf/client.ts
++++ b/tools/pdfcraft-product/vendor/craftbridge/src/pdf/client.ts
+@@ -450,7 +450,8 @@
+ 
+ /** Opens a PDF. Rejects with an EngineError whose code is `needs-password`, `wrong-password` or `invalid`. */
+ export async function openPdf(bytes: Uint8Array, options: OpenOptions = {}): Promise<PdfDocument> {
+-  const worker = options.worker ?? new Worker(options.workerUrl ?? new URL("./worker.js", import.meta.url), { type: "module" });
++  if (!options.worker || options.workerUrl || options.wasmUrl) throw new EngineError("failed","Only the bundled local PDF worker is allowed");
++  const worker = options.worker;
+   const reply = await new Promise<Reply>((resolve, reject) => {
+     worker.addEventListener("message", (e: MessageEvent<Reply>) => resolve(e.data), { once: true });
+     worker.addEventListener("error", (e) => reject(new EngineError("failed", e.message || "the worker failed")), { once: true });
+--- a/tools/pdfcraft-product/vendor/craftbridge/src/pdf/index.ts
++++ b/tools/pdfcraft-product/vendor/craftbridge/src/pdf/index.ts
+@@ -1,6 +1,6 @@
+ export { openPdf, PdfDocument, EngineError } from "./client";
+ export { pdfFontFaces } from "./fonts";
+-export { listPdfMedia, pdfMediaBytes } from "./media";
++
+ export type { PdfMediaInfo, PdfMedia } from "./media";
+ export type { OpenOptions, PdfFontFace, RegisteredFont, TextFont, TextRange, RunnableAction, AttachmentInfo, BackgroundSpec, BookmarkInfo, HeaderFooterSpec, HiddenInfo, MarkKind, WatermarkSpec, ScriptEvent, ActionTrigger, AnnotationInfo, Box, EditCall, DocumentInfo, FieldAction, FieldActionInfo, FieldChange, FieldInfo, FieldSpec, FieldValue, FindMatch, History, JsOutput, JsRequest, LinkInfo, MarkupKind, ObjectRef, PageObject, Rendered, TextBlock, TextSelection, TextStyle, Tile } from "./client";
+ export type { CommentSpec, ErrorCode, FieldKind, FieldType, LayerInfo, ObjectKind, ProtectSpec, SignatureInfo, SignSpec, StampInfo } from "./protocol";
+--- a/tools/pdfcraft-product/vendor/craftbridge/src/pdf/worker.ts
++++ b/tools/pdfcraft-product/vendor/craftbridge/src/pdf/worker.ts
+@@ -3,7 +3,7 @@
+ 
+ // @ts-ignore the glue code is generated by scripts/build-wasm.sh, so it is absent until a build
+ import init, { Pdf, add_font } from "../../wasm/pdf/pdfcraft_wasm.js";
+-import { engineModule } from "../engine-source";
++
+ import { Engine, toEngineError, type WasmModule, type WasmPdf } from "./engine";
+ import type { Reply, Request } from "./protocol";
+ 
+@@ -26,7 +26,14 @@
+   const { id, ...call } = e.data;
+   try {
+     if (call.op === "open") {
+-      ready ??= init({ module_or_path: call.wasmUrl ?? engineModule(new URL("../../wasm/pdf/pdfcraft_wasm_bg.wasm.br", import.meta.url)) });
++      if(call.wasmUrl) throw new Error("Custom engine URLs are disabled");
++      ready ??= (async()=>{
++        const url=new URL("../../wasm/pdf/pdfcraft_wasm_bg.wasm",import.meta.url);
++        if(url.origin!==self.location.origin)throw new Error("Non-local engine");
++        const r=await fetch(url,{cache:"no-store",credentials:"omit",redirect:"error"});
++        if(!r.ok)throw new Error("Local PDF engine unavailable");
++        return init({module_or_path:new Response(await r.arrayBuffer(),{headers:{"Content-Type":"application/wasm"}})});
++      })();
+       await ready;
+       // the faces go in before any document, which is when the engine first looks for one
+       if (!engine) for (const f of call.fonts ?? []) add_font(f.bytes, f.family, f.style, f.scripts);
+--- a/tools/pdfcraft-product/vendor/fontshelf/src/files.ts
++++ b/tools/pdfcraft-product/vendor/fontshelf/src/files.ts
+@@ -182,8 +182,7 @@
+ }
+ 
+ const defaultFetchBytes = async (url: string): Promise<Uint8Array | null> => {
+-  const res = await fetch(url, { mode: "cors", credentials: "omit" });
+-  return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
++  return null; // Local files only.
+ };
+ 
+ /** Download (or reuse from cache) a URL's bytes. Null without consent, offline, or on HTTP errors. */
+--- a/tools/pdfcraft-product/vendor/fontshelf/src/google.ts
++++ b/tools/pdfcraft-product/vendor/fontshelf/src/google.ts
+@@ -26,7 +26,7 @@
+ }
+ 
+ export type Fetcher = (url: string) => Promise<{ ok: boolean; text(): Promise<string> }>;
+-const defaultFetch: Fetcher = (url) => fetch(url, { mode: "cors", credentials: "omit" });
++const defaultFetch: Fetcher = async (_url) => new Response(null,{status:403});
+ 
+ const injected = new Map<string, Promise<boolean>>();
+ const injectCss = (css: string, tag: string): void => {
+--- a/tools/pdfcraft-product/vendor/fontshelf/src/shared.ts
++++ b/tools/pdfcraft-product/vendor/fontshelf/src/shared.ts
+@@ -28,6 +28,7 @@
+ 
+ /** Let fontshelf reach Google Fonts (still only after the user's consent). */
+ export function setRemoteEnabled(on: boolean): void {
++  on = false; // offline product profile
+   const s = shared();
+   if (s.remoteEnabled === on) return;
+   s.remoteEnabled = on;
+@@ -50,7 +51,7 @@
+ }
+ 
+ /** The host enabled remote fonts and the user consented: only then does anything hit the network. */
+-export const remoteAllowed = (): boolean => isRemoteEnabled() && hasConsent();
++export const remoteAllowed = (): boolean => false;
+ 
+ export function emit(): void {
+   for (const fn of [...shared().listeners]) {

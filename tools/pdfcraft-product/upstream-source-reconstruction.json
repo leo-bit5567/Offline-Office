@@ -1,0 +1,874 @@
+{
+  "scope": "Reconstruct source-only upstream-derived PDF editor files; no binary redistribution or product license clearance",
+  "upstreams": {
+    "omnitext": {
+      "repo": "https://github.com/hikashop-nicolas/omnitext",
+      "commit": "937ce42cc5994513e323ab4bc22e42ffa465351d",
+      "license": "MIT",
+      "license_path_in_checkpoint": "tools/pdfcraft-product/notices/Omnitext-MIT.txt"
+    },
+    "craftbridge": {
+      "repo": "https://github.com/hikashop-nicolas/craftbridge",
+      "commit": "4b2e8986e296907ca6319e8db4892b1b2194de3b",
+      "license": "MIT",
+      "license_path_in_checkpoint": "tools/pdfcraft-product/notices/Craftbridge-MIT.txt"
+    },
+    "fontshelf": {
+      "repo": "https://github.com/hikashop-nicolas/fontshelf",
+      "commit": "d7f88d40923438b978dae0bb37d8b9201654b896",
+      "license": "MIT",
+      "license_path_in_checkpoint": "tools/pdfcraft-product/notices/Fontshelf-MIT.txt"
+    }
+  },
+  "files": [
+    {
+      "product_path": "tools/pdfcraft-product/src/core/external.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/core/external.ts",
+      "upstream_sha256": "b241151bbac4a064101a92488f658fd357b41889a26840afefa092517c138ad4",
+      "candidate_sha256": "fb187d510a551217e65ff6f93072469ba8cef52bcbff85928183403d9d7a6cb7",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/core/platform.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/core/platform.ts",
+      "upstream_sha256": "2a2cdd3f1aa0f8bd07e18440f0bf5fc4dc4c29749d366dbcb2071db14d692641",
+      "candidate_sha256": "d1b63378747a2eb0c6230260fff26aa47e09ff5ea5ef0dabedd294d1e8505008",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/core/save-file.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/core/save-file.ts",
+      "upstream_sha256": "f7ceb4dd80b815971a02a0571b2e5bb831b02fb09810b7c4b5f159d7f07c85e7",
+      "candidate_sha256": "71f4c857bc6d26be805ecc5f06bf678260c27f5e61411ec081c2f83ff635a006",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/core/types.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/core/types.ts",
+      "upstream_sha256": "c4eb72918a270021b24a4cfc4600e1287ce3a907dbee685208c310402c3ce577",
+      "candidate_sha256": "c4eb72918a270021b24a4cfc4600e1287ce3a907dbee685208c310402c3ce577",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-collab.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-collab.ts",
+      "upstream_sha256": "eed24fafcfa731960c02b6d2a899e3eb9717912f021ba7e3ad7c5619966aafe6",
+      "candidate_sha256": "7269c34fb1daf9c8db98195bd5ff6a9a3e1423da6ab62c6ff2c427acde3eaa44",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-commands.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-commands.ts",
+      "upstream_sha256": "e928e9f16c1054ad7543074f9cfe2475b8229ae59fea5fd245f887778569158b",
+      "candidate_sha256": "86e21586bf88df37c1b671631e25981698ec3e7bc5d264b0fb6d5e3e1e24d46b",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-dialogs.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-dialogs.ts",
+      "upstream_sha256": "b85184dec53d0d054f2d5274cbf4ab156639084d0719bf921fff1885bac229a5",
+      "candidate_sha256": "277fadb4d2e419c65152e0ee1928511bdf5230175334c195350bf2fa92877080",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-docs.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-docs.ts",
+      "upstream_sha256": "2420e50de464604c00f3fe29f970c4447c2139ded43703e662aff346e900c414",
+      "candidate_sha256": "8794fb0f184821060647281db9a34fc333398f90490c61b3233c2567c2f0aeea",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-fonts.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-fonts.ts",
+      "upstream_sha256": "ddf2fccd4665e36e51d1078335277ecf34d72bcbb5f3a85bdb86b353d5c586ba",
+      "candidate_sha256": "ddf2fccd4665e36e51d1078335277ecf34d72bcbb5f3a85bdb86b353d5c586ba",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-formjs.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-formjs.ts",
+      "upstream_sha256": "c38d9e0088e63736a2e8e5181c83af77547cb18153759ea73319ef132771442b",
+      "candidate_sha256": "c926343387a128f7a52971ecc8b6e7490e97185a0c7bdde8838567d31fa20f35",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-keys.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-keys.ts",
+      "upstream_sha256": "775b04cd8978b28c05b089e03619845012a5e416a8de34938e99f6326108f83b",
+      "candidate_sha256": "775b04cd8978b28c05b089e03619845012a5e416a8de34938e99f6326108f83b",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-layout.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-layout.ts",
+      "upstream_sha256": "4e16fba9dcf266d31510351a405f3582f6347b620991ae1818eac0ac9ad4809a",
+      "candidate_sha256": "4e16fba9dcf266d31510351a405f3582f6347b620991ae1818eac0ac9ad4809a",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-media.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-media.ts",
+      "upstream_sha256": "0fd29b5e82d08eba845ea7bf2c6946000a6c17ea07359274b048759a725ca134",
+      "candidate_sha256": "cd64de132b8c00faf3f8f37b20a718692e2aa923bdbecdc8781970f812c4db25",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-picker.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-picker.ts",
+      "upstream_sha256": "98ac84260b7d74ca4783efa10222c1ad43e6324647943689e758db369fc1d16d",
+      "candidate_sha256": "d613518a4d976f9ff00963222a6daeb6001bd4a31b4cc38010411593082f4496",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-pointer.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-pointer.ts",
+      "upstream_sha256": "524e9ded567ea6e2d1891c9c2338f836833c614b0c23ac3992f00a402c60feab",
+      "candidate_sha256": "524e9ded567ea6e2d1891c9c2338f836833c614b0c23ac3992f00a402c60feab",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-render.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-render.ts",
+      "upstream_sha256": "3e0be3fbd102cd82fc5ed49d6a3053e3df1cf2834869740a3bfa4503d96df917",
+      "candidate_sha256": "c61bbbd445e1c4e73ea283451ebe3db5f26524c5c4b8da062f29dbf89809b67a",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-selection.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-selection.ts",
+      "upstream_sha256": "c42240ac1a42be1400a53a0829f165bb2a78ce0f8cfbf8b87e155a3fd7d7aa2a",
+      "candidate_sha256": "df31119c3ac7f8b959e1b34a4c3b723e18336c5c428b57eb828443d4c3390e49",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-session.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-session.ts",
+      "upstream_sha256": "9cd89289dab51b93f2f0e05c6c001b13018c1dfee69d8b89ca2b9aba8755c879",
+      "candidate_sha256": "3560fdcaeca310c929b01dfbd1156892edc613b7f7e1ba653efee5068de4f17d",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-shared.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-shared.ts",
+      "upstream_sha256": "6a377fb6b5f11275904beebf404294e8166b38a3625b8ef1666f01dd403b82a0",
+      "candidate_sha256": "4715b9b10d28a4c3ce67ec566c551f4a512fca01c7276d796174a681002f9048",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft-textedit.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft-textedit.ts",
+      "upstream_sha256": "994ecb89c39adf8a1633f8751bfe7198f1fe68c86c332ac9cce6f1b702d7c42a",
+      "candidate_sha256": "994ecb89c39adf8a1633f8751bfe7198f1fe68c86c332ac9cce6f1b702d7c42a",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft.impl.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft.impl.ts",
+      "upstream_sha256": "0444051eb09f23a86b069baba3b45e4204ded72ffb401d0d22846a05dccf9cfb",
+      "candidate_sha256": "fb0d551571a4eb81e6313aa64726a6de4cb396ec478edbbcd359b31a87f07c8f",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/pdfcraft.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/pdfcraft.ts",
+      "upstream_sha256": "dc5a91bd28755bb3de2eebe50d1d37cba09f026dca80c6f2908bc7e657975576",
+      "candidate_sha256": "dc5a91bd28755bb3de2eebe50d1d37cba09f026dca80c6f2908bc7e657975576",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/richdoc-fonts.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/richdoc-fonts.ts",
+      "upstream_sha256": "25147321753b0db70af113f93752649543e31e6389f189e5ed295899a7d11198",
+      "candidate_sha256": "9a86fd7ece11ad8fa926d8c2da86998c7e3317dedc705c84ffa50807d6481cb4",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/ui/dialogs.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/ui/dialogs.ts",
+      "upstream_sha256": "70f3e6569aa3bb18a6255b17d29b62f589fa0e594178a52e941b503cca152464",
+      "candidate_sha256": "e3d0ea0198603f23f9485bd8f4006362be7c2cfc9439bf55277cc93dce741ecc",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/ui/dom.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/ui/dom.ts",
+      "upstream_sha256": "b50e61fe99e41e93fb494f91772709f72c2c8772416cfc231f6f40088f11be34",
+      "candidate_sha256": "b50e61fe99e41e93fb494f91772709f72c2c8772416cfc231f6f40088f11be34",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/ui/menu.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/ui/menu.ts",
+      "upstream_sha256": "65ab30e8abbd2440ad27d7d81b9b74d0a1a3a2431b1f88bbe358e76ce00bd6da",
+      "candidate_sha256": "65ab30e8abbd2440ad27d7d81b9b74d0a1a3a2431b1f88bbe358e76ce00bd6da",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/ui/overflow.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/ui/overflow.ts",
+      "upstream_sha256": "96f2aced080404d716640a26fef0dde6445b542223fe33ffb2088cc0cf2a7699",
+      "candidate_sha256": "96f2aced080404d716640a26fef0dde6445b542223fe33ffb2088cc0cf2a7699",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/editors/ui/remote-fonts.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/editors/ui/remote-fonts.ts",
+      "upstream_sha256": "38e84e9a00ea9e4a4d7ec8f305abf07106e52a1d44496b2a7ead3d063e3ff28e",
+      "candidate_sha256": "06dbeb753e981b12a3fd6eeb3ccd436e5fc33096bcd6ebcd56d59f2cedded194",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/formats/picture-convert.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/formats/picture-convert.ts",
+      "upstream_sha256": "c71461745fc4a7ddebd27c6635864290b9996820eb4d1acd1f5f7a6d26749265",
+      "candidate_sha256": "5486ed9e946e054f86a52c1171e58b985693243ccb76ae615a459487bfd6f8e1",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/ar.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/ar.ts",
+      "upstream_sha256": "ad23fb84b42bcd73567f7a6ef5a19f2c1b061f71c71db955637cc9af0514e8d2",
+      "candidate_sha256": "ad23fb84b42bcd73567f7a6ef5a19f2c1b061f71c71db955637cc9af0514e8d2",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/bg.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/bg.ts",
+      "upstream_sha256": "84ac6b2dd4c4e9d3a7b4246225f1fbb5add0d12462a10558e287b8168839c9bf",
+      "candidate_sha256": "84ac6b2dd4c4e9d3a7b4246225f1fbb5add0d12462a10558e287b8168839c9bf",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/cs.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/cs.ts",
+      "upstream_sha256": "0fa058f7b0e58545d59aefcad214423fda0ac424babeac3a8e9e160555bbb175",
+      "candidate_sha256": "0fa058f7b0e58545d59aefcad214423fda0ac424babeac3a8e9e160555bbb175",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/da.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/da.ts",
+      "upstream_sha256": "36c25dc6491d30d39329e01e95e4c1668dbc22c579c1efc910da096ee9de1830",
+      "candidate_sha256": "36c25dc6491d30d39329e01e95e4c1668dbc22c579c1efc910da096ee9de1830",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/de.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/de.ts",
+      "upstream_sha256": "98901eee0e44ac9fd9ca30a012157bafe58a6a1535bcee5736b408d9f44a7506",
+      "candidate_sha256": "98901eee0e44ac9fd9ca30a012157bafe58a6a1535bcee5736b408d9f44a7506",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/en.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/en.ts",
+      "upstream_sha256": "8948a684bbb5da20866d1521781ed92d65c13b4776929beb959d5c75c72e6a98",
+      "candidate_sha256": "8948a684bbb5da20866d1521781ed92d65c13b4776929beb959d5c75c72e6a98",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/es.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/es.ts",
+      "upstream_sha256": "0c3d09779f17345cf87d53ee7daab91e24261e0a415c67faee3bcf291a1ae29a",
+      "candidate_sha256": "0c3d09779f17345cf87d53ee7daab91e24261e0a415c67faee3bcf291a1ae29a",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/fa.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/fa.ts",
+      "upstream_sha256": "e6463a5c968352c8702fd3e0df9388d6e850ce0087e16933cc885f750fd92354",
+      "candidate_sha256": "e6463a5c968352c8702fd3e0df9388d6e850ce0087e16933cc885f750fd92354",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/fr.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/fr.ts",
+      "upstream_sha256": "21046185c7d07a438163683297f41612369f9a851ba0c1c4ef90150bc902ca23",
+      "candidate_sha256": "21046185c7d07a438163683297f41612369f9a851ba0c1c4ef90150bc902ca23",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/he.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/he.ts",
+      "upstream_sha256": "a41919123f86bd55a9c79b2cf50d9c09328f4dc7e83783090afdc8dd8c5bda1d",
+      "candidate_sha256": "a41919123f86bd55a9c79b2cf50d9c09328f4dc7e83783090afdc8dd8c5bda1d",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/hr.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/hr.ts",
+      "upstream_sha256": "9f1ca35a181f37c5b56b7e223ae14fa5244960c7d2fe7cb19483701b4002cf86",
+      "candidate_sha256": "9f1ca35a181f37c5b56b7e223ae14fa5244960c7d2fe7cb19483701b4002cf86",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/index.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/index.ts",
+      "upstream_sha256": "f9e02ea13ce910cdb12bf7e77651388ccf6aacd453045b59a4d66bbc54f0744a",
+      "candidate_sha256": "f9e02ea13ce910cdb12bf7e77651388ccf6aacd453045b59a4d66bbc54f0744a",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/it.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/it.ts",
+      "upstream_sha256": "42dbb3dd4260e1d05a76ac0a03c6099737123cf9c2316b696eec9d165be3fc5b",
+      "candidate_sha256": "42dbb3dd4260e1d05a76ac0a03c6099737123cf9c2316b696eec9d165be3fc5b",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/ja.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/ja.ts",
+      "upstream_sha256": "4d4033fbe295d369fea12a50904580fd303fdddf8bf4b2894511b3510e99ba9e",
+      "candidate_sha256": "4d4033fbe295d369fea12a50904580fd303fdddf8bf4b2894511b3510e99ba9e",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/ko.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/ko.ts",
+      "upstream_sha256": "f46667ada4d18c97012217605eb8a10b2bd990eeef05b58c9efd4e1dc4d745ff",
+      "candidate_sha256": "f46667ada4d18c97012217605eb8a10b2bd990eeef05b58c9efd4e1dc4d745ff",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/nb.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/nb.ts",
+      "upstream_sha256": "28a3bbdcd26c94171e343f7bd07a61a47677171689be8f63c468bc5ff87ab8bc",
+      "candidate_sha256": "28a3bbdcd26c94171e343f7bd07a61a47677171689be8f63c468bc5ff87ab8bc",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/nl.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/nl.ts",
+      "upstream_sha256": "3ccdf03a1d56be4137d9e218884b8ce9bd313852c0616e61f5963d5dd78a48e8",
+      "candidate_sha256": "3ccdf03a1d56be4137d9e218884b8ce9bd313852c0616e61f5963d5dd78a48e8",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/pl.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/pl.ts",
+      "upstream_sha256": "7da1d5209dca830d4f1680a470f0ff885f75a75cbdae61b97119024e4e8dfbd1",
+      "candidate_sha256": "7da1d5209dca830d4f1680a470f0ff885f75a75cbdae61b97119024e4e8dfbd1",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/pt.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/pt.ts",
+      "upstream_sha256": "11dba5e9eef33b0f1d3e32d798018914b506b2a80be19964f8de282e83dd8cb0",
+      "candidate_sha256": "11dba5e9eef33b0f1d3e32d798018914b506b2a80be19964f8de282e83dd8cb0",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/ru.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/ru.ts",
+      "upstream_sha256": "5213bfdbd1f4177aa04d6fc98a3b4061ec67404b9e392637d998fe5f5fd762b6",
+      "candidate_sha256": "5213bfdbd1f4177aa04d6fc98a3b4061ec67404b9e392637d998fe5f5fd762b6",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/sk.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/sk.ts",
+      "upstream_sha256": "094094be070b3d86fdc4bc3edae4490ac60c256476105a5b366283d266144ae5",
+      "candidate_sha256": "094094be070b3d86fdc4bc3edae4490ac60c256476105a5b366283d266144ae5",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/sr.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/sr.ts",
+      "upstream_sha256": "0d432078ce2aa0f8869a75e8348854582dd25daaeee6f8e4bafd321f2a49b612",
+      "candidate_sha256": "0d432078ce2aa0f8869a75e8348854582dd25daaeee6f8e4bafd321f2a49b612",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/sv.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/sv.ts",
+      "upstream_sha256": "d687889c196dedbef545d1a87f6ee3a165cd20220d348fb29412c5d6a0906ff3",
+      "candidate_sha256": "d687889c196dedbef545d1a87f6ee3a165cd20220d348fb29412c5d6a0906ff3",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/tr.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/tr.ts",
+      "upstream_sha256": "fb2cd061c71966340f9e12c8f8b85ffa85f64f4997c4c6ccc63eff1188f7ec67",
+      "candidate_sha256": "fb2cd061c71966340f9e12c8f8b85ffa85f64f4997c4c6ccc63eff1188f7ec67",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/uk.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/uk.ts",
+      "upstream_sha256": "b6a5683c3e18fc2a39f06bf33e4b995de20eed0a2f31aa74a5a0f6a817d5b2e4",
+      "candidate_sha256": "b6a5683c3e18fc2a39f06bf33e4b995de20eed0a2f31aa74a5a0f6a817d5b2e4",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/zh-TW.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/zh-TW.ts",
+      "upstream_sha256": "12a88df5b9c195af2a3de44a991869998e33a569c0f0c116bcee95c90ad8e011",
+      "candidate_sha256": "12a88df5b9c195af2a3de44a991869998e33a569c0f0c116bcee95c90ad8e011",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/i18n/zh.ts",
+      "upstream": "omnitext",
+      "upstream_path": "src/i18n/zh.ts",
+      "upstream_sha256": "cfddcc982392b6d8912368d6e57fa16d32f86a87f3edf6c9f06cb2fd679d6cd5",
+      "candidate_sha256": "cfddcc982392b6d8912368d6e57fa16d32f86a87f3edf6c9f06cb2fd679d6cd5",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/src/upstream.css",
+      "upstream": "omnitext",
+      "upstream_path": "src/app.css",
+      "upstream_sha256": "e87f1ee65050947293334a00d1565d585cad88d056a855f134ebd16ddb0a75ab",
+      "candidate_sha256": "e87f1ee65050947293334a00d1565d585cad88d056a855f134ebd16ddb0a75ab",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/craftbridge/src/pdf/client.ts",
+      "upstream": "craftbridge",
+      "upstream_path": "src/pdf/client.ts",
+      "upstream_sha256": "8ad38249b37546f4718f75c5ae7937a5434584c8e784ee7f5ebd86fcd40d9521",
+      "candidate_sha256": "f888bb3d9298c995254aa9b96c92206f59f2cfea9aade43b3aab0d57478ec0ad",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/craftbridge/src/pdf/engine.ts",
+      "upstream": "craftbridge",
+      "upstream_path": "src/pdf/engine.ts",
+      "upstream_sha256": "229b5ed61ee0db64e85e2d98a21fa98fe7dd082cebf85af027d412418d8cac62",
+      "candidate_sha256": "229b5ed61ee0db64e85e2d98a21fa98fe7dd082cebf85af027d412418d8cac62",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/craftbridge/src/pdf/fonts.ts",
+      "upstream": "craftbridge",
+      "upstream_path": "src/pdf/fonts.ts",
+      "upstream_sha256": "e3a46be9f45929b27aabc32243946f55cc4d62f3823bec3d98b91ea2e7eb5cde",
+      "candidate_sha256": "e3a46be9f45929b27aabc32243946f55cc4d62f3823bec3d98b91ea2e7eb5cde",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/craftbridge/src/pdf/index.ts",
+      "upstream": "craftbridge",
+      "upstream_path": "src/pdf/index.ts",
+      "upstream_sha256": "ddd730034130b0a01c1043e97a1df9c927bd24618232edf302a71ead8df1c413",
+      "candidate_sha256": "1537f17d14caad1feaddc5bb021cbe5bfbda409b7e7608a7938e794785accc2f",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/craftbridge/src/pdf/media.ts",
+      "upstream": "craftbridge",
+      "upstream_path": "src/pdf/media.ts",
+      "upstream_sha256": "7c7a2231a36c206273f52e773cc0a452e0967f558757412443cb135f7a17e34a",
+      "candidate_sha256": "7c7a2231a36c206273f52e773cc0a452e0967f558757412443cb135f7a17e34a",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/craftbridge/src/pdf/protocol.ts",
+      "upstream": "craftbridge",
+      "upstream_path": "src/pdf/protocol.ts",
+      "upstream_sha256": "ab99bcc349d1eb0032ecb904d6967079574271aa9f780550a5f3568bca21c6e9",
+      "candidate_sha256": "ab99bcc349d1eb0032ecb904d6967079574271aa9f780550a5f3568bca21c6e9",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/craftbridge/src/pdf/worker.ts",
+      "upstream": "craftbridge",
+      "upstream_path": "src/pdf/worker.ts",
+      "upstream_sha256": "435368cd0b8d2b2fb2462103b4f5a7fb1bf54e874b34ae13c694c277dec18ed2",
+      "candidate_sha256": "5a9957c2fd80d32a64d2e54330f71279a736b89fe7562f4233fc7a6fbb38907e",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/catalog-files.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/catalog-files.ts",
+      "upstream_sha256": "42478ed6013411aac569546b9d0da51433dba679945c427002076af65b021f6d",
+      "candidate_sha256": "42478ed6013411aac569546b9d0da51433dba679945c427002076af65b021f6d",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/catalog.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/catalog.ts",
+      "upstream_sha256": "cff08ced9192116e4329947459bc8400ec0071696456751ffe0c831f158c8d63",
+      "candidate_sha256": "cff08ced9192116e4329947459bc8400ec0071696456751ffe0c831f158c8d63",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/detect.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/detect.ts",
+      "upstream_sha256": "a13280935dd45b02f3409c7500664de3ddfc0b8219eea753da4964e0bc838f68",
+      "candidate_sha256": "a13280935dd45b02f3409c7500664de3ddfc0b8219eea753da4964e0bc838f68",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/files.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/files.ts",
+      "upstream_sha256": "061a03ebae21e105b0d31c83d62d87aef6a1c42c2bb70273f019d5ed8721e051",
+      "candidate_sha256": "7ef26f397657fbafb67e6967bf12070c98277f23fa88793c3bab7d8913a051a0",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/google.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/google.ts",
+      "upstream_sha256": "e23a970828babac7cd23a9f6cd4fa63eba0b15543db574b94cc38e1ff3ba1a44",
+      "candidate_sha256": "3344447a136f6e53f346948fe52d117e9fae2829eb2f4a0355654e8ca374e8aa",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/index.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/index.ts",
+      "upstream_sha256": "9489b4042665db21e8347ac223870b0f8312ca5cc04815c63038710c89d057e4",
+      "candidate_sha256": "9489b4042665db21e8347ac223870b0f8312ca5cc04815c63038710c89d057e4",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/loaded.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/loaded.ts",
+      "upstream_sha256": "e772ea58f98158897ce3ff82b1dfef59ed9701f138b005f932a0e3f2f8bbd459",
+      "candidate_sha256": "e772ea58f98158897ce3ff82b1dfef59ed9701f138b005f932a0e3f2f8bbd459",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/ar.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/ar.ts",
+      "upstream_sha256": "bdf8a3da17b553a5aee8b58a905f55750234975cabc97dea05527a8fe7c111cd",
+      "candidate_sha256": "bdf8a3da17b553a5aee8b58a905f55750234975cabc97dea05527a8fe7c111cd",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/bg.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/bg.ts",
+      "upstream_sha256": "cf8252c8083ed51dcef0a0a7889049128e4582904ed0539625deff13f35fe26d",
+      "candidate_sha256": "cf8252c8083ed51dcef0a0a7889049128e4582904ed0539625deff13f35fe26d",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/cs.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/cs.ts",
+      "upstream_sha256": "63a2baab91cb7c6b0f1d5811cb119b51f429c729593d372dac0d7520ac8d7fdf",
+      "candidate_sha256": "63a2baab91cb7c6b0f1d5811cb119b51f429c729593d372dac0d7520ac8d7fdf",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/da.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/da.ts",
+      "upstream_sha256": "30eec3a33060961f5eecfaa74b03f034bef5f2429e3a7ceb9ddb10e96241d926",
+      "candidate_sha256": "30eec3a33060961f5eecfaa74b03f034bef5f2429e3a7ceb9ddb10e96241d926",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/de.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/de.ts",
+      "upstream_sha256": "e9730d7867fea93996ab2a18849f151348738abee30d388ba3245d3a81970055",
+      "candidate_sha256": "e9730d7867fea93996ab2a18849f151348738abee30d388ba3245d3a81970055",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/en.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/en.ts",
+      "upstream_sha256": "eb28b628622b6370ade7b83ad4959c243d0304bbce49113d2fc8d432dcf52348",
+      "candidate_sha256": "eb28b628622b6370ade7b83ad4959c243d0304bbce49113d2fc8d432dcf52348",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/es.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/es.ts",
+      "upstream_sha256": "716fcf637a6a2a0832dff498038f112ed1df53b1d10ba9bbab216bdbc6423223",
+      "candidate_sha256": "716fcf637a6a2a0832dff498038f112ed1df53b1d10ba9bbab216bdbc6423223",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/fa.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/fa.ts",
+      "upstream_sha256": "fda82f7eafca5b45c87619467005fe61530687f41151a0273518ba2f4459e486",
+      "candidate_sha256": "fda82f7eafca5b45c87619467005fe61530687f41151a0273518ba2f4459e486",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/fr.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/fr.ts",
+      "upstream_sha256": "96c8001663b05a13008f91eb879a1f284ad8275f17ff4c34af5962b08d548a5e",
+      "candidate_sha256": "96c8001663b05a13008f91eb879a1f284ad8275f17ff4c34af5962b08d548a5e",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/he.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/he.ts",
+      "upstream_sha256": "ea3c9391ea475708572e28c89dbf4be857991de1c47d3768015cc3596ead5fbc",
+      "candidate_sha256": "ea3c9391ea475708572e28c89dbf4be857991de1c47d3768015cc3596ead5fbc",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/hr.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/hr.ts",
+      "upstream_sha256": "f032790030558810790030f568a14a0d3945e31343045fa1cb7e8b5a7a804c08",
+      "candidate_sha256": "f032790030558810790030f568a14a0d3945e31343045fa1cb7e8b5a7a804c08",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/it.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/it.ts",
+      "upstream_sha256": "4f3df4604d86dcdbd21c781768e39292d606fe38ed3b6de05a63edacb20644c4",
+      "candidate_sha256": "4f3df4604d86dcdbd21c781768e39292d606fe38ed3b6de05a63edacb20644c4",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/ja.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/ja.ts",
+      "upstream_sha256": "38d088c8b8607401cd231281b44741c3f3288c5c7ea119fff7a9b5fff4e5c0d1",
+      "candidate_sha256": "38d088c8b8607401cd231281b44741c3f3288c5c7ea119fff7a9b5fff4e5c0d1",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/ko.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/ko.ts",
+      "upstream_sha256": "ef400a306a9ecadb9fbd9810d559cf7ee096aeb90f616481b6e761f310e458eb",
+      "candidate_sha256": "ef400a306a9ecadb9fbd9810d559cf7ee096aeb90f616481b6e761f310e458eb",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/nb.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/nb.ts",
+      "upstream_sha256": "f332db0e9e8b8b50d37fbd6939daf7a46241dd128abebfbd4fd98a5881e7cda3",
+      "candidate_sha256": "f332db0e9e8b8b50d37fbd6939daf7a46241dd128abebfbd4fd98a5881e7cda3",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/nl.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/nl.ts",
+      "upstream_sha256": "df76e367e5ff593b73713a639e2e99e46910dd0b155f0e0770cf327207fa81d4",
+      "candidate_sha256": "df76e367e5ff593b73713a639e2e99e46910dd0b155f0e0770cf327207fa81d4",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/pl.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/pl.ts",
+      "upstream_sha256": "23dcf1122f63c2a8a3b24ab78977476ac440c6bda898ce34729b5e23672e1b15",
+      "candidate_sha256": "23dcf1122f63c2a8a3b24ab78977476ac440c6bda898ce34729b5e23672e1b15",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/pt.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/pt.ts",
+      "upstream_sha256": "edbf3bbc5d512bd21ec7c598ef4598c93d97871be56ad43430f2370d2171f511",
+      "candidate_sha256": "edbf3bbc5d512bd21ec7c598ef4598c93d97871be56ad43430f2370d2171f511",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/ru.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/ru.ts",
+      "upstream_sha256": "8071e2245b98a7c7899211e384d439e91fc33a4bfaaa1d29f8380b506189ca7a",
+      "candidate_sha256": "8071e2245b98a7c7899211e384d439e91fc33a4bfaaa1d29f8380b506189ca7a",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/sk.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/sk.ts",
+      "upstream_sha256": "1b6a928a5dcda29fd2e4780ddce706453287d885d5872331683af482507cd1c6",
+      "candidate_sha256": "1b6a928a5dcda29fd2e4780ddce706453287d885d5872331683af482507cd1c6",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/sr.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/sr.ts",
+      "upstream_sha256": "f3885536a9ef973be2ad0b36a8c55cd307198fc377b2b4cf95d7a7ea9ccba66b",
+      "candidate_sha256": "f3885536a9ef973be2ad0b36a8c55cd307198fc377b2b4cf95d7a7ea9ccba66b",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/sv.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/sv.ts",
+      "upstream_sha256": "0471d13ba14512d900e42bfeedc07aa0d1ceb6e09fa3db66c17ff9b21531c90c",
+      "candidate_sha256": "0471d13ba14512d900e42bfeedc07aa0d1ceb6e09fa3db66c17ff9b21531c90c",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/tr.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/tr.ts",
+      "upstream_sha256": "102e51aeb7944a80aadfd4069bbee2cc64dcf5c19ca6336403d409a3279552f4",
+      "candidate_sha256": "102e51aeb7944a80aadfd4069bbee2cc64dcf5c19ca6336403d409a3279552f4",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/uk.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/uk.ts",
+      "upstream_sha256": "cc931df34e36282882e03f6b0b8b603c06f27f89b1e06cdde475a7530817d595",
+      "candidate_sha256": "cc931df34e36282882e03f6b0b8b603c06f27f89b1e06cdde475a7530817d595",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/zh-TW.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/zh-TW.ts",
+      "upstream_sha256": "f68b2094f4f4168224528888dca51a71ff9aa44db56054315cefed5c6d4c08a2",
+      "candidate_sha256": "f68b2094f4f4168224528888dca51a71ff9aa44db56054315cefed5c6d4c08a2",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/locales/zh.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/locales/zh.ts",
+      "upstream_sha256": "727e62657988aecfdaf659fa2f4a9bb7fc2d8f6aa2ffa6e02dd18b7d4576839a",
+      "candidate_sha256": "727e62657988aecfdaf659fa2f4a9bb7fc2d8f6aa2ffa6e02dd18b7d4576839a",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/prefs.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/prefs.ts",
+      "upstream_sha256": "7611bfb245d8218306daac18ca9c27d97214f06c32075ddaace35a22085c0b23",
+      "candidate_sha256": "7611bfb245d8218306daac18ca9c27d97214f06c32075ddaace35a22085c0b23",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/registry.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/registry.ts",
+      "upstream_sha256": "1c504a24f42a7896cb4270261dcdf62bb5f9b1c74e8738e7d855865b5ba5ef0e",
+      "candidate_sha256": "1c504a24f42a7896cb4270261dcdf62bb5f9b1c74e8738e7d855865b5ba5ef0e",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/rename.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/rename.ts",
+      "upstream_sha256": "8f3a39511e2db0cf3a34262bda2590111f59a613905c579635b44aaca854d016",
+      "candidate_sha256": "8f3a39511e2db0cf3a34262bda2590111f59a613905c579635b44aaca854d016",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/sfnt.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/sfnt.ts",
+      "upstream_sha256": "0b2d14205d45704d985244f5e9a2d62a0a2c7a59056d5002ee73bf413d1c10dd",
+      "candidate_sha256": "0b2d14205d45704d985244f5e9a2d62a0a2c7a59056d5002ee73bf413d1c10dd",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/shared.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/shared.ts",
+      "upstream_sha256": "9eebbc75265c81b3468d5035c42afba325a9a13a2bf30a25e803cd89b0e36449",
+      "candidate_sha256": "af829600437d02ab09d32d1905d900d33b2a7d13d6e9301be88717fe2ad2693b",
+      "adapted": true
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/strings.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/strings.ts",
+      "upstream_sha256": "43b4123d034823d32fd912367f676edb11231c7014a7a981c55f8d2c3a388727",
+      "candidate_sha256": "43b4123d034823d32fd912367f676edb11231c7014a7a981c55f8d2c3a388727",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/ui/dialogs.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/ui/dialogs.ts",
+      "upstream_sha256": "ee8870bf41b4f617486e2887bdb6fca26cfe17832beee8fd9c987eeba7b6f181",
+      "candidate_sha256": "ee8870bf41b4f617486e2887bdb6fca26cfe17832beee8fd9c987eeba7b6f181",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/ui/select.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/ui/select.ts",
+      "upstream_sha256": "ccc7eae37bd5ad78f1184068407707c43637064f105e45b3d8a7c75d4a28b954",
+      "candidate_sha256": "ccc7eae37bd5ad78f1184068407707c43637064f105e45b3d8a7c75d4a28b954",
+      "adapted": false
+    },
+    {
+      "product_path": "tools/pdfcraft-product/vendor/fontshelf/src/woff.ts",
+      "upstream": "fontshelf",
+      "upstream_path": "src/woff.ts",
+      "upstream_sha256": "547ad409b20aad225df0a6b07dd0091c6fece4500930a919262e30dd1bfe980f",
+      "candidate_sha256": "547ad409b20aad225df0a6b07dd0091c6fece4500930a919262e30dd1bfe980f",
+      "adapted": false
+    }
+  ],
+  "adaptation_patch_sha256": "8fd2e4c21843ab91d34a13e8d935e27a55534f7a4c279b0ea13c639509972ef5"
+}
