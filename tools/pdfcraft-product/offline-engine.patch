@@ -1,0 +1,96 @@
+diff --git a/apps/pdfcraft-wasm/src/bindings.rs b/apps/pdfcraft-wasm/src/bindings.rs
+index 158b507..45d1a2d 100644
+--- a/apps/pdfcraft-wasm/src/bindings.rs
++++ b/apps/pdfcraft-wasm/src/bindings.rs
+@@ -74,7 +74,7 @@ impl Pdf {
+     /// `invalid:`, so the page can ask for a password and try again.
+     #[wasm_bindgen(constructor)]
+     pub fn new(bytes: &[u8], password: Option<String>) -> Result<Pdf, JsError> {
+-        match Document::open(bytes, password.as_deref(), now) {
++        match Document::open_offline(bytes, password.as_deref(), now) {
+             Ok(inner) => Ok(Pdf { inner }),
+             Err(e) => Err(JsError::new(&format!("{}: {}", e.code(), e.message()))),
+         }
+@@ -367,8 +367,8 @@ impl Pdf {
+         self.inner.field_actions_json(name).map_err(js)
+     }
+ 
+-    pub fn set_field_actions(&mut self, name: &str, actions: &str) -> Result<(), JsError> {
+-        self.inner.set_field_actions(name, actions).map_err(js)
++    pub fn set_field_actions(&mut self, _name: &str, _actions: &str) -> Result<(), JsError> {
++        Err(JsError::new("Authoring embedded actions is disabled in Offline Office"))
+     }
+ 
+     /// A field's keystroke, format, validate and calculate scripts, as JSON.
+@@ -377,18 +377,18 @@ impl Pdf {
+     }
+ 
+     /// Sets a field's script for `event` (keystroke, format, validate, calculate); an empty one removes it.
+-    pub fn set_field_script(&mut self, name: &str, event: &str, script: &str) -> Result<(), JsError> {
+-        self.inner.set_field_script(name, event, script).map_err(js)
++    pub fn set_field_script(&mut self, _name: &str, _event: &str, _script: &str) -> Result<(), JsError> {
++        Err(JsError::new("Authoring embedded scripts is disabled in Offline Office"))
+     }
+ 
+     /// Runs a script (a button click on `target`) and returns what it printed and asked for, as JSON.
+-    pub fn run_javascript(&mut self, script: &str, target: Option<String>) -> Result<String, JsError> {
+-        self.inner.run_javascript(script, target.as_deref()).map_err(js)
++    pub fn run_javascript(&mut self, _script: &str, _target: Option<String>) -> Result<String, JsError> {
++        Err(JsError::new("Embedded PDF scripts are disabled in Offline Office"))
+     }
+ 
+     /// Carries out an action (JSON as `field_actions` lists it) and returns what the page is to do, as JSON.
+-    pub fn run_action(&mut self, action: &str, target: Option<String>) -> Result<String, JsError> {
+-        self.inner.run_action(action, target.as_deref()).map_err(js)
++    pub fn run_action(&mut self, _action: &str, _target: Option<String>) -> Result<String, JsError> {
++        Err(JsError::new("Document-controlled actions are disabled in Offline Office"))
+     }
+ 
+     /// What field scripts printed or asked for during edits since the last call, as JSON.
+@@ -396,8 +396,8 @@ impl Pdf {
+         self.inner.take_js_output()
+     }
+ 
+-    pub fn set_javascript(&mut self, on: bool) {
+-        self.inner.set_javascript(on);
++    pub fn set_javascript(&mut self, _on: bool) {
++        self.inner.set_javascript(false);
+     }
+ 
+     pub fn set_field_props(&mut self, name: &str, spec: &str) -> Result<(), JsError> {
+diff --git a/apps/pdfcraft-wasm/src/core.rs b/apps/pdfcraft-wasm/src/core.rs
+index b22fc19..76896ca 100644
+--- a/apps/pdfcraft-wasm/src/core.rs
++++ b/apps/pdfcraft-wasm/src/core.rs
+@@ -69,7 +69,17 @@ impl Document {
+     /// Opens `bytes`. `clock` gives the Unix time in seconds, which the engine stamps into saved
+     /// files; a browser supplies `Date.now()` because wasm has no system clock.
+     pub fn open(bytes: &[u8], password: Option<&str>, clock: fn() -> i64) -> Result<Self, OpenFailure> {
++        Self::open_with_script_policy(bytes, password, clock, true)
++    }
++
++    /// Mobile offline viewer: disable Acrobat JavaScript before opening so catalog/form actions never run.
++    pub fn open_offline(bytes: &[u8], password: Option<&str>, clock: fn() -> i64) -> Result<Self, OpenFailure> {
++        Self::open_with_script_policy(bytes, password, clock, false)
++    }
++
++    fn open_with_script_policy(bytes: &[u8], password: Option<&str>, clock: fn() -> i64, scripts: bool) -> Result<Self, OpenFailure> {
+         let mut session = Session::new().with_clock(clock);
++        session.set_javascript(scripts);
+         let id = session.open("document.pdf", None, Arc::new(bytes.to_vec()), password).map_err(|e| match e {
+             OpenError::NeedsPassword => OpenFailure::NeedsPassword,
+             OpenError::WrongPassword => OpenFailure::WrongPassword,
+@@ -307,6 +317,13 @@ pub(crate) mod tests {
+         blocks.first().and_then(|b| b["text"].as_str()).unwrap_or_default().to_string()
+     }
+ 
++    #[test]
++    fn offline_policy_opens_and_holds_javascript_off() {
++        let document = Document::open_offline(&fixture(1), None, || 0).expect("offline fixture opens");
++        assert_eq!(document.page_count(), 1);
++        assert!(!document.session.javascript());
++    }
++
+     #[test]
+     fn opens_and_measures_pages() {
+         let doc = open(3);

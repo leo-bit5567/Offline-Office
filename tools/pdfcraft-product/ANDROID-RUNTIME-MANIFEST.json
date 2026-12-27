@@ -1,0 +1,278 @@
+{
+  "status": "source-built no-map Android profile; real host browser and native-channel mock PASS; no Android app runtime claim",
+  "source_commit": "9acf268bd95dcabfecf59f0f79009964509a2582",
+  "source_tree": "6a23d707bc223218f5784e7199515957953b0f2f",
+  "upstream_engine_pin": "b6b28cf021ec740acba11814c4b6a66a6d9f6ce6",
+  "engine_offline_patch_commit": "9accfa37aa078e284606da5e3c3efd8fc9b5ea01",
+  "wasm_sha256": "b8edb462d2047ae68b8bfaca992b64207f6dc6f954348d2c228bafb43b31821a",
+  "runtime_files": {
+    "assets/BIZUDPGothic-Regular-Cb4pYHWU.ttf": {
+      "bytes": 4669688,
+      "sha256": "258d7156c165f2ff774b6efee637c22c3b950de0d8a10e501137061bc8085d01",
+      "content_type": "font/ttf"
+    },
+    "assets/NanumGothic-Regular-xHXjSUfO.ttf": {
+      "bytes": 2054744,
+      "sha256": "76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31",
+      "content_type": "font/ttf"
+    },
+    "assets/NotoSansArabic-BtkkNFXq.ttf": {
+      "bytes": 844676,
+      "sha256": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
+      "content_type": "font/ttf"
+    },
+    "assets/NotoSansHebrew-Regular-CxFIY6ax.ttf": {
+      "bytes": 66156,
+      "sha256": "671951828bd5c95db818e5bb12dcea2d0c0dda00311888522be061ee6835125e",
+      "content_type": "font/ttf"
+    },
+    "assets/NotoSansThai-BmKSpygy.ttf": {
+      "bytes": 218652,
+      "sha256": "5a1c559bb539583c8a1fd99d1c5b9491e5e14478c9cd2bd0970d5c3096cc9ef8",
+      "content_type": "font/ttf"
+    },
+    "assets/OmnitextHans-Regular-Cj1srno9.otf": {
+      "bytes": 3807620,
+      "sha256": "19cea0b5f2e34395fa07b0a2e9b1ae912f09d8b151de4f49cca6a903d1851cc6",
+      "content_type": "font/otf"
+    },
+    "assets/ar-CmlaYwR4.js": {
+      "bytes": 79294,
+      "sha256": "8bcce1601a9367623c9cf5912f5011023281b5a3d2314321b17a5274f746ba19",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/bg-mK4wVTfk.js": {
+      "bytes": 95085,
+      "sha256": "ff846068af380c91f78d5a05614c76d20cedd5c75ff7e620cd315bb8c64096fd",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/cs-D8iSmOa2.js": {
+      "bytes": 61124,
+      "sha256": "64621270044910cc058b503f2271cf96f82d13ec7c408cad2f5c6105113330ee",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/da-h9Su8JdQ.js": {
+      "bytes": 58346,
+      "sha256": "cdbd4e5fd6a6acfde09348016f24af7ef8a8af686632b2fb61211df814fd0911",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/de-CXt2RMXG.js": {
+      "bytes": 62680,
+      "sha256": "fd3bd61a365e440c8064a18bfe46b280214e171febb89be472402b3e1dda4b36",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/es-BrP0qTUS.js": {
+      "bytes": 61771,
+      "sha256": "fcaa89950bb460a73fa28600de88cb6058220f236937df258f9d52ba5d0dea03",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/fa-DTeiywB8.js": {
+      "bytes": 83776,
+      "sha256": "37c4bdab0cc36e363d10f0b5f38317bb3c85b7de0ffad3fa067fd927755d53c7",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/fr-DiCdwshO.js": {
+      "bytes": 64051,
+      "sha256": "63e610a7aa247d1e6d949715dae53f5953e47cbc69a2dd6e40d1c30bdf8b72fc",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/he-CnwgyiC7.js": {
+      "bytes": 73700,
+      "sha256": "d5061ac3a70fbea25e251e79898b96034c558ea550ac1c8acdec53992c3efd0f",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/hr-B2n5oYTp.js": {
+      "bytes": 60308,
+      "sha256": "f63f33801b88fdd3fa168e9fd07cf56ca415b549ebb4da22b3feba16a586777e",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/index-D_OuRccQ.css": {
+      "bytes": 29779,
+      "sha256": "cf57fb41a58034e4f03a9192d11c9454958bab118870442e001d170c4c1c7497",
+      "content_type": "text/css; charset=utf-8"
+    },
+    "assets/index-DosA7K1S.js": {
+      "bytes": 385102,
+      "sha256": "db7740f0380822ebd15d67727922da9ded969dca087dab249d2666255d5c9f4a",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/it-rzrFcF6Z.js": {
+      "bytes": 61964,
+      "sha256": "223a28145218897528539971161eb61a08a3d11aeb7cac6c948f770e92ba9096",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/ja-C6dmGUY0.js": {
+      "bytes": 71333,
+      "sha256": "0f53b70bd673640951bb00338c07c2a1202d6078ca6b96294c7e00105e574107",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/ko-ChH5g7Xg.js": {
+      "bytes": 65571,
+      "sha256": "653051ad096fe4c51d2735af277e2db8abc73df0867580ffd22dcf0d80769fa7",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/nb-FpTQb2eH.js": {
+      "bytes": 58376,
+      "sha256": "97aa5386cdcd4adbef1a8ead6944b5103f080e92e8d48c702227fd1eb334a7cd",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/nl-Qf-DirSJ.js": {
+      "bytes": 61531,
+      "sha256": "1e17db68bc5ae0233b9f91f3e9defc83c0e26c8720d1b5c23dedfbcc8f6fa43b",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/pdfcraft_wasm_bg-BfTg7Zn3.wasm": {
+      "bytes": 19456656,
+      "sha256": "b8edb462d2047ae68b8bfaca992b64207f6dc6f954348d2c228bafb43b31821a",
+      "content_type": "application/wasm"
+    },
+    "assets/pl-ClBbar2-.js": {
+      "bytes": 61430,
+      "sha256": "b24e08b572181118918a198616edc90b34c3914a93b8c36e79f4cdbb1377dc0b",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/pt-Dq-IDLrI.js": {
+      "bytes": 61545,
+      "sha256": "e2e8601fe8edfc764d73d1a144e41d5997bf48668d8c218f0f7fca34ed1099a9",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/ru-B2kJJ8QS.js": {
+      "bytes": 90114,
+      "sha256": "da703528f7b2929a1b0269c96e93b68ff846e09df769a05eb299f9040369e83d",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/sk-CzGfZsz5.js": {
+      "bytes": 62065,
+      "sha256": "f7a92b39be882337361306f571f2af505ee53a443dc13ce7ba2b2321aeec4460",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/sr-CVtBXDAv.js": {
+      "bytes": 88486,
+      "sha256": "16bddb3e0d3ff31773c8a9bee0baec0aed770b30f609da32ac592ec3e628dd01",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/sv-CPXqJMhk.js": {
+      "bytes": 59326,
+      "sha256": "dcf8c672b6a05fa25a2af84716c46a264c63ee534455fcdfe9c5fe2b72eca0b9",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/tr-BpnVsHKr.js": {
+      "bytes": 61004,
+      "sha256": "879266723e546c0d30df760c633e96544c6a435f3cb246a7cc6c1b0b5a772deb",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/uk-9MBTYWAW.js": {
+      "bytes": 92718,
+      "sha256": "6da47d1bf915e338af38aaa064a2c4bcd72a851e071aa01a22f5a46458fae9fd",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/worker-DRfI9_XR.js": {
+      "bytes": 31020,
+      "sha256": "6378d400a4c93d7f953ffa0c4b59c6b320f1049d837af3276e8b3583bd6dd92e",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/zh-DXIX5J3n.js": {
+      "bytes": 54034,
+      "sha256": "3fb8c0a6e41b16b9581a065518664897d8fb6df2fb8ea63cda69d4f7a74fc1bd",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "assets/zh-TW-BfomJ-d5.js": {
+      "bytes": 56139,
+      "sha256": "fc357dc66465a1127604ec28388751bfb4e51bedd38e3e5f227723df7a9274de",
+      "content_type": "text/javascript; charset=utf-8"
+    },
+    "index.html": {
+      "bytes": 955,
+      "sha256": "4ed2de941afe5baa32ff05eb96701f58520213bb7d9f813d8201c01f09cc10a4",
+      "content_type": "text/html; charset=utf-8"
+    }
+  },
+  "notices": {
+    "ATTRIBUTION.md": {
+      "bytes": 61757,
+      "sha256": "0049c16aef6f8039dfd368d31ae250852d87da143f25714edf19e6cb587bbbd9"
+    },
+    "ATTRIBUTION.toml": {
+      "bytes": 104822,
+      "sha256": "b4543817085412b564ab363f68670bcf862ca8bb1c215f4d0765eb36964f5361"
+    },
+    "Craftbridge-MIT.txt": {
+      "bytes": 1073,
+      "sha256": "187919e90861d135b3206cae0bd71e4cc656fc2ea7e7a39ec9cc4fd2fa89dc8b"
+    },
+    "Fontshelf-MIT.txt": {
+      "bytes": 1073,
+      "sha256": "187919e90861d135b3206cae0bd71e4cc656fc2ea7e7a39ec9cc4fd2fa89dc8b"
+    },
+    "LICENSE-APACHE": {
+      "bytes": 10174,
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    "LICENSE-MIT": {
+      "bytes": 1100,
+      "sha256": "cd7032ea33b71427f188e34ffb4aee9d6868a57fd196037c5c8b2be03a2a0352"
+    },
+    "NOTICE": {
+      "bytes": 8130,
+      "sha256": "c0cd7347f4c596dc01ac7fdc4aca323b6ba97385eb399bc5dd40e460bacf247d"
+    },
+    "Omnitext-MIT.txt": {
+      "bytes": 1073,
+      "sha256": "187919e90861d135b3206cae0bd71e4cc656fc2ea7e7a39ec9cc4fd2fa89dc8b"
+    },
+    "BIZUDPGothic-Regular.OFL.txt": {
+      "bytes": 4408,
+      "sha256": "e753d7155d53c747d037a445e584c8ecfca6dd79846db610417e282a736b28bc"
+    },
+    "NanumGothic-Regular.OFL.txt": {
+      "bytes": 4534,
+      "sha256": "eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f"
+    },
+    "NotoSansArabic.OFL.txt": {
+      "bytes": 4382,
+      "sha256": "07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96"
+    },
+    "NotoSansHebrew-Regular.OFL.txt": {
+      "bytes": 4382,
+      "sha256": "9b9fe028b5ba74d231659a1bbaf0ed09b11e759d1ca6a070999e16d151616b47"
+    },
+    "NotoSansThai.OFL.txt": {
+      "bytes": 4380,
+      "sha256": "2e98fd23a52d253db8612cd5942c8f2ff4111b21d2367050fdca91d8ccc374a0"
+    },
+    "OmnitextHans-Regular.OFL.txt": {
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    }
+  },
+  "asset_count": 36,
+  "runtime_bytes": 33270819,
+  "source_maps": false,
+  "runtime_external_media_models": false,
+  "locales": "all upstream locale catalogs retained including Arabic; local font files retained including Arabic/CJK",
+  "host": {
+    "scan_77": true,
+    "click_jump_arabic_digits": true,
+    "existing_text_image_edit_save_independent_preservation": true,
+    "native_mock_bad_sha_refusal": true,
+    "exact_27_ACK_chunks": true,
+    "catalog_OpenAction_blocked_before_open": true,
+    "page_insert_count2_independent": true,
+    "external_attempts": 0,
+    "console_page_errors": 0,
+    "local_GETs": 52,
+    "arabic_320_RTL_numeric_dialog": true
+  },
+  "native_api": {
+    "object": "window.OfficePdf",
+    "open": "nativeOpen(token, /document/current.pdf, expectedLength, sha256, filename, pageLimit=200)",
+    "page_limit": "100 or 200; checked before first render and on saved output",
+    "max_input_output_bytes": 16777216,
+    "save": "saveNative(token) transferStart size, operation, pageCount; transferChunk index/base64; transferEnd count. 96KiB; native exact token:seq ack and validated SAF confirmation",
+    "confirm": "confirmSave(token,ok) after confirmed native write; wrong token rejected; retains dirty on failure/new edit",
+    "guard": "hasDraft() pending/transient/dirty; before native navigation",
+    "pickers": "native image/PDF/font upload intentionally hidden until SAFE picker integration"
+  },
+  "licensing": "MIT upstream Omnitext/Craftbridge/Fontshelf, PDFCraft MIT OR Apache-2.0, OFL fonts. Included upstream notices and font OFLs; final dependency/license clearance remains before distribution",
+  "actual_zip_runtime_compressed_bytes": 16343373
+}

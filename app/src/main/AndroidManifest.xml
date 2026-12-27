@@ -4,8 +4,15 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <application android:allowBackup="false" android:label="Offline Office" android:icon="@mipmap/ic_office_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:supportsRtl="true" android:usesCleartextTraffic="false">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        android:supportsRtl="true" android:localeConfig="@xml/office_locales" android:usesCleartextTraffic="false">
+        <provider
+            android:name=".OfficeImageFileProvider"
+            android:authorities="${applicationId}.office.imagepicker"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/office_image_picker_paths"/>
+        </provider>
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -57,6 +64,10 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" />
+                <data android:mimeType="binary/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-zip" />
                 <data android:pathSuffix=".docx" />
                 <data android:pathSuffix=".xlsx" />
                 <data android:pathSuffix=".pptx" />
@@ -87,6 +98,36 @@
                 <data android:pathSuffix=".TSV" />
                 <data android:pathSuffix=".JSON" />
                 <data android:pathSuffix=".XML" />
+            </intent-filter>
+            <!-- Some providers label modern Office ZIP packages with an old family MIME.
+                 Recognize only the actual modern suffix, never all legacy binary files. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/msword" />
+                <data android:pathSuffix=".docx" />
+                <data android:pathSuffix=".DOCX" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/vnd.ms-word" />
+                <data android:pathSuffix=".docx" />
+                <data android:pathSuffix=".DOCX" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/vnd.ms-excel" />
+                <data android:pathSuffix=".xlsx" />
+                <data android:pathSuffix=".XLSX" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/vnd.ms-powerpoint" />
+                <data android:pathSuffix=".pptx" />
+                <data android:pathSuffix=".PPTX" />
             </intent-filter>
         </activity>
     </application>

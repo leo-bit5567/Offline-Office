@@ -1,0 +1,9 @@
+html,body{height:100%;margin:0}body{display:flex;flex-direction:column;overflow:hidden;max-height:100dvh}
+#shell{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--chrome);border-bottom:1px solid var(--border);flex-wrap:wrap}
+#shell #file{max-width:145px;min-width:0}
+#status{flex:1;min-width:90px;overflow-wrap:anywhere;font-size:12px}
+#surface{flex:1;min-height:0;overflow:hidden}
+.ot-pc .btn, #save{min-height:44px;min-width:44px}
+.ot-pc-scroll{direction:ltr}
+
+#surface.saving {pointer-events:none;user-select:none;}

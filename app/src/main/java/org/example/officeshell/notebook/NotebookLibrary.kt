@@ -25,7 +25,8 @@ class NotebookLibrary(
         val trashed: Boolean,
         val modified: Long,
         val recovered: Boolean = false,
-        val preview: List<InkStroke> = emptyList()
+        val preview: List<InkStroke> = emptyList(),
+        val paper: NotebookPaper = NotebookPaper.BLANK
     )
     data class Loaded(val book: Notebook, val generation: Long, val recovered: Boolean)
     private data class Generation(val number: Long, val path: File)
@@ -175,7 +176,7 @@ class NotebookLibrary(
             s.copy(points=points)
         }
         return Entry(id,loaded?.book?.title,loaded?.book?.pages?.size ?: 0,
-            loaded?.generation,trash,dir.lastModified(),loaded?.recovered ?: false,preview)
+            loaded?.generation,trash,dir.lastModified(),loaded?.recovered ?: false,preview,loaded?.book?.pages?.firstOrNull()?.paper ?: NotebookPaper.BLANK)
     }
     fun list():List<Entry> = synchronized(mutex) {
         dirs().map {(d,t)->entry(d,t,d.name.substringAfter('-'))}.sortedByDescending{it.modified}

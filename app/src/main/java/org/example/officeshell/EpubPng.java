@@ -1,6 +1,9 @@
 package org.example.officeshell;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.zip.DeflaterOutputStream;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.util.Arrays;
@@ -22,6 +25,15 @@ final class EpubPng {
     }
     boolean sameGeometry(EpubPng other){return width==other.width&&height==other.height&&channels==other.channels;}
     boolean samePixels(EpubPng other){return sameGeometry(other)&&Arrays.equals(pixels,other.pixels);}
+    /** A PDF DeviceRGB image cannot carry transparency; require an opaque source. */
+    byte[] opaqueRgb() {
+        if(channels==3)return pixels.clone();
+        byte[] rgb=new byte[width*height*3];
+        for(int i=0,j=0;i<pixels.length;i+=4,j+=3){
+            need((pixels[i+3]&255)==255);System.arraycopy(pixels,i,rgb,j,3);
+        }
+        return rgb;
+    }
     static EpubPng decode(byte[] png) {
         need(png!=null&&png.length>=45&&png.length<=ENCODED_CAP);
         for(int i=0;i<8;i++)need(png[i]==SIGNATURE[i]);
@@ -65,6 +77,30 @@ final class EpubPng {
             }
         }
         return new EpubPng(width,height,channels,pixels);
+    }
+    /** Encode Android-decoded ARGB pixels as a strict RGB/RGBA PNG. No metadata or external references. */
+    static byte[] encodeArgb(int width,int height,int channels,int[] argb)throws IOException {
+        need(width>0&&height>0&&width<=SIDE_CAP&&height<=SIDE_CAP&&(long)width*height<=PIXEL_CAP&&(channels==3||channels==4)&&argb.length==width*height);
+        ByteArrayOutputStream compressed=new ByteArrayOutputStream();byte[] row=new byte[width*channels];
+        try(DeflaterOutputStream def=new DeflaterOutputStream(compressed)){
+            for(int y=0;y<height;y++){
+                for(int x=0;x<width;x++){
+                    int p=argb[y*width+x],alpha=p>>>24,r=(p>>>16)&255,g=(p>>>8)&255,b=p&255;
+                    if(channels==3){r=(r*alpha+255*(255-alpha)+127)/255;g=(g*alpha+255*(255-alpha)+127)/255;b=(b*alpha+255*(255-alpha)+127)/255;}
+                    int i=x*channels;row[i]=(byte)r;row[i+1]=(byte)g;row[i+2]=(byte)b;if(channels==4)row[i+3]=(byte)alpha;
+                }
+                // Sub filtering improves regular image compression without a large scratch buffer.
+                for(int i=row.length-1;i>=channels;i--)row[i]=(byte)(row[i]-row[i-channels]);
+                def.write(1);def.write(row);need(compressed.size()<=ENCODED_CAP);
+            }
+        }
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();DataOutputStream out=new DataOutputStream(bytes);out.write(SIGNATURE);
+        ByteBuffer header=ByteBuffer.allocate(13).putInt(width).putInt(height).put((byte)8).put((byte)(channels==3?2:6)).put((byte)0).put((byte)0).put((byte)0);
+        chunk(out,0x49484452,header.array());chunk(out,0x49444154,compressed.toByteArray());chunk(out,0x49454e44,new byte[0]);
+        byte[] png=bytes.toByteArray();need(png.length<=ENCODED_CAP);decode(png);return png;
+    }
+    private static void chunk(DataOutputStream out,int type,byte[] payload)throws IOException{
+        out.writeInt(payload.length);out.writeInt(type);out.write(payload);CRC32 crc=new CRC32();crc.update(ByteBuffer.allocate(4).putInt(type).array());crc.update(payload);out.writeInt((int)crc.getValue());
     }
     private static int paeth(int a,int b,int c){
         int p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);

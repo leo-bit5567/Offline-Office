@@ -2,6 +2,11 @@ package org.example.officeshell
 
 /** Layout decisions independent of Android; widths in dp, not pixels. */
 object OfficeLayoutPolicy {
+    const val EDITOR_CHROME_MAX_WIDTH=1200f
+    /** Reading and library chrome stay comfortable on wide tablets/landscape.
+     * Actual editor/canvas width is deliberately not restricted here. */
+    fun libraryMaxWidth(settings:Boolean):Float=if(settings)760f else 1024f
+
     data class Layout(val expanded:Boolean,val formatColumns:Int,val stackActions:Boolean,val compactToolbar:Boolean)
     fun choose(widthDp:Float,fontScale:Float):Layout {
         require(widthDp.isFinite()&&widthDp>0f&&fontScale.isFinite()&&fontScale>0f)

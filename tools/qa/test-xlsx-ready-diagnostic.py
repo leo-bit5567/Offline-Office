@@ -84,21 +84,34 @@ class Gate(unittest.TestCase):
             self.assertEqual(deadline.count('Log.i('),1);self.assertNotIn('postAtTime(',deadline)
             self.assertIn('if(live()&&!ready&&phase!=WebEditorPhase.FAILED){',deadline)
             # XLSX alone owns one absolute main-looper deadline before either pre-draw.
-            xlsx=text.split('fun startXlsxDeadline(',1)[1].split('fun requestSave()',1)[0]
+            xlsx=text.split('fun startXlsxDeadline(',1)[1].split('fun startDocxDeadline(',1)[0]
             self.assertIn('check(kind==OfficeKind.XLSX&&xlsxDeadline==null)',xlsx)
             self.assertIn('val task=Runnable{if(live()&&!ready&&phase!=WebEditorPhase.FAILED){',xlsx)
             self.assertEqual(xlsx.count('onTimeout()'),1)
             self.assertEqual(xlsx.count('protocol.xlsxZeroHeightLayout()?.let'),1)
             self.assertEqual(xlsx.count('Log.i('),1)
             self.assertEqual(xlsx.count('fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))'),1)
-            self.assertEqual(xlsx.count('postAtTime('),1);self.assertEqual(text.count('postAtTime('),1)
+            self.assertEqual(xlsx.count('postAtTime('),1);self.assertEqual(text.count('postAtTime('),2)
             self.assertIn('private val xlsxHandler=if(kind==OfficeKind.XLSX)Handler(Looper.getMainLooper()) else null',text)
             self.assertIn('xlsxDeadline=task;checkNotNull(xlsxHandler).postAtTime(task,startedAt+30_000L)',xlsx)
             self.assertNotIn('postDelayed(',xlsx);self.assertNotIn('evaluateJavascript(',xlsx)
             self.assertEqual(text.count('controller.startDeadline('),1)
-            self.assertIn('if(xlsxHost==null){controller.startDeadline();web.post{if(controller.live())web.loadUrl(session.kind.indexUrl)}}',text)
+            self.assertIn('if(measuredHost==null){controller.startDeadline();web.post{if(controller.live())web.loadUrl(session.kind.indexUrl)}}',text)
             self.assertEqual(text.count('controller.startXlsxDeadline('),1)
             self.assertIn('if(xlsxHost!=null){\n                val startedAt=SystemClock.uptimeMillis()\n                controller.startXlsxDeadline(startedAt){xlsxHost.cancelPendingStart()}\n                xlsxHost.arm(startedAt,',text)
+            docx=text.split('fun startDocxDeadline(',1)[1].split('fun requestSave()',1)[0]
+            self.assertIn('check(kind==OfficeKind.DOCX&&docxDeadline==null)',docx)
+            self.assertEqual(docx.count('postAtTime('),1)
+            self.assertIn('checkNotNull(docxHandler).postAtTime(task,startedAt+30_000L)',docx)
+            self.assertEqual(docx.count('onTimeout()'),1)
+            self.assertEqual(docx.count('fail("TIMEOUT",protocol.startupTimeoutMessage(kind.label))'),1)
+            self.assertNotIn('postDelayed(',docx);self.assertNotIn('evaluateJavascript(',docx)
+            self.assertEqual(text.count('controller.startDocxDeadline('),1)
+            self.assertIn('controller.startDocxDeadline(startedAt){docxHost.cancelPendingStart()}',text)
+            self.assertIn('docxHost.arm(startedAt,',text)
+            self.assertIn('val measuredHost=xlsxHost?:docxHost',text)
+            self.assertIn('factory={measuredHost}',text)
+            self.assertIn('docxDeadline?.let{docxHandler?.removeCallbacks(it)};docxDeadline=null;',text)
             self.assertEqual(text.count('xlsxDeadline=task'),1)
             self.assertEqual(text.count('xlsxDeadline=null'),1)
             close=text.split('fun close(){',1)[1].split('fun live()',1)[0]
@@ -109,7 +122,7 @@ class Gate(unittest.TestCase):
             ('postAtTime(task,startedAt+30_000L)','postAtTime(task,startedAt+30_001L)'),
             ('xlsxDeadline=task;','xlsxDeadline=null;xlsxDeadline=task;'),
             ('controller.startXlsxDeadline(startedAt){xlsxHost.cancelPendingStart()}','controller.startXlsxDeadline(startedAt){xlsxHost.cancelPendingStart()}\n                controller.startXlsxDeadline(startedAt){}'),
-            ('if(xlsxHost==null){controller.startDeadline();','if(xlsxHost!=null){controller.startDeadline();'),
+            ('if(measuredHost==null){controller.startDeadline();','if(measuredHost!=null){controller.startDeadline();'),
             ('onTimeout()\n            protocol.xlsxZeroHeightLayout()', 'onTimeout()\n            onTimeout()\n            protocol.xlsxZeroHeightLayout()'),
             ('onTimeout()\n            protocol.xlsxZeroHeightLayout()', 'onTimeout()\n            Log.i(TAG,"duplicate")\n            protocol.xlsxZeroHeightLayout()'),
             ('postAtTime(task,startedAt+30_000L)', 'postAtTime(task,startedAt+30_000L);xlsxHandler.postAtTime(task,startedAt+30_000L)'),

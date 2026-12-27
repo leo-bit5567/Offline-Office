@@ -33,5 +33,25 @@ object DeckExportPolicy {
  private fun resolve(t:String):String{require(t.isNotBlank()&&t.none{it in "\\:%?#"});val out=mutableListOf<String>();if(!t.startsWith('/'))out.add("ppt");for(p in t.removePrefix("/").split('/'))when(p){"","."->{};".."->{require(out.isNotEmpty());out.removeAt(out.lastIndex)};else->out.add(p)};return out.joinToString("/")}
  private fun referenced(a:ZipFile):Set<String>{fun part(n:String)=a.getEntry(n)?.let{utf(a.getInputStream(it).use{input->input.readBytes()})}?:throw IllegalArgumentException("Missing relationship part")
   val p=parse(part("ppt/presentation.xml"));val rel=parse(part("ppt/_rels/presentation.xml.rels"));val ids=mutableSetOf<String>();val m=mutableMapOf<String,String>();for(r in nodes(rel,REL,"Relationship")){val id=r.getAttribute("Id");require(id.isNotBlank()&&ids.add(id)){"Duplicate relationship ID"};if(r.getAttribute("Type")=="$R/slide"){require(r.getAttribute("TargetMode") in setOf("","Internal"));m[id]=resolve(r.getAttribute("Target"))}};val order=children(one(p,P,"sldIdLst"),P,"sldId").map{m[it.getAttributeNS(R,"id")]?:throw IllegalArgumentException("Missing slide relationship")};require(order.isNotEmpty()&&order.size==order.toSet().size&&order.all{slide.matches(it)&&a.getEntry(it)!=null});return order.toSet()}
- fun verify(source:File,output:File){DocxPolicy.validate(source,OfficeKind.PPTX);DocxPolicy.validate(output,OfficeKind.PPTX);ZipFile(source).use{a->ZipFile(output).use{b->val original=a.entries().toList().map{it.name}.toSet();val result=b.entries().toList().map{it.name}.toSet();require(original==result);val refs=referenced(a);val noteRefs=NotesExportPolicy.referenced(a,refs);var changes=0;for(n in original){val before=a.getInputStream(a.getEntry(n)).use{it.readBytes()};val after=b.getInputStream(b.getEntry(n)).use{it.readBytes()};if(before.contentEquals(after))continue;when(n){in refs->compare(utf(before),utf(after));in noteRefs->NotesExportPolicy.compare(before,after);else->throw IllegalArgumentException("Non-editable package part changed")};changes++};if(changes==0)require(source.readBytes().contentEquals(output.readBytes())){"No-op export must equal original file bytes"}}}}
+ fun verify(source:File,output:File){
+  DocxPolicy.validate(source,OfficeKind.PPTX);DocxPolicy.validate(output,OfficeKind.PPTX)
+  ZipFile(source).use{a->ZipFile(output).use{b->
+   val original=a.entries().toList().map{it.name}.toSet()
+   val structure=DeckProductPolicy.structure(a,b)
+   val refs=referenced(a);val noteRefs=NotesExportPolicy.referenced(a,refs)
+   var changes=if(structure.change)1 else 0
+   for(n in original){
+    if(n in structure.handled)continue
+    val before=a.getInputStream(a.getEntry(n)).use{it.readBytes()}
+    val after=b.getInputStream(b.getEntry(n)).use{it.readBytes()}
+    if(before.contentEquals(after)){require(structure.images[n].isNullOrEmpty()){"Inserted image missing from slide"};continue}
+    when(n){
+     in structure.refs->{try{require(structure.images[n].isNullOrEmpty());compare(utf(before),utf(after))}catch(_:IllegalArgumentException){DeckProductPolicy.verifySlide(before,after,DeckProductPolicy.supportsShapeRemoval(a,n),structure.images[n].orEmpty())}}
+     in noteRefs->NotesExportPolicy.compare(before,after)
+     else->throw IllegalArgumentException("Non-editable package part changed")
+    };changes++
+   }
+   if(changes==0)require(source.readBytes().contentEquals(output.readBytes())){"No-op export must equal original file bytes"}
+  }}
+ }
 }

@@ -148,7 +148,7 @@ fun NotebookPanel(
             items(displayed,key={it.id}) { entry ->
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                        NotebookThumbnail(entry.preview)
+                        NotebookThumbnail(entry.preview,entry.paper)
                         Column(Modifier.weight(1f)) {
                             Text(entry.title?.ifBlank{"Untitled notebook"} ?: "Damaged notebook",style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                             Text(if(entry.generation==null)"No readable generation; data preserved" else "${entry.pages} page(s) · generation ${entry.generation}",style=MaterialTheme.typography.bodySmall)
@@ -175,13 +175,17 @@ fun NotebookPanel(
 }
 
 @Composable
-private fun NotebookThumbnail(ink:List<InkStroke>) {
+private fun NotebookThumbnail(ink:List<InkStroke>,paper:NotebookPaper) {
     Canvas(Modifier.size(68.dp,88.dp).background(Color(0xffe6eaf0))) {
         val page=NotebookGeometry.fit(size.width.toDouble(),size.height.toDouble())?:return@Canvas
         drawRect(Color(0xfffaf8f3),topLeft=Offset(page.left.toFloat(),page.top.toFloat()),
             size=androidx.compose.ui.geometry.Size(page.width.toFloat(),page.height.toFloat()))
         // Same logical page and pressure widths as the editable paper.
         clipRect(page.left.toFloat(),page.top.toFloat(),page.right.toFloat(),page.bottom.toFloat()){
+            val l=page.left.toFloat();val t=page.top.toFloat();val w=page.width.toFloat();val h=page.height.toFloat()
+            NotebookPaperGeometry.marks(paper,
+                { x,y,u,v -> drawLine(Color(0xffd6dce2),Offset(l+x*w,t+y*h),Offset(l+u*w,t+v*h),strokeWidth=.5f) },
+                { x,y -> drawCircle(Color(0xffd6dce2),radius=.5f,center=Offset(l+x*w,t+y*h)) })
             for(stroke in ink) {
                 val color=Color(stroke.color)
                 val points=stroke.points

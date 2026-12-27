@@ -3,14 +3,28 @@ import { createRichEditor } from './vendor/richdoc/src/core/editor.ts';
 import { unzipSync } from 'fflate';
 import DOMPurify from 'dompurify';
 import './style.css';
-const maxBytes=2*1024*1024, maxInflated=24*1024*1024;
+import './native-status.css';
+import {installNativeLayoutHeight} from './native-viewport.js';
+import {LARGE_CAP,safeCap,fetchOffice,legacyBase64,sendOffice,OfficeOpenError,openError,openCode,createOpenReceiver} from "./office-transfer.js";
+let maxBytes=LARGE_CAP; const maxInflated=24*1024*1024;
 const mount=document.querySelector('#editor'), status=document.querySelector('#status'), saveBtn=document.querySelector('#save');
-const nativeChannel=window.AndroidDocChannel;
-if(nativeChannel && !window.AndroidDocBridge)window.AndroidDocBridge={ready:()=>nativeChannel.postMessage(JSON.stringify({type:'ready'})),error:(message)=>nativeChannel.postMessage(JSON.stringify({type:'error',message:String(message)})),saveBase64:(base64)=>nativeChannel.postMessage(JSON.stringify({type:'saveBase64',base64}))};
-if (nativeChannel) saveBtn.hidden=true;
+let nativeChannel;
+const statusHeader=status.parentElement;
+let refreshNativeLayout=null;
+function bindNative(){
+ const channel=window.AndroidDocChannel;
+ if(!channel||typeof channel.postMessage!=='function')return false;
+ nativeChannel=channel;
+ if(!window.AndroidDocBridge)window.AndroidDocBridge={ready:()=>nativeChannel.postMessage(JSON.stringify({type:'ready'})),error:()=>nativeChannel.postMessage(JSON.stringify({type:'error'})),saveBase64:base64=>nativeChannel.postMessage(JSON.stringify({type:'saveBase64',base64}))};
+ saveBtn.hidden=true;document.querySelector('#openFile').hidden=true;
+ document.documentElement.classList.add('docx-native-channel');document.body.classList.add('docx-native-channel');statusHeader.tabIndex=0;
+ if(!refreshNativeLayout)refreshNativeLayout=installNativeLayoutHeight(window,document.documentElement);
+ return true;
+}
+bindNative();
 let editor=null, busy=false, fileName='document.docx';
-const show=s=>status.textContent=s;
-function report(e){const message=e instanceof Error?e.message:String(e);show(message);window.AndroidDocBridge?.error?.(message)}
+const show=s=>{if(status.textContent!==s){status.textContent=s;if(nativeChannel)statusHeader.scrollTop=0;}};
+function report(e){const message=e instanceof Error?e.message:String(e);show(message);window.AndroidDocBridge?.error?.()}
 // Import DOM only through a sanitizer. Richdoc's data-* OOXML preservation metadata stays intact.
 DOMPurify.addHook('uponSanitizeAttribute', (_node, data)=>{
  const n=data.attrName.toLowerCase(), v=data.attrValue.trim();
@@ -26,37 +40,42 @@ function sanitizedAdapter(bytes,files){
  return a;
 }
 function validate(bytes){
- if(bytes.byteLength===0||bytes.byteLength>maxBytes)throw Error('DOCX must be 1 byte to 2 MiB.');
+ if(bytes.byteLength===0||bytes.byteLength>maxBytes)throw openError('OPEN_LIMIT','DOCX exceeds safe size limit.');
  let total=0,count=0;const names=new Set();
- const files=unzipSync(bytes,{filter:f=>{const name=f.name,fold=name.toLowerCase();if(++count>512||(total+=f.originalSize)>maxInflated||f.originalSize>maxInflated||name.startsWith('/')||name.includes('\\')||name.includes('%')||name.includes(':')||name.includes('\0')||name.split('/').some(s=>s==='.'||s==='..')||names.has(fold))throw Error('DOCX archive exceeds safe limits.');names.add(fold);return true;}});
- if(!files['[Content_Types].xml']||!files['word/document.xml'])throw Error('Not a valid DOCX document.');
+ const files=unzipSync(bytes,{filter:f=>{const name=f.name,fold=name.toLowerCase();if(++count>512||(total+=f.originalSize)>maxInflated||f.originalSize>maxInflated)throw openError('OPEN_LIMIT','DOCX archive exceeds safe limits.');if(name.startsWith('/')||name.includes('\\')||name.includes('%')||name.includes(':')||name.includes('\0')||name.split('/').some(s=>s==='.'||s==='..')||names.has(fold))throw openError('OPEN_UNSAFE','Unsafe or ambiguous DOCX package path.');names.add(fold);return true;}});
+ if(!files['[Content_Types].xml']||!files['word/document.xml'])throw openError('OPEN_PACKAGE','Not a valid DOCX document.');
  const decoder=new TextDecoder('utf-8',{fatal:true});
- const types=decoder.decode(files['[Content_Types].xml']);
- if(!types.includes('application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml')||/macroEnabled|vbaProject|activeX|oleObject/i.test(types))throw Error('Unsupported DOCX active package.');
+ const decode=data=>{try{return decoder.decode(data)}catch(_){throw openError('OPEN_ENCODING','Unsupported Office XML encoding')}};
+ const types=decode(files['[Content_Types].xml']);
+ if(!types.includes('application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml')||/macroEnabled|vbaProject|activeX|oleObject/i.test(types))throw openError('OPEN_UNSAFE','Unsupported DOCX active package.');
  for(const [name,data] of Object.entries(files)){
-  if(/vbaProject|vbaData|(?:^|\/)activeX\/|(?:^|\/)embeddings\//i.test(name))throw Error('Unsupported active DOCX part.');
-  if(/\.(?:xml|rels)$/i.test(name)){const xml=decoder.decode(data);if(/<!DOCTYPE|<!ENTITY|\x00/i.test(xml))throw Error('Unsafe or unsupported DOCX XML.');}
+  if(/vbaProject|vbaData|(?:^|\/)activeX\/|(?:^|\/)embeddings\//i.test(name))throw openError('OPEN_UNSAFE','Unsupported active DOCX part.');
+  if(/\.(?:xml|rels)$/i.test(name)){const xml=decode(data);if(/<!DOCTYPE|<!ENTITY|\x00/i.test(xml))throw openError('OPEN_UNSAFE','Unsafe or unsupported DOCX XML.');}
  }
  return files;
 }
 async function openBytes(bytes,name){
- const files=validate(bytes);editor?.destroy();editor=null;mount.replaceChildren();saveBtn.disabled=true;fileName=name||'document.docx';
- editor=createRichEditor(mount,sanitizedAdapter(bytes,files),{author:'Local editor',fileName,assist:false,fonts:{remote:false,local:false},spellcheck:false,paginated:true,onChange:()=>{show('Unsaved edits');nativeChannel?.postMessage(JSON.stringify({type:'dirty'}))},onSave:()=>{if(!nativeChannel)void save().catch(()=>{})}});
- if(editor.isReadOnly()){editor.destroy();editor=null;mount.replaceChildren();throw Error('DOCX could not be opened for safe editing.');}
+ refreshNativeLayout?.();
+ let files;try{files=validate(bytes)}catch(e){throw e instanceof OfficeOpenError?e:openError('OPEN_ZIP','Invalid or unsupported Office ZIP package')}
+ editor?.destroy();editor=null;mount.replaceChildren();saveBtn.disabled=true;fileName=name||'document.docx';
+ try{editor=createRichEditor(mount,sanitizedAdapter(bytes,files),{author:'Local editor',fileName,assist:false,fonts:{remote:false,local:false},spellcheck:false,paginated:true,onChange:()=>{show('Unsaved edits');nativeChannel?.postMessage(JSON.stringify({type:'dirty'}))},onSave:()=>{if(!nativeChannel)void save().catch(()=>{})}}); }catch(_){mount.replaceChildren();throw openError('OPEN_MOUNT','The document reader could not create an editable view')}
+ if(editor.isReadOnly()){editor.destroy();editor=null;mount.replaceChildren();throw openError('OPEN_READONLY','DOCX could not be opened for safe editing.');}
  show('DOCX opened • local editing');saveBtn.disabled=false;
 }
-async function open(url){
- if(busy)throw Error('Editor is busy.');busy=true;saveBtn.disabled=true;
- try {const u=new URL(url,location.href);if(u.origin!==location.origin||u.pathname!=='/document/current.docx'||u.search||u.hash)throw Error('Invalid local document URL.');const resp=await fetch(u,{cache:'no-store',credentials:'omit',redirect:'error'});if(!resp.ok)throw Error('Unable to read local document.');if(Number(resp.headers.get('content-length'))>maxBytes)throw Error('DOCX exceeds 2 MiB.');const reader=resp.body.getReader(), chunks=[];let total=0;while(true){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes){await reader.cancel();throw Error('DOCX exceeds 2 MiB.');}chunks.push(value)}const bytes=new Uint8Array(total);let n=0;for(const c of chunks){bytes.set(c,n);n+=c.length}await openBytes(bytes,'document.docx');}
- catch(e){report(e);throw e}finally{busy=false;saveBtn.disabled=!editor;}
+async function open(url,limit=LARGE_CAP){
+ refreshNativeLayout?.();
+ if(busy)throw Error('Editor is busy.');maxBytes=safeCap(limit);busy=true;saveBtn.disabled=true;
+ try {const u=new URL(url,location.href);if(u.origin!==location.origin||u.pathname!=='/document/current.docx'||u.search||u.hash)throw openError('OPEN_URL','Invalid local document URL.');const bytes=await fetchOffice(u,maxBytes);await openBytes(bytes,'document.docx');}
+ catch(e){show(e instanceof Error?e.message:'Unable to open the document');throw e}finally{busy=false;saveBtn.disabled=!editor;}
 }
-async function save(requestId){
+async function save(requestId,chunked=false){
  if(!editor||busy)throw Error('No editable DOCX or editor is busy.');busy=true;saveBtn.disabled=true;show('Preparing copy…');
- try{const bytes=await editor.getBytes();validate(bytes);if(window.AndroidDocBridge?.saveBase64){let bin='';for(let i=0;i<bytes.length;i+=0x4000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x4000));if(requestId&&nativeChannel)nativeChannel.postMessage(JSON.stringify({type:"saveBase64",requestId,base64:btoa(bin)}));else window.AndroidDocBridge.saveBase64(btoa(bin));show('Copy sent to Android for saving');}else{const obj=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));const a=document.createElement('a');a.href=obj;a.download='edited-'+fileName;a.click();setTimeout(()=>URL.revokeObjectURL(obj),1000);show('Copy downloaded');}return true;}catch(e){report(e);throw e}finally{busy=false;saveBtn.disabled=!editor;}
+ try{const bytes=await editor.getBytes();validate(bytes);if(window.AndroidDocBridge?.saveBase64){if(requestId&&nativeChannel&&chunked)await sendOffice(nativeChannel,requestId,'save',bytes,maxBytes);else if(requestId&&nativeChannel)nativeChannel.postMessage(JSON.stringify({type:'saveBase64',requestId,base64:legacyBase64(bytes)}));else window.AndroidDocBridge.saveBase64(legacyBase64(bytes));show('Copy sent to Android for saving');}else{const obj=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));const a=document.createElement('a');a.href=obj;a.download='edited-'+fileName;a.click();setTimeout(()=>URL.revokeObjectURL(obj),1000);show('Copy downloaded');}return true;}catch(e){report(e);throw e}finally{busy=false;saveBtn.disabled=!editor;}
 }
 // Document hyperlinks never navigate the editor (same-origin bridge remains protected).
 mount.addEventListener('click',e=>{if(e.target instanceof Element && e.target.closest('a'))e.preventDefault()},true);mount.addEventListener('auxclick',e=>{if(e.target instanceof Element && e.target.closest('a'))e.preventDefault()},true);
 saveBtn.addEventListener('click',()=>void save().catch(()=>{}));
-if(!window.AndroidDocBridge){const file=document.querySelector('#file'),button=document.querySelector('#openFile');button.hidden=false;button.onclick=()=>file.click();file.onchange=async()=>{try{const f=file.files?.[0];if(!f)return;if(f.size>maxBytes)throw Error('DOCX exceeds 2 MiB.');await openBytes(new Uint8Array(await f.arrayBuffer()),f.name);}catch(e){report(e)}}}
-async function snapshot(requestId){if(!/^[a-f0-9-]{36}$/.test(requestId)||!nativeChannel)return;const send=(kind,base64)=>nativeChannel.postMessage(JSON.stringify({type:kind,requestId,...(base64?{base64}:{})}));if(!editor||busy){send('snapshotFailed');return}busy=true;try{const bytes=await editor.getBytes();validate(bytes);let bin='';for(let i=0;i<bytes.length;i+=16384)bin+=String.fromCharCode(...bytes.subarray(i,i+16384));send('snapshot',btoa(bin))}catch(e){send('snapshotFailed')}finally{busy=false}}
-window.OfficeDoc={open,save,snapshot};show('Ready to open a local DOCX');window.AndroidDocBridge?.ready?.();
+if(!window.AndroidDocBridge){const file=document.querySelector('#file'),button=document.querySelector('#openFile');button.hidden=false;button.onclick=()=>file.click();file.onchange=async()=>{try{const f=file.files?.[0];if(!f)return;if(f.size>maxBytes)throw openError('OPEN_LIMIT','DOCX exceeds safe size limit.');await openBytes(new Uint8Array(await f.arrayBuffer()),f.name);}catch(e){report(e)}}}
+async function snapshot(requestId,chunked=false){if(!/^[a-f0-9-]{36}$/.test(requestId)||!nativeChannel)return;const send=(kind,base64)=>nativeChannel.postMessage(JSON.stringify({type:kind,requestId,...(base64?{base64}:{})}));if(!editor||busy){send('snapshotFailed');return}busy=true;try{const bytes=await editor.getBytes();validate(bytes);if(chunked)await sendOffice(nativeChannel,requestId,'snapshot',bytes,maxBytes);else send('snapshot',legacyBase64(bytes))}catch(e){send('snapshotFailed')}finally{busy=false}}
+const localOpen=createOpenReceiver(()=>nativeChannel,cap=>{if(busy)return false;maxBytes=cap;busy=true;saveBtn.disabled=true;return true},bytes=>openBytes(bytes,'document.docx'),()=>{busy=false;saveBtn.disabled=!editor});
+window.OfficeDoc={open,save,snapshot,bindNative,openFailureCode:openCode,openStart:localOpen.start,openChunk:localOpen.chunk,openEnd:localOpen.end,openAbort:localOpen.abort};show('Ready to open a local DOCX');window.AndroidDocBridge?.ready?.();

@@ -1,11 +1,11 @@
 {
-  "scope": "distinct candidate source patch only; no release clearance",
+  "scope": "distinct candidate DOCX and XLSX source patches only; no release clearance",
   "self_excluded": true,
   "files": [
     {
       "path": "tools/web-assets/candidate/ASSET-SHA256SUMS",
       "bytes": 6727,
-      "sha256": "9372ed52a57a09c29a93da2eb2fe9ae4497b835c0f8b06a6a18ebbf63ce26630"
+      "sha256": "71feaa841341fc7c89406104dbeeda98280dc8c1ea8008b65bfc7ca0b217c555"
     },
     {
       "path": "tools/web-assets/candidate/ATTRIBUTION.md",
@@ -18,14 +18,19 @@
       "sha256": "ff0cc798079bd1169a155c14440f16750327bc31778a8e5ab25a9d574383392d"
     },
     {
+      "path": "tools/web-assets/candidate/LargeOfficeNativeCheck.kt",
+      "bytes": 1637,
+      "sha256": "b4ade765e8d0bf3af60e32c2ecdd5e1cbce865151540d9628788da7ea7c1c244"
+    },
+    {
       "path": "tools/web-assets/candidate/README.md",
       "bytes": 9560,
       "sha256": "5fa75736ba07cfd9f09e6231cd6ddff5cc69b0a78be6fdb08cc4648f71c67948"
     },
     {
       "path": "tools/web-assets/candidate/RUNTIME-GRAPH.json",
-      "bytes": 10597,
-      "sha256": "572018b50a4576b397b079a5815b2369efebe7222f6e7b02318401eb95833539"
+      "bytes": 10821,
+      "sha256": "9e39a44c1fe519af718a736a42fadf98f51d0a3d42ba5c307e8710ad75154005"
     },
     {
       "path": "tools/web-assets/candidate/SBOM-runtime-candidate.json",
@@ -33,9 +38,24 @@
       "sha256": "3dac9dcd14c33c1b33ae4a294a66905ce5f983999c4e82b6a732071266a29825"
     },
     {
+      "path": "tools/web-assets/candidate/SHEET-PRODUCT-RUNTIME-GRAPH.json",
+      "bytes": 29868,
+      "sha256": "0087093712b6ff8e4bea1cc1ab1ed45452ec25cb3c44118a118da7c017142d71"
+    },
+    {
       "path": "tools/web-assets/candidate/build-candidate.sh",
-      "bytes": 1945,
-      "sha256": "4166b18c43b3e89f5e9ba96a4b374f67c3562b68103d96d738bee1e188f3bef8"
+      "bytes": 1972,
+      "sha256": "1e973c5f60733a679c7c2f8637fd0faced6e1df0216b0ed49c9baf0e722a824b"
+    },
+    {
+      "path": "tools/web-assets/candidate/native-status.css",
+      "bytes": 2112,
+      "sha256": "60dd98eda24b4673d0e4a6f08ea1f4f5cde4f2328f24703a7ce053b8f77907aa"
+    },
+    {
+      "path": "tools/web-assets/candidate/native-viewport.js",
+      "bytes": 1680,
+      "sha256": "d7e03f012394df5d75bcbe769841a03e56abf6672f5368110e3edb22fc97ccab"
     },
     {
       "path": "tools/web-assets/candidate/notes-preservation.patch",
@@ -58,6 +78,11 @@
       "sha256": "63e3c8769add67b05ac2fe1e2c8389635753e7e377b95146db2ba53b51b60881"
     },
     {
+      "path": "tools/web-assets/candidate/office-transfer.js",
+      "bytes": 6915,
+      "sha256": "d9500108a286541bdaede2d84d5518b1f1ef254473d99665e8ba3e30cdecad3e"
+    },
+    {
       "path": "tools/web-assets/candidate/package-lock.json",
       "bytes": 28024,
       "sha256": "07b5d29c6342243801234d740214bed1e2f4af35c987ed9177ec2a08929c17a0"
@@ -68,24 +93,69 @@
       "sha256": "18d7fdf74a69c93cfb73f938d920e4bf8cc806331e61c91aee89f0a189c243a5"
     },
     {
+      "path": "tools/web-assets/candidate/sheet-product.patch",
+      "bytes": 26958,
+      "sha256": "9deced00ea6861c52426745cb3ce9664eeee79b621a02f8071f9dc6280aa0bf6"
+    },
+    {
       "path": "tools/web-assets/candidate/sheet-short-height.css",
       "bytes": 835,
       "sha256": "594869883801740fb9c145b59791506ed8801b3c079159817c7b86140abb4589"
     },
     {
+      "path": "tools/web-assets/candidate/sheet-src.js",
+      "bytes": 7234,
+      "sha256": "8d90eab16cef04fd6fec7258e37122dfc6f275e723496e1d80e51c3149ca2de0"
+    },
+    {
+      "path": "tools/web-assets/candidate/sheet-touch-actions.css",
+      "bytes": 1055,
+      "sha256": "c13a347803a9ae90374c970868119ec498511b59e2beb69cd288970e166868a7"
+    },
+    {
       "path": "tools/web-assets/candidate/src.js",
-      "bytes": 7733,
-      "sha256": "5810039da09b1f403b6c20ce6fbf830c896ad1a941955cf6b5bb2d464d1a9810"
+      "bytes": 9131,
+      "sha256": "1e023bab933af6d62c0db9e418813b45de5e1b798264893cf58d4dd979981993"
     },
     {
       "path": "tools/web-assets/candidate/test-guardrails.py",
       "bytes": 4655,
-      "sha256": "bcbe5ccf3029aa36dc780d92123c6c3d3e4f3ca54dbc1191d26524d2f1a2de82"
+      "sha256": "9c29eb716b9aa3776ab3cb0bc2bf12cee4f263b25b1ebe9e6ecedd94ef2da7be"
+    },
+    {
+      "path": "tools/web-assets/candidate/test-large-office.py",
+      "bytes": 7161,
+      "sha256": "2c1f305204abc28bb64dc8be3e92c9356536fa4ec09196a82a56509ce8486249"
+    },
+    {
+      "path": "tools/web-assets/candidate/test-native-viewport.mjs",
+      "bytes": 3921,
+      "sha256": "3136f50cbfc49e7ef9fc6e0dedc92f1e8eea8426d9344483704bb52de6af35e5"
     },
     {
       "path": "tools/web-assets/candidate/test-note-and-symbol.py",
       "bytes": 5213,
       "sha256": "6eec25f91fbb9af23c9e65382cf86c300ec267fee59d763b4fc2cf57b5bf69e8"
+    },
+    {
+      "path": "tools/web-assets/candidate/test-open-repair.py",
+      "bytes": 5896,
+      "sha256": "f4b7ad8baafc98b537d733097a5b964924eef1a02ebf4ad72ae05e1450b36357"
+    },
+    {
+      "path": "tools/web-assets/candidate/test-open-transport.mjs",
+      "bytes": 3246,
+      "sha256": "1a94ea98d6211e6e0dbdcb084e66113f6b740f720232a2296cb9d2e2caf1895b"
+    },
+    {
+      "path": "tools/web-assets/candidate/test-sheet-manager.py",
+      "bytes": 5848,
+      "sha256": "7d773806ec96c11aae1a734f2aab7408c44cd91d29799a3228e30a6407118098"
+    },
+    {
+      "path": "tools/web-assets/candidate/test-sheet-product.py",
+      "bytes": 7499,
+      "sha256": "632a9c224116a5745e4678f02c062ff469cd8d35488aaf9a410f149f6d5a0a8f"
     },
     {
       "path": "tools/web-assets/candidate/test-verify-candidate.py",

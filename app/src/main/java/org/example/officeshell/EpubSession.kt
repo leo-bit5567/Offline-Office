@@ -27,12 +27,41 @@ class EpubSession private constructor(private val stage:File, private val model:
   if(truncated)blocks.add("[Preview truncated; exported book retains all supported content.]" to "auto")
   return Snapshot(model.bookTitle(),chapters,model.resources(),p,blocks) }
  @Synchronized fun edit(operation:String,chapter:String?,a:String,b:String,c:String,d:String,rtl:Boolean):Snapshot {
+  check(!closed);val selected=legacyEdit(operation,chapter,a,b,c,d,rtl);modified=true;deleteRetained();return snapshot(selected)
+ }
+ private fun legacyEdit(operation:String,chapter:String?,a:String,b:String,c:String,d:String,rtl:Boolean):String? {
   var selected=chapter
   when(operation){"Replace text"->model.replaceText(requireNotNull(chapter),a,b);"Rename resource"->{model.rename(a,b);if(chapter==a)selected=b};"Add chapter"->{model.addChapter(a,b,c,d,rtl);selected=a};"Remove chapter"->{model.removeChapter(requireNotNull(chapter));selected=null};"Book title"->model.title(a);"Replace CSS"->model.css(a,b);else->error("Unknown operation")}
-  modified=true;deleteRetained()
-  return snapshot(selected)
+  return selected
  }
- /** Typed local PNG preview and authoring model, not wired into current Compose UI. */
+ /** New editor commands carry the exact selected text identity from the chapter snapshot. */
+ internal data class AuthorRequest(val mode:String,val chapter:String?,val a:String="",val b:String="",val c:String="",val d:String="",val rtl:Boolean=false,val run:EpubAuthoring.Run?=null,val tag:String="p",val direction:String="auto",val emphasis:String="none",val paragraph:EpubRichAuthoring.Paragraph?=null,val start:Int=0,val end:Int=0,val replaceRange:Boolean=false,val rangeFormat:String="keep",val family:String="keep",val size:String="keep",val alignment:String="keep")
+ @Synchronized internal fun paragraphs(chapter:String):List<EpubRichAuthoring.Paragraph>{check(!closed);return EpubRichAuthoring(model).paragraphs(chapter)}
+ @Synchronized internal fun directRuns(chapter:String):List<EpubAuthoring.Run>{check(!closed);return EpubAuthoring(model).runs(chapter)}
+ /** Host-owned transaction: checked against the live owner and recovery commit before exposing any change. */
+ @Synchronized internal fun authorForUi(request:AuthorRequest,stillCurrent:()->Boolean,commit:()->Unit):Snapshot {
+  check(!closed&&stillCurrent()){"Book selection expired"}
+  val before=LinkedHashMap(model.files);val opf=model.opf;val nav=model.nav;val oldModified=modified
+  try{
+   val author=EpubAuthoring(model);var selected=request.chapter
+   when(request.mode){
+    "Format or replace range"->{val paragraph=requireNotNull(request.paragraph);require(paragraph.chapter==selected);EpubRichAuthoring(model).editRange(paragraph,request.start,request.end,request.replaceRange,request.a,request.rangeFormat,request.family,request.size,request.alignment)}
+    "Delete paragraph"->{val paragraph=requireNotNull(request.paragraph);require(paragraph.chapter==selected);EpubRichAuthoring(model).deleteParagraph(paragraph)}
+    "Remove chapter"->{author.removeChapter(requireNotNull(selected));selected=null}
+    "Edit selected text"->{val run=requireNotNull(request.run);require(run.chapter==selected);author.edit(run,request.a,request.tag,request.direction,request.emphasis)}
+    "Add paragraph"->author.appendParagraph(requireNotNull(selected),request.a,request.tag,request.direction,request.emphasis)
+    "New chapter"->selected=author.addChapter(request.a,request.b,request.rtl)
+    "Book metadata"->author.setMetadata(request.a,request.b)
+    "Rename chapter title"->author.renameChapter(requireNotNull(selected),request.a)
+    "Move earlier"->author.moveChapter(requireNotNull(selected),-1)
+    "Move later"->author.moveChapter(requireNotNull(selected),1)
+    else->selected=legacyEdit(request.mode,selected,request.a,request.b,request.c,request.d,request.rtl)
+   }
+   val result=snapshot(selected);check(!closed&&stillCurrent()){"Book selection expired"};commit()
+   modified=true;deleteRetained();return result
+  }catch(e:Throwable){model.files.clear();model.files.putAll(before);model.opf=opf;model.nav=nav;modified=oldModified;throw e}
+ }
+ /** Typed local PNG preview and authoring model. */
  @Synchronized fun richPreview(chapter:String):List<EpubEditor.PreviewBlock> = model.richPreview(chapter)
  @Synchronized fun replacePng(chapter:String,path:String,expectedSha:String,png:ByteArray):List<EpubEditor.PreviewBlock> {
   val result=model.replacePng(chapter,path,expectedSha,png)
@@ -45,7 +74,7 @@ class EpubSession private constructor(private val stage:File, private val model:
   val rich=if(chapter==null)null else try{model.richPreview(chapter)}catch(_:Exception){null}catch(_:OutOfMemoryError){null}
   val eligible=if(chapter==null||rich==null)emptySet() else rich.mapNotNull{block->
    val path=block.resourcePath;val digest=block.sha256
-   if(path!=null&&digest!=null&&model.ordinaryPngEligible(chapter,path,digest))EpubImageSelection(chapter,path,digest,block.width,block.height) else null
+   if(path!=null&&digest!=null&&model.ordinaryPngEligible(chapter,path,digest))EpubImageSelection(chapter,path,digest,block.width,block.height,channels=block.channels) else null
   }.toSet()
   return ImageUiSnapshot(base,rich,eligible)
  }
@@ -57,7 +86,11 @@ class EpubSession private constructor(private val stage:File, private val model:
   * finalized. A closed session never starts an edit. */
  @Synchronized internal fun replacePngForUi(selection:EpubImageSelection,png:ByteArray,stillCurrent:()->Boolean,changed:()->Unit,commitOwner:()->Boolean){
   check(!closed&&stillCurrent()){"Image selection expired"}
-  model.replacePngForUi(selection.chapter,selection.path,selection.digest,png,{!closed&&stillCurrent()},{!closed&&commitOwner()},changed)
+  if(selection.insertion){
+   val before=LinkedHashMap(model.files);val oldOpf=model.opf;val oldNav=model.nav
+   try{EpubAuthoring(model).appendImage(selection.chapter,selection.alt,png);check(!closed&&stillCurrent()&&commitOwner()){"Image selection expired"};changed()}
+   catch(e:Throwable){model.files.clear();model.files.putAll(before);model.opf=oldOpf;model.nav=oldNav;throw e}
+  }else model.replacePngForUi(selection.chapter,selection.path,selection.digest,png,{!closed&&stillCurrent()},{!closed&&commitOwner()},changed)
   modified=true;deleteRetained()
  }
  @Synchronized fun stylesheet(path:String)=model.stylesheet(path)

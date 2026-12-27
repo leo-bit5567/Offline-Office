@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 /**
  * Metadata only, app-private (no document bytes). Retain solely explicit
- * OpenDocument read grants; VIEW/SEND transient sources never request persistence.
+ * OpenDocument or verified CreateDocument read grants; VIEW/SEND transient sources never request persistence.
  * All potentially blocking resolver calls belong on an IO dispatcher.
  */
 class RecentFilesStore(context:Context) {

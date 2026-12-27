@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,11 +10,13 @@ android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "org.example.officeshell.office.qa"
+        // Distinct owner build identity; never overwrite the earlier QA/preview app.
+        val ownerBuild = providers.gradleProperty("officeOwnerBuild").map { it == "true" }.orElse(false).get()
+        applicationId = if (ownerBuild) "org.example.officeshell.office" else "org.example.officeshell.office.qa"
         minSdk = 31
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.9.0-ui-development"
+        versionCode = if (ownerBuild) 100 else 9
+        versionName = if (ownerBuild) "1.0.0" else "0.9.0-ui-development"
         providers.gradleProperty("officeAbi").orNull?.let { abi -> ndk { abiFilters.add(abi) } }
     }
     buildFeatures { compose = true }
@@ -43,7 +47,7 @@ dependencies {
 // Fail closed instead of building an apparently usable APK with empty editors.
 val verifyPublicSeedInputs = tasks.register("verifyPublicSeedInputs") {
     doLast {
-        val assets = listOf("docx","sheet","deck","odt","ods","pdf").map {
+        val assets = listOf("docx","sheet","deck","odt","ods","pdf","pdfcraft").map {
             layout.projectDirectory.dir("src/main/assets/$it").asFile
         }
         val libs = listOf("arm64-v8a","x86_64").flatMap { abi ->
@@ -55,6 +59,21 @@ val verifyPublicSeedInputs = tasks.register("verifyPublicSeedInputs") {
             libs.all { it.isFile } &&
             layout.projectDirectory.dir("src/test/resources").asFile.isDirectory) {
             "Public source-only snapshot: reviewed editor/native/fixture inputs omitted. See docs/BUILD.md; do not bypass license and provenance review."
+        }
+        // The upstream PDFCraft route must never silently be packaged without its exact
+        // offline, source-built engine and notices. Verify bytes, not just directory presence.
+        val receipt = groovy.json.JsonSlurper().parse(rootProject.file("tools/pdfcraft-product/ANDROID-RUNTIME-MANIFEST.json")) as Map<*, *>
+        val stage = layout.projectDirectory.dir("src/main/assets/pdfcraft").asFile
+        val expected = mutableMapOf<String, Map<*, *>>()
+        (receipt["runtime_files"] as Map<*, *>).forEach { (name, metadata) -> expected[name as String] = metadata as Map<*, *> }
+        (receipt["notices"] as Map<*, *>).forEach { (name, metadata) -> expected["licenses/" + (name as String)] = metadata as Map<*, *> }
+        check(stage.walkTopDown().filter { it.isFile }.map { it.relativeTo(stage).invariantSeparatorsPath }.toSet() == expected.keys) { "PDFCraft exact staged path inventory mismatch" }
+        expected.forEach { (name, meta) ->
+            val input = stage.resolve(name)
+            check(input.length() == (meta["bytes"] as Number).toLong()) { "PDFCraft staged size mismatch: $name" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            input.inputStream().use { stream -> val buffer = ByteArray(65536); while (true) { val n = stream.read(buffer); if (n < 0) break; if (n > 0) digest.update(buffer, 0, n) } }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == meta["sha256"]) { "PDFCraft staged hash mismatch: $name" }
         }
     }
 }

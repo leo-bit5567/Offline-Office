@@ -1,0 +1,9 @@
+/node_modules
+/dist/
+/vendor/craftbridge/wasm/
+
+/dist-release/
+
+/dist-jump/
+/dist-final/
+/dist-android/

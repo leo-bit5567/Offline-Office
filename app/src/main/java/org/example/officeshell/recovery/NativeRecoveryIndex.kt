@@ -75,12 +75,42 @@ class NativeRecoveryIndex(private val root:File, private val maxSessions:Int=16)
         Kind.ODT -> v6.openOffice(e.id,OfficeKind.ODT,original)
         Kind.ODS -> v6.openOffice(e.id,OfficeKind.ODS,original)
     }
+    /** Compatibility repair for the old failed-import bug. Reclaim ONLY
+     * unindexed UUID directories containing no bytes except an empty lock (or
+     * literally nothing). Never remove an original, generation, interrupted
+     * staging file, symlink, indexed entry or currently held writer lock.
+     * Called under the index lock, before admitting a new session. */
+    private fun reclaimEmptyFailedStarts() {
+        val docs=File(root,"documents")
+        if(!docs.isDirectory||Files.isSymbolicLink(docs.toPath()))return
+        val canonical=docs.canonicalFile
+        fun unindexed(candidate:File)=uuid.matches(candidate.name)&&candidate.isDirectory&&!Files.isSymbolicLink(candidate.toPath())&&
+            candidate.canonicalFile.parentFile==canonical&&!Files.exists(File(dir,"${candidate.name}.entry").toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        for(candidate in docs.listFiles().orEmpty()) {
+            if(!unindexed(candidate))continue
+            val children=candidate.listFiles()?:continue
+            if(children.isEmpty()){candidate.delete();continue} // Atomic empty-dir delete only.
+            if(children.size!=1)continue
+            val lockPath=children[0]
+            if(lockPath.name!="writer.lock"||!lockPath.isFile||Files.isSymbolicLink(lockPath.toPath())||lockPath.length()!=0L)continue
+            try { RandomAccessFile(lockPath,"rw").use { f ->
+                val writer=f.channel.tryLock()?:return@use
+                writer.use lockedWriter@ {
+                    val current=candidate.listFiles()?:return@lockedWriter
+                    if(unindexed(candidate)&&current.size==1&&current[0]==lockPath&&f.length()==0L&&
+                        !Files.isSymbolicLink(lockPath.toPath())&&lockPath.delete())candidate.delete()
+                }
+            }}catch(_:java.nio.channels.OverlappingFileLockException){}catch(_:IOException){}
+        }
+    }
     /** Source URI stored only as private identity; no persistable grant assumed. */
     @Synchronized fun start(name:String,kind:Kind,sourceUri:String,original:ByteArray):Opened = locked {
         require(name.length in 1..255 && sourceUri.length <= 2048 && (sourceUri.isEmpty() || sourceUri.startsWith("content://")) && sourceUri.toByteArray().size <= 4096)
-        // Count even orphan directories from a failed index commit so disk usage stays bounded.
+        reclaimEmptyFailedStarts()
+        // Count every potentially recoverable orphan. Only proven zero-data
+        // legacy failed starts above may be removed, never staged bytes.
         require((File(root,"documents").listFiles()?.count{it.isDirectory} ?: 0)<maxSessions){"Recovery session limit ($maxSessions) reached; close/clean old private sessions after verified export"}
-        // Invalid new EPUBs must not consume persistent recovery quota. The
+        // Preserve the existing EPUB preflight and all locked index protections. The
         // preflight is bounded, under the existing index lock, and does not
         // inspect/delete any prior document directory or change orphan accounting.
         val prepared=if(kind==Kind.EPUB)v6.prepareNewEpub(original) else original

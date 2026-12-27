@@ -24,6 +24,15 @@ class RecoveryStore(private val privateRoot: File, private val maxBytes: Int = 2
     fun open(id: String, originalBytes: ByteArray?, validate: (ByteArray) -> Unit, verifyAgainstOriginal: (ByteArray,ByteArray)->Unit): Session {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,100}")))
         val dir = File(privateRoot, id)
+        // Validate a fresh immutable input BEFORE allocating a persistent
+        // document directory. Repeated bad/short provider reads must not
+        // consume private-tab quota with orphan writer.lock directories.
+        val prepared = if(!dir.exists()) {
+            val copy = requireNotNull(originalBytes) { "Missing original bytes" }.copyOf()
+            require(copy.size <= maxBytes) { "Snapshot exceeds recovery limit" }
+            validate(copy.copyOf())
+            copy
+        } else null
         check(dir.mkdirs() || dir.isDirectory)
         check(dir.canonicalFile.parentFile == privateRoot.canonicalFile)
         // Persist the session-directory name before writing a recoverable generation.
@@ -32,7 +41,7 @@ class RecoveryStore(private val privateRoot: File, private val maxBytes: Int = 2
         var lock: FileLock? = null
         try {
             lock = lockFile.channel.tryLock() ?: throw IOException("Recovery session already open")
-            return Session(dir, lockFile, lock, originalBytes, validate, verifyAgainstOriginal, maxBytes)
+            return Session(dir, lockFile, lock, prepared ?: originalBytes, validate, verifyAgainstOriginal, maxBytes, prepared!=null)
         } catch (e: Throwable) {
             lock?.release()
             lockFile.close()
@@ -42,7 +51,7 @@ class RecoveryStore(private val privateRoot: File, private val maxBytes: Int = 2
 
     class Session internal constructor(
         private val dir: File, private val lockFile: RandomAccessFile, private val lock: FileLock,
-        suppliedOriginal: ByteArray?, private val validate: (ByteArray)->Unit, private val verifyAgainstOriginal:(ByteArray,ByteArray)->Unit, private val cap: Int
+        suppliedOriginal: ByteArray?, private val validate: (ByteArray)->Unit, private val verifyAgainstOriginal:(ByteArray,ByteArray)->Unit, private val cap: Int, prevalidated: Boolean=false
     ) : Closeable {
         private val owner = UUID.randomUUID()
         private var closed = false
@@ -60,8 +69,11 @@ class RecoveryStore(private val privateRoot: File, private val maxBytes: Int = 2
         init {
             if (!originalFile.exists()) {
                 requireNotNull(suppliedOriginal) {"Missing original bytes"}
-                val copy = suppliedOriginal.copyOf()
-                checkBytes(copy)
+                // Prevalidated bytes are already a private snapshot; the
+                // actual staged readback and original reopen still repeat all
+                // digest and format validations before exposing a session.
+                val copy = if(prevalidated) suppliedOriginal else suppliedOriginal.copyOf()
+                if(!prevalidated)checkBytes(copy)
                 publish(originalFile, 0, copy)
             }
             original = read(originalFile,0)

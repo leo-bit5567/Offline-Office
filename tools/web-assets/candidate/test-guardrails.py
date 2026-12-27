@@ -33,7 +33,7 @@ with sync_playwright() as p:
  for bad in ['https://example.invalid/document/current.docx','https://appassets.androidplatform.net/other.docx']:
   assert page.evaluate('(url)=>OfficeDoc.open(url).then(()=>false,()=>true)',bad),bad
  print('rejects external origin and wrong local path')
- current=b'x'*(2*1024*1024+1);assert page.evaluate('(url)=>OfficeDoc.open(url).then(()=>false,()=>true)',doc);print('rejects oversized document')
+ current=b'x'*(8*1024*1024+1);assert page.evaluate('(url)=>OfficeDoc.open(url).then(()=>false,()=>true)',doc);print('rejects oversized document')
  current=b'not a zip';assert page.evaluate('(url)=>OfficeDoc.open(url).then(()=>false,()=>true)',doc);print('rejects malformed document')
  def bad_archive(change=None,extra=None):
   out=BytesIO()

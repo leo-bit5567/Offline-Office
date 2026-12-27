@@ -1,0 +1,502 @@
+diff --git a/src/adapters/xlsx/sheet-create.ts b/src/adapters/xlsx/sheet-create.ts
+index b30b69a..8b40aa2 100644
+--- a/src/adapters/xlsx/sheet-create.ts
++++ b/src/adapters/xlsx/sheet-create.ts
+@@ -61,7 +61,7 @@ export function createWorksheet(wb: Workbook, name: string): Sheet {
+   const sheetEl = wbDoc.createElementNS(SS_MAIN, "sheet");
+   sheetEl.setAttribute("name", name);
+   sheetEl.setAttribute("sheetId", String(sheetId));
+-  sheetEl.setAttribute("r:id", rid);
++  sheetEl.setAttributeNS(REL_NS, "r:id", rid);
+   sheetsEl.appendChild(sheetEl);
+   wb.files["xl/workbook.xml"] = serializeXml(wbDoc);
+ 
+diff --git a/src/core/editor.ts b/src/core/editor.ts
+index bd91b85..0ef9390 100644
+--- a/src/core/editor.ts
++++ b/src/core/editor.ts
+@@ -24,7 +24,7 @@ import { applyRunStyle, cellRuns, isRunStyleChange, runsUniform, setRunStyle } f
+ import { csvToXlsx, writeCsv } from "../adapters/csv";
+ import { applyLineOp, syncXlsxMerges, type LineOp } from "./structure";
+ import { columnFilterValues, filterHiddenRows, sortedPositions, sortRange } from "./range-ops";
+-import { addSheet, renameSheet, deleteSheet, moveSheet, setSheetVisibility, sheetsEditable, visibleSheetCount } from "./sheet-ops";
++import { addSheet, copyOrdinaryXlsxGrid, renameSheet, deleteSheet, moveSheet, setSheetVisibility, sheetsEditable, visibleSheetCount } from "./sheet-ops";
+ import { SHEETEDIT_CSS } from "./ui/styles.generated";
+ import { splitsArray } from "./array-member";
+ import { SHEET_LOCK_DEFAULTS, canEditRange, gridlessMessage, hasPassword, isBlocked, isGridless, isProtected, isStructureLocked, splitsPivot, type SheetLock, type SheetProtection } from "./protection";
+@@ -6021,9 +6021,17 @@ export function createSheetEditor(
+   };
+   /** Select a rectangle on a sheet (by name, or the active one) and bring it into view. */
+   const goToRange = (sheetName: string | undefined, r: { r1: number; c1: number; r2: number; c2: number }): boolean => {
++    if (r.r1 < 1 || r.c1 < 1 || r.r2 > caps.maxRows || r.c2 > caps.maxCols) return false;
+     const idx = sheetName != null ? wb.sheets.findIndex((sh) => sh.name.toLowerCase() === sheetName.toLowerCase()) : active;
+     if (idx < 0) return false;
+     switchSheet(idx);
++    // Name box navigation is not restricted to the currently virtualized
++    // blank rows/columns. Grow the model's viewport, not the persisted used range.
++    if (r.r2 > totalRows || r.c2 > totalCols) {
++      extraRows += Math.max(0, r.r2-totalRows);
++      extraCols += Math.max(0, r.c2-totalCols);
++      renderGrid();
++    }
+     focusCell(r.r1, r.c1);
+     activeCell = { r: r.r1, c: r.c1 };
+     anchor = { r: r.r1, c: r.c1 };
+@@ -6095,23 +6103,75 @@ export function createSheetEditor(
+     commentPop = pop;
+   };
+ 
+-  /** Focus a cell, scrolling it into the rendered window first if needed. */
++  /** Focus a cell in its actual pane. Overscan inputs can exist offscreen or
++   * underneath frozen rows/columns, so DOM presence alone is never a witness. */
+   const focusCell = (r: number, c: number): void => {
+     if (r < 1 || c < 1 || r > totalRows || c > totalCols) return;
+-    let inp = inputAt(key(r, c));
+-    if (!inp) {
+-      const y = yOfRow(r);
+-      const x = rnW() + xOfCol(c);
+-      if (y < gridScroll.scrollTop) gridScroll.scrollTop = y;
+-      else if (y > gridScroll.scrollTop + viewportH() - ROW_H * 2)
+-        gridScroll.scrollTop = Math.max(0, y - Math.max(ROW_H * 2, viewportH() - ROW_H * 2));
+-      if (x < gridScroll.scrollLeft + rnW()) gridScroll.scrollLeft = Math.max(0, x - rnW());
+-      else if (x > gridScroll.scrollLeft + viewportW() - COL_W)
+-        gridScroll.scrollLeft = Math.max(0, x - Math.max(COL_W, viewportW() - COL_W * 2));
++    const cellKey = key(r, c);
++    const sheet = wb.sheets[active]!;
++    if (!rowShown(sheet, r) || sheet.hiddenCols?.has(c)) return;
++    const fr = sheet.paneSplit ? 0 : sheet.freeze?.rows ?? 0;
++    const fc = sheet.paneSplit ? 0 : sheet.freeze?.cols ?? 0;
++    const findVisible = (p: Pane): { input: HTMLInputElement; dx: number; dy: number } | null => {
++      const input = p.inputs.get(cellKey);
++      const el = p.scrollEl;
++      if (!input || el.clientWidth <= 0 || el.clientHeight <= 0) return null;
++      const rect = el.getBoundingClientRect();
++      const ir = input.getBoundingClientRect();
++      const scaleX = rect.width / el.offsetWidth || 1;
++      const scaleY = rect.height / el.offsetHeight || 1;
++      const left = rect.left + (el.clientLeft + (p.rowHeader ? rnW() : 0) +
++                   (c > fc ? xOfCol(fc + 1) : 0)) * scaleX;
++      const head = p.header ? headerH() : 0;
++      const top = rect.top + el.clientTop * scaleY + head +
++                  (r > fr ? yOfRow(fr + 1) : 0) * scaleY;
++      const right = rect.left + (el.clientLeft + el.clientWidth) * scaleX;
++      const bottom = rect.top + (el.clientTop + el.clientHeight) * scaleY;
++      if (right <= left || bottom <= top || ir.width <= 0 || ir.height <= 0) return null;
++      // A cell wider/taller than the visible pane can still be edited: expose
++      // its leading edge rather than ping-ponging between impossible bounds.
++      const dx = c <= fc ? 0 : (ir.left < left - 1 || ir.left >= right) ? (ir.left - left) / scaleX :
++        ir.right > right + 1 && ir.width <= right-left ? (ir.right-right)/scaleX : 0;
++      const dy = r <= fr ? 0 : (ir.top < top - 1 || ir.top >= bottom) ? (ir.top-top)/scaleY :
++        ir.bottom > bottom + 1 && ir.height <= bottom-top ? (ir.bottom-bottom)/scaleY : 0;
++      return {input, dx, dy};
++    };
++    const order = lookupPanes();
++    for (const p of order) {
++      const f = findVisible(p);
++      if (f && Math.abs(f.dx) <= 1 && Math.abs(f.dy) <= 1) {
++        lastPane = p;
++        f.input.focus({preventScroll:true});
++        return;
++      }
++    }
++    // Prefer the last touched pane, or a pane where the cell has already been
++    // virtualized. Never scroll a different split band to reveal the target.
++    const pane = order.find(p => p.inputs.has(cellKey)) ?? order[0];
++    if (!pane) return;
++    const el = pane.scrollEl;
++    const move = (dx: number, dy: number) => {
++      el.scrollLeft += dx;
++      el.scrollTop += dy;
++      shareScroll(pane);
+       renderWindow(true);
+-      inp = inputAt(key(r, c));
++    };
++    if (!pane.inputs.has(cellKey)) {
++      const left = c > fc ? Math.max(0, xOfCol(c)-xOfCol(fc+1)) : el.scrollLeft;
++      const top = r > fr ? Math.max(0, yOfRow(r)-yOfRow(fr+1)) : el.scrollTop;
++      move(left-el.scrollLeft, top-el.scrollTop);
++    }
++    for (let i=0; i<2; i++) {
++      const f = findVisible(pane);
++      if (!f) return;
++      if (Math.abs(f.dx) <= 1 && Math.abs(f.dy) <= 1) break;
++      move(f.dx, f.dy);
++    }
++    const f = findVisible(pane);
++    if (f) {
++      lastPane = pane;
++      f.input.focus({preventScroll:true});
+     }
+-    inp?.focus({ preventScroll: true });
+   };
+ 
+   // A plain timeout throttle: requestAnimationFrame stalls in occluded windows,
+@@ -6303,14 +6363,15 @@ export function createSheetEditor(
+     });
+   };
+   /** The grid cell being typed into, with its text and caret (a rebuild would lose them). */
+-  const pendingCell = (): { sheet: Sheet; r: number; c: number; val: string; ss: number | null; se: number | null } | null => {
++  const pendingCell = (): { sheet: Sheet; r: number; c: number; val: string; ss: number | null; se: number | null; editing: boolean } | null => {
+     const ae = document.activeElement;
+     if (!(ae instanceof HTMLInputElement) || !panes.some((p) => p.scrollEl.contains(ae))) return null;
+     const rc = ae.closest("td")?.getAttribute("data-rc");
+     if (!rc) return null;
+     const [r, c] = rc.split(":").map(Number);
+-    if (!isEditing(r!, c!)) return null; // only selected: an undo or a sort may have changed it
+-    return { sheet: wb.sheets[active]!, r: r!, c: c!, val: ae.value, ss: ae.selectionStart, se: ae.selectionEnd };
++    const editing = isEditing(r!, c!);
++    if (!editing && !(sel && sel.r1===r && sel.r2===r && sel.c1===c && sel.c2===c)) return null;
++    return { sheet: wb.sheets[active]!, r: r!, c: c!, val: ae.value, ss: ae.selectionStart, se: ae.selectionEnd, editing };
+   };
+   const restorePending = (pin: NonNullable<ReturnType<typeof pendingCell>>): void => {
+     const inp = inputAt(key(pin.r, pin.c));
+@@ -6321,6 +6382,9 @@ export function createSheetEditor(
+       return;
+     }
+     if (document.activeElement === inp) return;
++    // A selected (not edited) cell must stay focused when a scroll grows the
++    // virtual grid. Read its *current* model value, never a stale pre-sort value.
++    if (!pin.editing) { inp.focus({preventScroll:true}); return; }
+     skipFocusValue = true;
+     inp.focus({ preventScroll: true });
+     skipFocusValue = false;
+@@ -6334,7 +6398,10 @@ export function createSheetEditor(
+     const { r, c } = editCell;
+     const ae = document.activeElement;
+     const inp = inputAt(key(r, c));
+-    const val = ae === fxbar.input ? fxbar.input.value : ae === inp && inp ? inp.value : null;
++    // A native Save/Copy can move focus out of the WebView before it asks
++    // for a snapshot. The mirrored formula bar keeps the edit until Apply,
++    // Cancel or a known grid blur, so focus loss is not a reason to omit it.
++    const val = ae === inp && inp ? inp.value : fxbar.input.value;
+     if (val == null) return null;
+     const before = rawOf(r, c);
+     return val === before || val === singleLine(before) ? null : { r, c, val };
+@@ -6466,20 +6533,47 @@ export function createSheetEditor(
+   };
+   window.addEventListener("resize", onWindowResize);
+ 
++  // A sheet owns its own viewport. A large offset on a previous sheet
++  // must not hide A1 on a short/new sheet; remember offsets by sheet object.
++  const sheetViewports = new WeakMap<Sheet, {x:number;y:number;splitX:number;splitY:number;extraRows:number;extraCols:number}>();
+   const switchSheet = (i: number): void => {
+     if (i === active || !wb.sheets[i]) return;
++    // Preserve pending formula-bar edits before changing the active sheet.
++    flushEdit();
++    endEditing();
++    sheetViewports.set(wb.sheets[active]!, {x:gridScroll.scrollLeft,y:gridScroll.scrollTop,
++      splitX:rightPane.scrollEl.scrollLeft,splitY:splitScroll.scrollTop, extraRows, extraCols});
+     active = i;
+-    extraRows = 0; // each sheet starts at its own extent
+-    extraCols = 0;
++    const prior = sheetViewports.get(wb.sheets[i]!);
++    extraRows = prior?.extraRows ?? 0; // each sheet starts at its own extent
++    extraCols = prior?.extraCols ?? 0;
+     sel = null;
+     anchor = null;
++    activeCell = null;
++    lastPane = null;
++    fxbar.setValue("");
++    syncNameBox();
++    gridScroll.scrollLeft = gridScroll.scrollTop = 0;
++    splitScroll.scrollTop = rightPane.scrollEl.scrollLeft = 0;
++    rightSplitPane.scrollEl.scrollTop = rightSplitPane.scrollEl.scrollLeft = 0;
+     renderTabs();
+     renderGrid();
++    if (prior) {
++      gridScroll.scrollLeft = prior.x; gridScroll.scrollTop = prior.y;
++      rightPane.scrollEl.scrollLeft = prior.splitX; splitScroll.scrollTop = prior.splitY;
++      for (const p of panes) {
++        p.scrollEl.scrollLeft = p.band.c === 1 ? prior.splitX : prior.x;
++        p.scrollEl.scrollTop = p.band.r === 1 ? prior.splitY : prior.y;
++      }
++      renderWindow(true);
++    }
+   };
+ 
+   // Sheet management (xlsx/ods): add, inline-rename, delete and reorder. Structural, so it
+   // marks the workbook dirty; there is no undo step (close without saving to discard).
+   const canManageSheets = sheetsEditable(wb);
++  const originalSheets=new Set(wb.sheets);
++  const liveIndex=(sheet:Sheet):number=>wb.sheets.indexOf(sheet);
+ 
+   /** Workbook structure protection blocks the whole add / delete / rename / reorder set. */
+   const allowSheetOps = (): boolean => allow(!isStructureLocked(wb), "protectedStructure");
+@@ -6490,15 +6584,24 @@ export function createSheetEditor(
+       const i = addSheet(wb);
+       mark();
+       switchSheet(i); // renders tabs + grid
+-      beginRenameTab(tabs.children[i] as HTMLElement, i); // let the user name it immediately
++      const tab=tabs.querySelector<HTMLElement>("[aria-selected=true]");
++      if(tab)beginRenameTab(tab,i); // let the user name it immediately
+     } catch { /* unsupported file type */ }
+   };
+   const doDeleteSheet = (i: number): void => {
+-    if (wb.sheets.length <= 1) return;
++    if (wb.sheets.length <= 1 || !wb.sheets[i] || visibleSheetCount(wb)<=1) return;
++    // Native Save Copy deliberately retains all original worksheet parts/IDs.
++    // Offer deletion of new draft sheets only; original sheets may be hidden.
++    if(originalSheets.has(wb.sheets[i]!)){showNotice(t("sheetDeleteOriginal"));return;}
+     if (!allowSheetOps()) return;
+     deleteSheet(wb, i);
+-    if (active === i) active = Math.min(i, wb.sheets.length - 1);
+-    else if (active > i) active -= 1;
++    if (active === i) {
++      active = Math.min(i, wb.sheets.length - 1);
++      if(wb.sheets[active]?.visibility)active=wb.sheets.findIndex(s=>!s.visibility);
++      endEditing();activeCell=null;sel=null;anchor=null;lastPane=null;
++      fxbar.setValue("");syncNameBox();
++      extraRows=extraCols=0;gridScroll.scrollLeft=gridScroll.scrollTop=0;
++    } else if (active > i) active -= 1;
+     recalc(wb); // a 3D span may have lost a sheet
+     mark();
+     renderTabs();
+@@ -6515,6 +6618,49 @@ export function createSheetEditor(
+     renderTabs();
+     renderGrid();
+   };
++  const confirmDeleteNew=(sheet:Sheet):void=>{
++    if(!sheet || originalSheets.has(sheet) || !allowSheetOps())return;
++    formDialog(wrap,t("sheetDeleteNew"),[{key:"note",type:"note",label:t("sheetDeleteNewNote")}],()=>{
++      const i=liveIndex(sheet);if(i>=0)doDeleteSheet(i);
++    });
++  };
++  const openWorksheetManager=():void=>{
++    if(!allowSheetOps())return;
++    const sheet=wb.sheets[active]!;
++    const index=liveIndex(sheet);
++    const choices=[{value:"add",label:t("sheetAdd")},{value:"rename",label:t("sheetRename")}];
++    if(wb.kind==="xlsx")choices.push({value:"copy",label:t("sheetCopyGrid")});
++    if(index>0)choices.push({value:"left",label:t("sheetMoveLeft")});
++    if(index<wb.sheets.length-1)choices.push({value:"right",label:t("sheetMoveRight")});
++    if(visibleSheetCount(wb)>1)choices.push({value:"hide",label:t("sheetHide")});
++    if(!originalSheets.has(sheet)&&visibleSheetCount(wb)>1)choices.push({value:"delete",label:t("sheetDeleteNew")});
++    const hidden=wb.sheets.filter(s=>s.visibility==="hidden");
++    hidden.forEach((s,i)=>choices.push({value:`show-${i}`,label:`${t("sheetUnhide")}: ${s.name}`}));
++    formDialog(wrap,`${t("sheetManage")}: ${sheet.name}`,[
++      {key:"action",type:"select",label:t("sheetManageAction"),value:"add",options:choices},
++      {key:"name",type:"text",label:t("sheetNewName"),value:"",showFor:{key:"action",values:["add","rename"]}},
++      {key:"copy-note",type:"note",label:t("sheetCopyGridNote"),showFor:{key:"action",values:["copy"]}},
++      {key:"delete-note",type:"note",label:t("sheetDeleteNewNote"),showFor:{key:"action",values:["delete"]}}
++    ],vals=>{
++      if(!allowSheetOps())return;
++      const i=liveIndex(sheet),action=String(vals.action),name=String(vals.name).trim();
++      if(i<0)return;
++      flushEdit();endEditing();
++      try{
++        if(action==="add"){const at=addSheet(wb,name||"Sheet");mark();switchSheet(at);}
++        else if(action==="rename"&&name){renameSheet(wb,i,name);recalc(wb);mark();renderTabs();renderGrid();}
++        else if(action==="copy"){loadSheet(sheet);const at=copyOrdinaryXlsxGrid(wb,i);recalc(wb);mark();switchSheet(at);}
++        else if(action==="left")doMoveSheet(i,i-1);
++        else if(action==="right")doMoveSheet(i,i+1);
++        else if(action==="hide")doSetVisibility(i,"hidden");
++        else if(action==="delete")doDeleteSheet(i);
++        else if(action.startsWith("show-")){
++          const h=hidden[Number(action.slice(5))];const k=h?liveIndex(h):-1;
++          if(k>=0)doSetVisibility(k,undefined);
++        }
++      }catch(e){showNotice(t(action==="copy"?"sheetCopyRefused":"openFailed"));}
++    });
++  };
+   function beginRenameTab(tab: HTMLElement, i: number): void {
+     const input = document.createElement("input");
+     input.className = "sheetedit-tab-rename";
+@@ -6558,7 +6704,7 @@ export function createSheetEditor(
+     add(t("sheetRename"), () => beginRenameTab(tabEl, i));
+     add(t("sheetMoveLeft"), () => doMoveSheet(i, i - 1), i === 0);
+     add(t("sheetMoveRight"), () => doMoveSheet(i, i + 1), i === wb.sheets.length - 1);
+-    add(t("sheetDelete"), () => doDeleteSheet(i), wb.sheets.length <= 1);
++    add(t("sheetDeleteNew"), () => confirmDeleteNew(wb.sheets[i]!), originalSheets.has(wb.sheets[i]!) || visibleSheetCount(wb)<=1);
+     // A workbook has to keep one tab the user can reach, so the last visible sheet cannot hide.
+     add(t("sheetHide"), () => doSetVisibility(i, "hidden"), visibleSheetCount(wb) <= 1);
+     // "Very hidden" is Excel's macro-only state, so a sheet in it is not offered here either.
+@@ -6599,6 +6745,13 @@ export function createSheetEditor(
+ 
+   const renderTabs = () => {
+     tabs.innerHTML = "";
++    if(canManageSheets){
++      const manage=document.createElement("button");manage.type="button";
++      manage.className="sheetedit-tab-add sheetedit-tab-manage";
++      manage.textContent="☷";manage.setAttribute("aria-label",t("sheetManage"));
++      manage.addEventListener("click",openWorksheetManager);
++      tabs.appendChild(manage);
++    }
+     // A hidden sheet draws no tab, so the DOM order stops matching the sheet order and the
+     // keyboard walk has to move through the visible ones rather than through the indices.
+     const shown = wb.sheets.map((s, i) => ({ s, i })).filter(({ s }) => !s.visibility);
+@@ -6634,7 +6787,7 @@ export function createSheetEditor(
+         if (to < 0) return;
+         e.preventDefault();
+         switchSheet(shown[to]!.i);
+-        (tabs.children[to] as HTMLElement | undefined)?.focus();
++        (tabs.querySelectorAll<HTMLElement>("[role=tab]")[to])?.focus();
+       });
+       tabs.appendChild(b);
+     });
+diff --git a/src/core/i18n.ts b/src/core/i18n.ts
+index 1461a39..b388610 100644
+--- a/src/core/i18n.ts
++++ b/src/core/i18n.ts
+@@ -27,6 +27,15 @@ const en: Dict = {
+   fullscreen: "Fullscreen",
+   exitFullscreen: "Exit fullscreen",
+   sheetAdd: "Add sheet",
++  sheetManage: "Manage worksheets",
++  sheetManageAction: "Worksheet action",
++  sheetNewName: "Worksheet name",
++  sheetCopyGrid: "Copy cells and layout",
++  sheetCopyGridNote: "Copy ordinary values, formulas, formatting, sizes, merges and frozen panes into a new worksheet. Drawings, charts, links, notes, tables, filter rules and other workbook objects are not duplicated. The original sheet remains unchanged.",
++  sheetCopyRefused: "This worksheet cannot be copied safely as an ordinary grid.",
++  sheetDeleteNew: "Delete newly created worksheet",
++  sheetDeleteNewNote: "Remove this newly created worksheet from the unsaved copy. Original worksheets remain protected.",
++  sheetDeleteOriginal: "Original worksheets cannot be removed safely; hide them instead.",
+   sheetRename: "Rename",
+   sheetDelete: "Delete",
+   sheetHide: "Hide",
+diff --git a/src/core/locales/ar.ts b/src/core/locales/ar.ts
+index 39cc0b4..20e2ad8 100644
+--- a/src/core/locales/ar.ts
++++ b/src/core/locales/ar.ts
+@@ -4,6 +4,15 @@ const ar: Record<string, string> = {
+   fullscreen: "ملء الشاشة",
+   exitFullscreen: "الخروج من ملء الشاشة",
+   sheetAdd: "إضافة ورقة",
++  sheetManage: "إدارة أوراق العمل",
++  sheetManageAction: "إجراء ورقة العمل",
++  sheetNewName: "اسم ورقة العمل",
++  sheetCopyGrid: "نسخ الخلايا والتخطيط",
++  sheetCopyGridNote: "نسخ القيم والصيغ العادية والتنسيق والأحجام والدمج والأجزاء المجمدة إلى ورقة جديدة. لا تُنسخ الرسومات والمخططات والروابط والملاحظات والجداول وقواعد التصفية والعناصر الأخرى. تبقى الورقة الأصلية دون تغيير.",
++  sheetCopyRefused: "لا يمكن نسخ ورقة العمل هذه بأمان كشبكة عادية.",
++  sheetDeleteNew: "حذف ورقة أُنشئت حديثًا",
++  sheetDeleteNewNote: "حذف هذه الورقة الجديدة من النسخة غير المحفوظة. تبقى الأوراق الأصلية محمية.",
++  sheetDeleteOriginal: "لا يمكن حذف الأوراق الأصلية بأمان؛ يمكنك إخفاؤها بدلًا من ذلك.",
+   sheetRename: "إعادة تسمية",
+   sheetDelete: "حذف",
+   sheetHide: "إخفاء",
+diff --git a/src/core/sheet-ops.ts b/src/core/sheet-ops.ts
+index d2f17d3..44402f3 100644
+--- a/src/core/sheet-ops.ts
++++ b/src/core/sheet-ops.ts
+@@ -1,5 +1,7 @@
+ import { parseXmlOpt, serializeXml, type Cell, type Sheet, type Workbook } from "./model";
+ import { createWorksheet, uniqueSheetName } from "../adapters/xlsx/sheet-create";
++import { setXlsxColWidth, setXlsxRowHeight, setXlsxMerge } from "../adapters/xlsx/write";
++import { isProtected, isStructureLocked } from "./protection";
+ import { setOdsSheetHidden } from "../adapters/ods/styles";
+ import { isSheetLoaded, loadAllSheets, onSheetLoaded } from "./lazy-sheet";
+ import { deleteSheetInFormula, renameSheetInFormula } from "./sheet-span";
+@@ -185,6 +187,45 @@ export function copySheet(wb: Workbook, index: number): number {
+   return at;
+ }
+ 
++/** Copy an ordinary grid into its own new registered worksheet. The copied
++ * scope is intentionally explicit: no drawing/related parts are aliased.
++ * A refusal or thrown writer error leaves the original model/package intact. */
++export function copyOrdinaryXlsxGrid(wb: Workbook, index: number): number {
++  const src = wb.sheets[index];
++  if(wb.kind!=="xlsx" || !src || isStructureLocked(wb) || isProtected(src) || src.noCells || src.macroSheet ||
++     src.chartSheet || src.dialogSheet || !isSheetLoaded(src) || src.cells.size>10000 || src.maxRow>15000 || src.maxCol>1024 ||
++     (src.colWidths?.size??0)+(src.rowHeights?.size??0)+(src.merges?.length??0)+(src.hiddenRows?.size??0)+(src.hiddenCols?.size??0)>3000 ||
++     [...src.cells.values()].some(c=>c.arrayRef||c.spill||c.dynSpill||c.calcFailed))
++    throw new Error("unsupported worksheet copy");
++  const files={...wb.files};
++  const sheets=[...wb.sheets];
++  try {
++    const at=copySheet(wb,index),dst=wb.sheets[at]!;
++    // Reuse workbook style references, but never share mutable cell objects or
++    // rich-text runs with the source. Opaque objects/relationships stay original.
++    for(const cell of dst.cells.values()){
++      const before=src.cells.get(`${cell.row}:${cell.col}`)!;
++      cell.implicit=before.implicit;
++      if(before.cellStyle) cell.cellStyle=JSON.parse(JSON.stringify(before.cellStyle));
++      if(before.richRuns) cell.richRuns=JSON.parse(JSON.stringify(before.richRuns.map(({link: _link,...run})=>run)));
++      if(before.phonetic) cell.phonetic=JSON.parse(JSON.stringify(before.phonetic));
++    }
++    dst.autoFilter=undefined; // the UI makes clear that filter objects are not copied
++    dst.printSetup=undefined;
++    dst.maxDigitWidth=src.maxDigitWidth;
++    for(const [col,width] of src.colWidths??[]) setXlsxColWidth(dst,col,width);
++    for(const [row,height] of src.rowHeights??[]) setXlsxRowHeight(dst,row,height,src.autoRows?.has(row));
++    // Upstream copySheet populates only the merge model. Write actual merge XML.
++    for(const m of src.merges??[]) setXlsxMerge(dst,m.r1,m.c1,m.r2,m.c2,true);
++    if(src.freeze&&!src.paneSplit){dst.freeze={...src.freeze};dst.freezeDirty=true;}
++    return at;
++  } catch(e) {
++    wb.files=files;
++    wb.sheets.splice(0,wb.sheets.length,...sheets);
++    throw e;
++  }
++}
++
+ /** Apply `rewrite` to every formula and defined-name target, marking what changed for the save. */
+ function rewriteFormulas(wb: Workbook, rewrite: (f: string) => string): void {
+   loadAllSheets(wb);
+diff --git a/src/core/ui/formulabar.ts b/src/core/ui/formulabar.ts
+index e092e3b..343e370 100644
+--- a/src/core/ui/formulabar.ts
++++ b/src/core/ui/formulabar.ts
+@@ -42,7 +42,6 @@ export function createFormulaBar(opts: {
+   const ref = document.createElement("input");
+   ref.type = "text";
+   ref.className = "sheetedit-fxref";
+-  ref.title = t("activeCell");
+   ref.setAttribute("aria-label", t("nameBox"));
+   ref.autocomplete = "off";
+   ref.spellcheck = false;
+@@ -113,6 +112,10 @@ export function createFormulaBar(opts: {
+   input.autocomplete = "off";
+   input.spellcheck = false;
+   input.addEventListener("input", () => opts.onInput(input.value));
++  input.addEventListener("blur", (e) => {
++    if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest(".sheetedit-fxactions")) return;
++    opts.onEnter(input.value);
++  });
+   input.addEventListener("keydown", (e) => {
+     if (e.key === "Enter") {
+       e.preventDefault();
+@@ -145,7 +148,25 @@ export function createFormulaBar(opts: {
+       })
+       .catch(() => undefined);
+   }
+-  el.append(ref, fxwrap, input);
++  // Touch users should not depend on an IME's Enter/Escape. Reuse the same
++  // editor-owned validation, history and dirty path as keyboard editing.
++  const action = (label: string, symbol: string, fn: () => void) => {
++    const button = document.createElement("button");
++    button.type = "button";
++    button.className = "sheetedit-btn sheetedit-fxaction";
++    button.setAttribute("aria-label", label);
++    button.textContent = symbol;
++    // Keep the source field's focus: grid blur would otherwise commit first.
++    button.addEventListener("pointerdown", (e) => e.preventDefault());
++    button.addEventListener("mousedown", (e) => e.preventDefault());
++    button.addEventListener("click", fn);
++    return button;
++  };
++  const actions = document.createElement("span");
++  actions.className = "sheetedit-fxactions";
++  actions.append(action(t("chartApply"), "✓", () => opts.onEnter(input.value)),
++                 action(t("chartCancel"), "×", opts.onEscape));
++  el.append(ref, fxwrap, input, actions);
+ 
+   return {
+     el,
+diff --git a/src/core/workbook.ts b/src/core/workbook.ts
+index 31acb90..bb4535a 100644
+--- a/src/core/workbook.ts
++++ b/src/core/workbook.ts
+@@ -130,8 +130,12 @@ export function dropStaleCalcChain(wb: Workbook): void {
+         }
+       root.insertBefore(calcPr, anchor);
+     }
+-    calcPr.setAttribute("fullCalcOnLoad", "1");
+-    wb.files["xl/workbook.xml"] = serializeXml(doc);
++    // Preserve the unchanged workbook member, and avoid rescheduling the
++    // same serialization on every recovery snapshot / Save Copy.
++    if (calcPr.getAttribute("fullCalcOnLoad") !== "1") {
++      calcPr.setAttribute("fullCalcOnLoad", "1");
++      wb.files["xl/workbook.xml"] = serializeXml(doc);
++    }
+   }
+ }
+ 

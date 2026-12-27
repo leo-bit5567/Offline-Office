@@ -1,0 +1,20 @@
+/* The sheet's row/column coordinates are physical even when the host UI is RTL.
+   Cell text itself still follows its existing styles/Unicode bidi behavior. */
+.sheetedit-gridarea {direction:ltr}
+.sheetedit-fxbar { flex-wrap:wrap; }
+.sheetedit-fxbar .sheetedit-fxinput {min-height:36px; }
+.sheetedit-fxactions {display:inline-flex;flex:none;gap:4px}
+.sheetedit-fxaction {font-size:20px!important;min-width:48px!important;min-height:48px!important}
+@media (max-width:520px) {
+  .sheetedit-fxbar .sheetedit-fxinput {flex:1 1 100%;min-height:48px;order:3}
+  .sheetedit-fxactions {margin-inline-start:auto}
+}
+.sheetedit-tabs {align-items:center}
+.sheetedit-tabs .sheetedit-tab-add,.sheetedit-tabs .sheetedit-tab {min-height:48px}
+.sheetedit-tabs .sheetedit-tab-add {min-width:48px}
+.sheetedit-tabs .sheetedit-tab-manage {
+  position:sticky;inset-inline-start:0;z-index:3;
+  margin:0 4px 0 0;font-size:24px;
+}
+.sheetedit-form-modal .sheetedit-dlg-btn {min-height:48px; min-width:48px}
+.sheetedit-form-modal .sheetedit-field .sheetedit-input {min-height:48px}

@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -63,6 +65,17 @@ internal fun NotebookEditor(
     var confirmLeave by remember { mutableStateOf(false) }
     var fingerInk by remember { mutableStateOf(true) }
     var erasing by remember { mutableStateOf(false) }
+    var highlighting by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var selectionOwner by remember { mutableStateOf<NotebookPage?>(null, referentialEqualityPolicy()) }
+    var selectionPage by remember { mutableIntStateOf(-1) }
+    fun clearSelection(){selected=emptySet();selectionOwner=null;selectionPage=-1}
+    var marker by remember { mutableIntStateOf(0xffffc928.toInt()) }
+    var organize by remember { mutableStateOf(false) }
+    var paperMenu by remember { mutableStateOf(false) }
+    var palette by remember { mutableStateOf(false) }
+    var stagedPdf by remember { mutableStateOf<ByteArray?>(null) }
     var pen by remember { mutableIntStateOf(0xff172335.toInt()) }
     var penWidth by remember { mutableFloatStateOf(.006f) }
     var editText by remember { mutableStateOf(false) }
@@ -74,9 +87,9 @@ internal fun NotebookEditor(
             if(err!=null) failure=err
         }
     }}
-    DisposableEffect(Unit) { onDispose { alive=false;writer.close() } }
+    DisposableEffect(Unit) { onDispose { alive=false;stagedPdf?.fill(0);stagedPdf=null;writer.close() } }
     fun publish() {
-        book=session.book;pageIndex=pageIndex.coerceIn(0,book.pages.lastIndex)
+        book=session.book;pageIndex=pageIndex.coerceIn(0,book.pages.lastIndex);clearSelection()
         dirty=true;status="Saving…";writer.submit(book)
     }
     fun mutate(block: (NotebookSession) -> Unit) {
@@ -109,6 +122,65 @@ internal fun NotebookEditor(
             }
         }
     }
+    val pdfExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val bytes=stagedPdf
+        stagedPdf=null
+        if(uri==null || bytes==null) {
+            bytes?.fill(0);busy=false;status=if(dirty)"Local save pending" else "Saved on this device"
+            if(uri!=null&&bytes==null)failure="PDF preparation was interrupted. Export again; no PDF bytes were written."
+        } else {
+            busy=true;status="Exporting PDF…"
+            writer.task {
+                try {
+                    val result=org.example.officeshell.SafDocumentCopy.write(app,importedUri,uri,bytes)
+                    main.post { if(alive) {
+                        busy=false
+                        if(result.status==org.example.officeshell.SafCopyGate.Status.VERIFIED) {
+                            status=if(dirty) "PDF verified; editable notebook still needs saving" else "PDF export verified"
+                        } else {
+                            status="Local notebook retained";failure=org.example.officeshell.SafCopyGate.failureMessage(result,false)
+                        }
+                    } }
+                } catch(e:Exception) { main.post { if(alive){busy=false;status="Local notebook retained";failure=e.message?:"PDF export failed"} } }
+                finally { bytes.fill(0) }
+            }
+        }
+    }
+    fun preparePdf() {
+        val snapshot=book;busy=true;status="Preparing PDF…"
+        writer.task {
+            try {
+                val bytes=NotebookPdfExport.create(snapshot,app.cacheDir)
+                main.post {
+                    if(!alive) bytes.fill(0)
+                    else {
+                        stagedPdf=bytes;status="Choose PDF destination"
+                        try { pdfExport.launch("Notebook.pdf") }
+                        catch(e:Exception){stagedPdf=null;bytes.fill(0);busy=false;failure=e.message?:"PDF destination unavailable";status="Local notebook retained"}
+                    }
+                }
+            } catch(e:Exception) { main.post { if(alive){busy=false;status="Local notebook retained";failure=e.message?:"Unable to prepare notebook PDF"} } }
+        }
+    }
+    if(organize) AlertDialog(onDismissRequest={organize=false},title={Text("Organize pages")},
+        text={Column {
+            LazyColumn(Modifier.heightIn(max=320.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(book.pages) { index, sheet ->
+                    OutlinedButton(onClick={pageIndex=index},modifier=Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Page ${index+1}"+if(index==pageIndex)" • Current" else "")
+                            Text("${sheet.paper.label} · ${sheet.strokes.size} strokes",style=MaterialTheme.typography.labelSmall)
+                            if(sheet.note.isNotBlank())Text(sheet.note.take(100),maxLines=1,style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                TextButton(enabled=pageIndex>0,onClick={val i=pageIndex;mutate{it.movePage(i,i-1)};pageIndex=i-1}){Text("Move earlier")}
+                TextButton(enabled=pageIndex<book.pages.lastIndex,onClick={val i=pageIndex;mutate{it.movePage(i,i+1)};pageIndex=i+1}){Text("Move later")}
+                TextButton(enabled=book.pages.size<NotebookCodec.MAX_PAGES,onClick={val i=pageIndex;val size=book.pages.size;mutate{it.duplicatePage(i)};if(book.pages.size>size) pageIndex=i+1}){Text("Duplicate")}
+            }
+        }},confirmButton={TextButton(onClick={organize=false}){Text("Done")}})
     if(confirmDelete) AlertDialog(onDismissRequest={confirmDelete=false}, title={Text("Remove this page?")},
         text={Text("You can undo this until the notebook is closed.")},
         confirmButton={TextButton(onClick={confirmDelete=false;mutate{it.removePage(pageIndex)}}){Text("Remove")}},
@@ -133,6 +205,7 @@ internal fun NotebookEditor(
         NotebookControlRow(sideRail,4.dp) {
             TextButton(modifier=touchTarget,onClick={leave()},enabled=!busy) { Text("Library") }
             TextButton(modifier=touchTarget,onClick={export.launch("Notebook.onb")},enabled=ready){Text("Save copy")}
+            TextButton(modifier=touchTarget,onClick={preparePdf()},enabled=ready){Text("Export PDF")}
         }
         Text(status, style=MaterialTheme.typography.labelMedium)
         if(dirty) NotebookControlRow(sideRail) {
@@ -151,7 +224,7 @@ internal fun NotebookEditor(
             enabled=ready,label={Text("Notebook title")},singleLine=true,modifier=Modifier.fillMaxWidth())
         NotebookControlRow(sideRail,4.dp) {
             TextButton(modifier=touchTarget,onClick={pageIndex--},enabled=ready&&pageIndex>0){Text("Previous")}
-            Text("Page ${pageIndex+1} / ${book.pages.size}",modifier=Modifier.padding(top=14.dp))
+            TextButton(modifier=touchTarget,onClick={organize=true},enabled=ready){Text("Page ${pageIndex+1} / ${book.pages.size}")}
             TextButton(modifier=touchTarget,onClick={pageIndex++},enabled=ready&&pageIndex<book.pages.lastIndex){Text("Next")}
             TextButton(modifier=touchTarget,onClick={mutate{it.addPage()};pageIndex=book.pages.lastIndex},enabled=ready&&book.pages.size<NotebookCodec.MAX_PAGES){Text("Add")}
             TextButton(modifier=touchTarget,onClick={confirmDelete=true},enabled=ready&&book.pages.size>1){Text("Remove")}
@@ -159,17 +232,43 @@ internal fun NotebookEditor(
         NotebookControlRow(sideRail,4.dp) {
             TextButton(modifier=touchTarget,onClick={mutate{it.undo()}},enabled=ready&&session.canUndo){Text("Undo")}
             TextButton(modifier=touchTarget,onClick={mutate{it.redo()}},enabled=ready&&session.canRedo){Text("Redo")}
-            FilterChip(modifier=touchTarget,selected=!erasing,onClick={erasing=false},label={Text("Pen")})
-            FilterChip(modifier=touchTarget,selected=erasing,onClick={erasing=true},label={Text("Eraser")})
-            TextButton(modifier=touchTarget,onClick={editText=!editText},enabled=ready){Text(if(editText)"Ink" else "Text")}
+            FilterChip(modifier=touchTarget,selected=!erasing&&!highlighting&&!selecting,enabled=ready,onClick={erasing=false;highlighting=false;selecting=false;clearSelection()},label={Text("Pen")})
+            FilterChip(modifier=touchTarget,selected=highlighting,enabled=ready,onClick={highlighting=true;erasing=false;selecting=false;clearSelection()},label={Text("Highlighter")})
+            FilterChip(modifier=touchTarget,selected=erasing,enabled=ready,onClick={erasing=true;highlighting=false;selecting=false;clearSelection()},label={Text("Eraser")})
+            FilterChip(modifier=touchTarget,selected=selecting,enabled=ready,onClick={selecting=true;highlighting=false;erasing=false;clearSelection()},label={Text("Select")})
+            TextButton(modifier=touchTarget,onClick={editText=!editText;clearSelection()},enabled=ready){Text(if(editText)"Ink" else "Text")}
         }
         if(!editText) {
             NotebookControlRow(sideRail,4.dp) {
                 FilterChip(modifier=touchTarget,selected=fingerInk,onClick={fingerInk=!fingerInk},label={Text(if(fingerInk)"Touch ink" else "Stylus only")})
-                FilterChip(modifier=touchTarget,selected=penWidth>.01f,onClick={penWidth=if(penWidth>.01f).006f else .015f},label={Text("Wide pen")})
-                FilterChip(modifier=touchTarget,selected=pen==0xff3366cc.toInt(),onClick={pen=if(pen==0xff3366cc.toInt())0xff172335.toInt() else 0xff3366cc.toInt()},label={Text("Blue")})
+                if(selecting) {
+                    val current=selectionPage==pageIndex&&selectionOwner===book.pages[pageIndex]&&selected.isNotEmpty()
+                    TextButton(modifier=touchTarget,enabled=ready&&current,onClick={
+                        val owner=selectionOwner;val indices=selected;val i=pageIndex
+                        if(owner!=null&&selectionPage==i)try { if(session.deleteSelection(i,owner,indices))publish() }
+                        catch(e:Exception){failure=e.message?:"Unable to delete selection"}
+                    }){Text("Delete selected")}
+                    TextButton(modifier=touchTarget,enabled=ready&&current,onClick={clearSelection()}){Text("Clear")}
+                } else {
+                FilterChip(modifier=touchTarget,selected=penWidth>.01f,enabled=ready&&!highlighting&&!erasing,onClick={penWidth=if(penWidth>.01f).006f else .015f},label={Text("Wide pen")})
+                Box {
+                    TextButton(modifier=touchTarget,enabled=ready&&!erasing,onClick={palette=true}){Text("Color")}
+                    DropdownMenu(expanded=palette,onDismissRequest={palette=false}) {
+                        val colors=if(highlighting) listOf("Yellow" to 0xffffc928.toInt(),"Pink" to 0xfff47dbb.toInt(),"Green" to 0xff7acb73.toInt(),"Cyan" to 0xff48bfe3.toInt())
+                            else listOf("Black" to 0xff172335.toInt(),"Blue" to 0xff3366cc.toInt(),"Red" to 0xffbb2538.toInt(),"Green" to 0xff257b44.toInt(),"Purple" to 0xff7433a8.toInt())
+                        colors.forEach { (name,argb) -> DropdownMenuItem(text={Text(name+if(argb==(if(highlighting)marker else pen)) " ✓" else "")},onClick={if(highlighting)marker=argb else pen=argb;palette=false}) }
+                    }
+                }
+                }
+                Box {
+                    TextButton(modifier=touchTarget,enabled=ready,onClick={paperMenu=true}){Text(book.pages[pageIndex].paper.label+" paper")}
+                    DropdownMenu(expanded=paperMenu,onDismissRequest={paperMenu=false}) {
+                        NotebookPaper.entries.forEach { kind -> DropdownMenuItem(text={Text(kind.label)},onClick={paperMenu=false;mutate{it.changePaper(pageIndex,kind)}}) }
+                    }
+                }
             }
             if(erasing)Text("Erase whole strokes",style=MaterialTheme.typography.labelSmall)
+            if(selecting)Text(if(selectionPage==pageIndex&&selectionOwner===book.pages[pageIndex]&&selected.isNotEmpty())"${selected.size} selected · Drag box to move" else "Draw a box around whole strokes",style=MaterialTheme.typography.labelSmall)
         }
     }
     val notes: @Composable (Modifier) -> Unit = { area ->
@@ -186,7 +285,12 @@ internal fun NotebookEditor(
                 AndroidView(factory={InkView(it).apply { contentDescription="Editable handwriting canvas" }},
                     modifier=Modifier.aspectRatio(NotebookGeometry.ASPECT),update={v->
                         v.updatePage(visiblePage,visiblePageSnapshot);v.setInputEnabled(ready)
-                        v.pen=pen;v.penWidth=penWidth;v.fingerInk=fingerInk;v.erasing=erasing
+                        v.pen=if(highlighting)marker else pen;v.penWidth=penWidth;v.fingerInk=fingerInk;v.erasing=erasing;v.highlighting=highlighting;v.selecting=selecting
+                        v.updateSelection(if(selecting&&selectionPage==visiblePage&&selectionOwner===visiblePageSnapshot)selected else emptySet())
+                        v.onSelection={indices->if(samePage()&&selecting){selectionPage=visiblePage;selectionOwner=visiblePageSnapshot;selected=indices}}
+                        v.onMoveSelection={indices,dx,dy->if(samePage()&&selecting&&selectionPage==visiblePage&&selectionOwner===visiblePageSnapshot&&indices==selected)try {
+                            if(session.moveSelection(visiblePage,visiblePageSnapshot,indices,dx,dy))publish()
+                        }catch(e:Exception){failure=e.message?:"Unable to move selection"}}
                         v.onFailure={failure=it}
                         v.onStroke={s->if(samePage())mutate{it.page(visiblePage,it.book.pages[visiblePage].let{p->p.copy(strokes=p.strokes+s)})}}
                         v.onErase={path->

@@ -107,10 +107,11 @@ public final class EpubEditor {
   * Only strictly validated PNG bytes are exposed; unsupported images stay labels.
   * Every accessor returns its own copy, so preview cannot mutate package contents. */
  public static final class PreviewBlock {
-  public final String text,direction,resourcePath,sha256;public final int width,height;
+  public final String text,direction,resourcePath,sha256;public final int width,height,channels,group;public final String role,fontFamily,alignment;public final float fontSize;public final boolean strong,italic,underline,strike;
   private final byte[] png;
-  private PreviewBlock(String text,String direction,String resourcePath,String digest,int width,int height,byte[] png){
-   this.text=text;this.direction=direction;this.resourcePath=resourcePath;this.sha256=digest;this.width=width;this.height=height;this.png=png==null?null:png.clone();
+  private PreviewBlock(String text,String direction,String resourcePath,String digest,int width,int height,int channels,byte[] png){this(text,direction,resourcePath,digest,width,height,channels,png,-1,"p",false,false,new EpubRichAuthoring.Visual(null,0f,null,false,false));}
+  private PreviewBlock(String text,String direction,String resourcePath,String digest,int width,int height,int channels,byte[] png,int group,String role,boolean strong,boolean italic,EpubRichAuthoring.Visual visual){
+   this.group=group;this.role=role;this.strong=strong;this.italic=italic;this.fontFamily=visual.family;this.fontSize=visual.size;this.alignment=visual.alignment;this.underline=visual.underline;this.strike=visual.strike;this.text=text;this.direction=direction;this.resourcePath=resourcePath;this.sha256=digest;this.width=width;this.height=height;this.channels=channels;this.png=png==null?null:png.clone();
   }
   public byte[] png(){return png==null?null:png.clone();}
  }
@@ -118,15 +119,27 @@ public final class EpubEditor {
  private Map<String,String> resourceTypes()throws Exception{
   Map<String,String> result=new HashMap<>();for(Element e:all(get(opf),O,"item"))result.put(resolve(opf,e.getAttribute("href")),e.getAttribute("media-type"));return result;
  }
- private static final class RichBudget {int nodes,characters,encoded,pixels,attempts;}
+ private static final Set<String> SEMANTIC_BLOCKS=Set.of("p","h1","h2","h3","h4","h5","h6","li","blockquote","pre","td","th");
+ private static final class RichBudget {int nodes,characters,encoded,pixels,attempts;final IdentityHashMap<Element,Integer> groups=new IdentityHashMap<>();final Map<String,EpubRichAuthoring.Style> styles;RichBudget(Map<String,EpubRichAuthoring.Style> styles){this.styles=styles;}}
+ private static Element containingSemanticBlock(Node n){for(Node p=n.getParentNode();p instanceof Element;p=p.getParentNode())if(SEMANTIC_BLOCKS.contains(p.getLocalName()))return (Element)p;return null;}
+ private static void styledText(Node node,String value,List<PreviewBlock> out,RichBudget budget,boolean explicitBreak){
+  Element block=containingSemanticBlock(node);if(!explicitBreak&&value.trim().isEmpty()&&block==null)return;
+  String role=block==null?"p":block.getLocalName();if(!explicitBreak&&!role.equals("pre"))value=value.replaceAll("[ \t\r\n]+"," ");
+  Element grouping=block==null?(Element)node.getParentNode():block;boolean bold=false,italic=false;for(Node n=node.getParentNode();n instanceof Element;n=n.getParentNode()){
+   String tag=n.getLocalName();bold|=Set.of("strong","b").contains(tag);italic|=Set.of("em","i").contains(tag);if(n==grouping)break;
+  }
+  req(value.length()<=8192&&budget.characters<=131072-value.length(),"Rich preview text budget");budget.characters+=value.length();int group=budget.groups.computeIfAbsent(grouping,key->budget.groups.size());
+  out.add(new PreviewBlock(value,inheritedDirection((Element)node.getParentNode()),null,null,0,0,0,null,group,role,bold,italic,EpubRichAuthoring.visual(node,budget.styles)));
+ }
  public List<PreviewBlock> richPreview(String chapter)throws Exception{
   req(chapters().contains(chapter),"Not a chapter");List<PreviewBlock> result=new ArrayList<>();
-  walkRich(one(get(chapter),X,"body"),chapter,resourceTypes(),result,new RichBudget(),0);return List.copyOf(result);
+  Document d=get(chapter);walkRich(one(d,X,"body"),chapter,resourceTypes(),result,new RichBudget(EpubRichAuthoring.readStyles(this,chapter,d)),0);return List.copyOf(result);
  }
  private void walkRich(Node node,String chapter,Map<String,String> types,List<PreviewBlock> out,RichBudget budget,int depth)throws Exception{
   req(depth<=64&&++budget.nodes<=4096&&out.size()<512,"Rich preview budget");
   if(node instanceof Element){
    Element e=(Element)node;
+   if("br".equals(e.getLocalName())){styledText(node,"\n",out,budget,true);return;}
    if("img".equals(e.getLocalName())){
     String alt=e.getAttribute("alt");req(alt.length()<=8192&&budget.characters<=131072-alt.length(),"Rich preview text budget");budget.characters+=alt.length();
     String src=e.getAttribute("src"),path=src.isEmpty()||src.contains("#")?null:resolve(chapter,src);
@@ -140,16 +153,12 @@ public final class EpubEditor {
     }
     if(decoded!=null&&budget.pixels<=2*1024*1024-decoded.width*decoded.height){
      budget.pixels+=decoded.width*decoded.height;
-     out.add(new PreviewBlock(alt,inheritedDirection(e),path,EpubPng.sha(png),decoded.width,decoded.height,png));
-    }else out.add(new PreviewBlock("[Image: "+alt+"]",inheritedDirection(e),null,null,0,0,null));
+     out.add(new PreviewBlock(alt,inheritedDirection(e),path,EpubPng.sha(png),decoded.width,decoded.height,decoded.channels,png));
+    }else out.add(new PreviewBlock("[Image: "+alt+"]",inheritedDirection(e),null,null,0,0,0,null));
     return;
    }
   }else if(node.getNodeType()==Node.TEXT_NODE){
-   String text=node.getNodeValue();if(!text.trim().isEmpty()){
-    req(text.length()<=8192&&budget.characters<=131072-text.length(),"Rich preview text budget");budget.characters+=text.length();
-    out.add(new PreviewBlock(text,node.getParentNode() instanceof Element?inheritedDirection((Element)node.getParentNode()):"auto",null,null,0,0,null));
-   }
-   return;
+   styledText(node,node.getNodeValue(),out,budget,false);return;
   }
   for(Node child=node.getFirstChild();child!=null;child=child.getNextSibling())walkRich(child,chapter,types,out,budget,depth+1);
  }

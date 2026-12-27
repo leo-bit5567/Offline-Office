@@ -1,0 +1,7 @@
+# Android Office source checkpoint — 2026-12-27
+
+Source-only development checkpoint, not a release or a complete reproducible repository. The public main branch is unchanged. The application still fails closed if reviewed build inputs are absent.
+
+The integrated offline viewer is based on Omnitext 2.15 (937ce42cc5994513e323ab4bc22e42ffa465351d), Craftbridge (4b2e8986e296907ca6319e8db4892b1b2194de3b), Fontshelf (d7f88d40923438b978dae0bb37d8b9201654b896), and PdfCraft (b6b28cf021ec740acba11814c4b6a66a6d9f6ce6). Upstream engine patch, selected project-authored host integration, wrapper and source build pins, staged runtime hashes and MIT/Apache notices are included. Broader copied/adapted upstream source files remain outside this public checkpoint until their exact provenance and applicable notices have been reviewed. No compiled editor payloads, native libraries, fonts, APKs, owner documents, signing keys, raw logs, or private build references are included. No new project license or binary redistribution clearance is asserted.
+
+The exact integrated candidate passed the strict Gradle minified x86_64 build and 244/244 JVM tests, with 602 staged input hashes and 617 pinned Maven artifacts verified. This is evidence for the integrated internal candidate, not evidence that the incomplete public source-only checkpoint builds independently. Android runtime correctness is not established.

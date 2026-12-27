@@ -18,7 +18,7 @@ class V6Recovery(private val root: File) {
         }
 
     fun openOffice(id:String,kind:OfficeKind,original:ByteArray?) =
-        RecoveryStore(sessions,DocxPolicy.MAX_BYTES).open(id,original,
+        RecoveryStore(sessions,DocxPolicy.maxBytes(kind)).open(id,original,
             { bytes -> temp(kind.extension,bytes) { DocxPolicy.validate(it,kind) } },
             { before,after ->
                 if(!before.contentEquals(after)) {

@@ -1,5 +1,5 @@
 {
-  "assets/index-G3Veu-Y9.js": [
+  "assets/index-XvSC2Kp2.js": [
     {
       "id": "\u0000vite/modulepreload-polyfill.js",
       "renderedLength": 1185
@@ -405,8 +405,20 @@
       "renderedLength": 0
     },
     {
+      "id": "native-status.css",
+      "renderedLength": 0
+    },
+    {
+      "id": "native-viewport.js",
+      "renderedLength": 1563
+    },
+    {
+      "id": "office-transfer.js",
+      "renderedLength": 6999
+    },
+    {
       "id": "src.js",
-      "renderedLength": 8502
+      "renderedLength": 9716
     },
     {
       "id": "index.html",

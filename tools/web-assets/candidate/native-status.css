@@ -1,0 +1,41 @@
+/* Native shell provides the file controls. Retain the full live status but
+   bound its share of a short viewport; overflow remains touch/keyboard scrollable.
+   Preserve the same flex layout and document scroll behavior. */
+@media (max-width:600px), (max-height:360px) {
+ body.docx-native-channel > header { max-height:25%; overflow-y:auto; align-items:flex-start; padding-block:4px; overscroll-behavior:contain; }
+ body.docx-native-channel > header:focus-visible { outline:2px solid #124da8; outline-offset:-2px; }
+}
+
+
+/* The native WebView is the editor's viewport. Its measured layout height
+   can be positive even when percentage or viewport units resolve to zero.
+   Prefer the validated pixel property; retain vh/dvh as older/newer
+   fallback units. Never anchor to pinch-dependent visual viewport height.
+   A definite zero flex basis keeps the existing column allocations. */
+html.docx-native-channel, body.docx-native-channel {
+ height:100vh;
+ height:var(--docx-native-layout-height,100vh);
+}
+@supports (height:100dvh) {
+ html.docx-native-channel, body.docx-native-channel { height:var(--docx-native-layout-height,100dvh); }
+}
+body.docx-native-channel > main#editor,
+body.docx-native-channel > main#editor > .docxedit-wrap,
+body.docx-native-channel > main#editor > .docxedit-wrap > .docxedit-main {
+ flex:1 1 0px;
+}
+
+/* The native editor's floating Find/Replace panel must fit narrow screens.
+   Keep every action reachable with wrapping rows and local overflow scrolling. */
+@media (max-width:600px) {
+ body.docx-native-channel .docxedit-find {
+  inset-inline:8px; inset-block-start:8px; max-block-size:calc(100% - 16px);
+  overflow:auto; box-sizing:border-box; min-inline-size:0;
+ }
+ body.docx-native-channel .docxedit-find-row { flex-wrap:wrap; min-inline-size:0; }
+ body.docx-native-channel .docxedit-find-ico { display:none; }
+ body.docx-native-channel .docxedit-find-input {
+  flex:1 1 100%; inline-size:100%; min-inline-size:0; box-sizing:border-box; min-block-size:48px;
+ }
+ body.docx-native-channel .docxedit-find-btn { min-inline-size:48px; min-block-size:48px; box-sizing:border-box; }
+}
