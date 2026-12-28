@@ -176,3 +176,118 @@ export function removeSlide(f,path){
  d.list.removeChild(r.e);d.rd.documentElement.removeChild(r.r);d.cd.documentElement.removeChild(override(d.cd,path));
  const out={...f,[PRES]:encoded(d.pd),[RELS]:encoded(d.rd),[TYPES]:encoded(d.cd)};delete out[path];delete out[pathRel(path)];return out;
 }
+
+// Deliberately isolated, preservation-first chart profile. The native Save Copy
+// validator independently checks the exact original/edited pair.
+const C='http://schemas.openxmlformats.org/drawingml/2006/chart',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const CHART='ppt/charts/chart1.xml',CRELS='ppt/charts/_rels/chart1.xml.rels',BOOK='ppt/embeddings/Microsoft_Excel_Sheet1.xlsx',SHEET='xl/worksheets/sheet1.xml';
+const BOOK_PARTS=['[Content_Types].xml','_rels/.rels','xl/_rels/workbook.xml.rels',SHEET,'xl/workbook.xml','xl/sharedStrings.xml','xl/styles.xml','xl/theme/theme1.xml','docProps/core.xml','docProps/app.xml'];
+const req=(ok)=>{if(!ok)fail('Unsupported or ambiguous chart data; no changes made.')};
+const ci=v=>typeof v==='string'&&/^(?:0|-?[1-9][0-9]{0,5})$/.test(v);
+const co=(e,ns,n)=>{const x=one(e,ns,n);req(x);return x};
+const exactList=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+const sameSet=(a,b)=>exactList([...a].sort(),[...b].sort());
+const sameBytes=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+function chartRels(parts){
+ const out=[];
+ for(const [n,raw] of Object.entries(parts)){
+  req(!/vbaProject|vbaData|activeX|macrosheets|queryTables|externalLinks|connections\.xml|oleObject|customXml|_xmlsignatures/i.test(n));
+  if(!/\.(xml|rels)$/i.test(n))continue;
+  const root=parse(strFromU8(raw)).documentElement;
+  if(!/\.rels$/i.test(n))continue;
+  req(n==='_rels/.rels'||n.endsWith('.rels')&&n.includes('/_rels/'));
+  const source=n==='_rels/.rels'?'':n.replace('/_rels/','/').slice(0,-5);req(!source||parts[source]);
+  const rs=children(root,REL,'Relationship');
+  req(root.namespaceURI===REL&&root.localName==='Relationships'&&rs.length===kids(root).length&&new Set(rs.map(x=>x.getAttribute('Id'))).size===rs.length);
+  for(const r of rs){
+   const target=r.getAttribute('Target');
+   req((plainAttrs(r,['Id','Type','Target'])||plainAttrs(r,['Id','Type','Target','TargetMode']))&&r.getAttribute('Id')?.trim()&&['','Internal'].includes(r.getAttribute('TargetMode')||'')&&target?.trim()&&!/[\\:%?#\x00-\x1f]/.test(target)&&!target.startsWith('//'));
+   const path=resolve(source,target);req(parts[path]);out.push([n,r,path,source])
+  }
+ }
+ return out;
+}
+function chartContentType(parts,path,type){
+ const root=xml(parts,'[Content_Types].xml').documentElement,over=children(root,CT,'Override'),defs=children(root,CT,'Default');
+ req(root.namespaceURI===CT&&root.localName==='Types'&&new Set(over.map(e=>e.getAttribute('PartName'))).size===over.length&&new Set(defs.map(e=>e.getAttribute('Extension'))).size===defs.length);
+ const v=over.find(e=>e.getAttribute('PartName')==='/'+path)||defs.find(e=>e.getAttribute('Extension')===path.split('.').pop());
+ req(v?.getAttribute('ContentType')===type);
+}
+const chartReferences=(root,id)=>[root,...root.getElementsByTagName('*')].filter(e=>[...e.attributes].some(a=>a.namespaceURI===R&&a.value===id));
+const ordinary=e=>{req([...e.childNodes].every(n=>n.nodeType===3));return e.textContent};
+function chartCache(ref,kind){
+ const cache=co(ref,C,kind+'Cache'),points=children(cache,C,'pt');
+ req(co(cache,C,'ptCount').getAttribute('val')===String(points.length)&&points.every((p,i)=>p.getAttribute('idx')===String(i)));
+ return points.map(p=>ordinary(co(p,C,'v')));
+}
+function inspectChart(f,unpackBook){
+ req(sameSet(Object.keys(f).filter(n=>n.toLowerCase().startsWith('ppt/charts/')),[CHART,CRELS]));
+ req(sameSet(Object.keys(f).filter(n=>n.toLowerCase().includes('/embeddings/')),[BOOK]));
+ chartContentType(f,CHART,'application/vnd.openxmlformats-officedocument.drawingml.chart+xml');chartContentType(f,BOOK,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+ const rels=chartRels(f),links=rels.filter(([,r,p])=>r.getAttribute('Type')===R+'/chart'||p===CHART||p===CRELS),books=rels.filter(([,r,p])=>r.getAttribute('Type')===R+'/package'||p===BOOK);
+ req(links.length===1&&/^ppt\/slides\/_rels\/slide[1-9][0-9]*\.xml\.rels$/.test(links[0][0])&&links[0][1].getAttribute('Type')===R+'/chart'&&links[0][1].getAttribute('Target')==='../charts/chart1.xml');
+ const path=links[0][0].replace('/_rels/','/').slice(0,-5),slideRoot=xml(f,path).documentElement,chartRef=all(slideRoot,C,'chart');
+ req(getDeck(f).refs.some(r=>r.path===path)&&chartRef.length===1&&chartRef[0].getAttributeNS(R,'id')===links[0][1].getAttribute('Id')&&chartRef[0].parentElement?.namespaceURI===A&&chartRef[0].parentElement.localName==='graphicData'&&chartRef[0].parentElement.getAttribute('uri')===C);
+ const ref=chartRef[0],data=ref.parentElement,graphic=data.parentElement,frame=graphic?.parentElement,tree=frame?.parentElement;
+ req(kids(data).length===1&&kids(data)[0]===ref&&graphic?.namespaceURI===A&&graphic.localName==='graphic'&&frame?.namespaceURI===P&&frame.localName==='graphicFrame'&&tree?.namespaceURI===P&&tree.localName==='spTree'&&exactList(chartReferences(slideRoot,links[0][1].getAttribute('Id')),[ref]));
+ req(Object.keys(f).filter(n=>n.startsWith('ppt/')&&n.endsWith('.xml')&&n!==CHART).reduce((a,n)=>a+all(xml(f,n),C,'chart').length,0)===1);
+ req(books.length===1&&books[0][0]===CRELS&&books[0][1].getAttribute('Type')===R+'/package'&&rels.filter(([n])=>n===CRELS).length===1&&books[0][1].getAttribute('Target')==='../embeddings/Microsoft_Excel_Sheet1.xlsx');
+ const chart=xml(f,CHART).documentElement;
+ req(chart.namespaceURI===C&&chart.localName==='chartSpace'&&kids(chart).every(e=>e.namespaceURI===C&&['date1904','chart','txPr','externalData'].includes(e.localName))&&![...chart.getElementsByTagName('*')].some(e=>['extLst','pivotSource','pivotFmt','protection','userShapes','dPt','trendline','errBars','multiLvlStrRef'].includes(e.localName)));
+ const ext=co(chart,C,'externalData');req(ext.getAttributeNS(R,'id')===books[0][1].getAttribute('Id')&&co(ext,C,'autoUpdate').getAttribute('val')==='0');
+ req(exactList(chartReferences(chart,books[0][1].getAttribute('Id')),[ext]));const area=co(co(chart,C,'chart'),C,'plotArea');req(kids(area).every(e=>e.namespaceURI===C&&['layout','barChart','catAx','valAx'].includes(e.localName)));
+ const bar=co(area,C,'barChart');req(co(bar,C,'barDir').getAttribute('val')==='col'&&co(bar,C,'grouping').getAttribute('val')==='clustered'&&all(chart,C,'ser').length===1);
+ const series=co(bar,C,'ser'),tx=co(co(series,C,'tx'),C,'strRef'),cat=co(co(series,C,'cat'),C,'strRef'),val=co(co(series,C,'val'),C,'numRef');
+ req(exactList(all(chart,C,'f').map(ordinary),['Sheet1!$B$1','Sheet1!$A$2:$A$4','Sheet1!$B$2:$B$4'])&&ordinary(co(tx,C,'f'))==='Sheet1!$B$1'&&ordinary(co(cat,C,'f'))==='Sheet1!$A$2:$A$4'&&ordinary(co(val,C,'f'))==='Sheet1!$B$2:$B$4'&&ordinary(co(co(val,C,'numCache'),C,'formatCode'))==='General');
+ const names=chartCache(tx,'str'),cats=chartCache(cat,'str'),values=chartCache(val,'num');req(names.length===1&&cats.length===3&&values.length===3&&values.every(ci));
+ const book=unpackBook(f[BOOK]);req(sameSet(Object.keys(book),BOOK_PARTS));
+ chartContentType(book,'xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml');chartContentType(book,SHEET,'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');
+ const wr=chartRels(book),expected=['worksheet|worksheets/sheet1.xml','theme|theme/theme1.xml','styles|styles.xml','sharedStrings|sharedStrings.xml'];
+ req(sameSet(wr.filter(([n])=>n.startsWith('xl/')).map(([n,r])=>{req(n==='xl/_rels/workbook.xml.rels'&&r.getAttribute('Type').startsWith(R+'/'));return r.getAttribute('Type').slice(R.length+1)+'|'+r.getAttribute('Target')}),expected));
+ req(wr.filter(([n])=>n.startsWith('xl/')).length===4&&wr.filter(([,r])=>r.getAttribute('Type')===R+'/officeDocument').length===1&&wr.some(([,r,p])=>r.getAttribute('Type')===R+'/officeDocument'&&p==='xl/workbook.xml'));const wb=xml(book,'xl/workbook.xml').documentElement;req(wb.namespaceURI===S&&wb.localName==='workbook'&&kids(wb).every(e=>e.namespaceURI===S&&['fileVersion','workbookPr','bookViews','sheets','calcPr'].includes(e.localName))&&![...wb.getElementsByTagName('*')].some(e=>['definedNames','workbookProtection','externalReferences','extLst'].includes(e.localName)));
+ const sd=co(co(wb,S,'sheets'),S,'sheet');req(sd.getAttribute('name')==='Sheet1'&&['','visible'].includes(sd.getAttribute('state')||'')&&wr.some(([n,r])=>n==='xl/_rels/workbook.xml.rels'&&r.getAttribute('Id')===sd.getAttributeNS(R,'id')&&r.getAttribute('Target')==='worksheets/sheet1.xml'));
+ const xfs=children(co(xml(book,'xl/styles.xml').documentElement,S,'cellXfs'),S,'xf');req(xfs.length===2&&xfs[1].getAttribute('numFmtId')==='0');
+ const ws=xml(book,SHEET).documentElement;req(ws.namespaceURI===S&&ws.localName==='worksheet'&&kids(ws).every(e=>e.namespaceURI===S&&['dimension','sheetViews','sheetFormatPr','cols','sheetData','pageMargins'].includes(e.localName))&&![...ws.getElementsByTagName('*')].some(e=>['f','sheetProtection','extLst'].includes(e.localName)));
+ const cells=all(ws,S,'c'),by=new Map(cells.map(e=>[e.getAttribute('r'),e]));req(cells.length===7&&sameSet([...by.keys()],['B1','A2','A3','A4','B2','B3','B4']));
+ const rows=children(co(ws,S,'sheetData'),S,'row');req(exactList(rows.map(r=>r.getAttribute('r')),['1','2','3','4'])&&exactList(rows.flatMap(kids),cells)&&rows.every(row=>kids(row).every(e=>e.namespaceURI===S&&e.localName==='c'&&e.getAttribute('r').slice(1)===row.getAttribute('r'))));const ss=xml(book,'xl/sharedStrings.xml').documentElement,items=children(ss,S,'si');req(ss.namespaceURI===S&&ss.localName==='sst'&&items.length===4&&kids(ss).length===4&&items.every(e=>kids(e).length===1));const shared=items.map(si=>ordinary(co(si,S,'t')));
+ function raw(addr){const cell=by.get(addr);req(kids(cell).length===1);return ordinary(co(cell,S,'v'))}
+ function string(addr){const v=raw(addr);req(by.get(addr).getAttribute('t')==='s'&&/^[0-3]$/.test(v));return shared[Number(v)]}
+ req(string('B1')===names[0]&&exactList(['A2','A3','A4'].map(string),cats));
+ values.forEach((v,i)=>{const addr='B'+(i+2),e=by.get(addr);req(plainAttrs(e,['r','s'])&&e.getAttribute('s')==='1'&&raw(addr)===v)});
+ const rawChart=strFromU8(f[CHART]),regions=[...rawChart.matchAll(/<c:numCache>[\s\S]*?<\/c:numCache>/g)];req(regions.length===1);
+ values.forEach((v,i)=>{const chartSpan='<c:pt idx="'+i+'"><c:v>'+v+'</c:v></c:pt>',cellSpan='<c r="B'+(i+2)+'" s="1"><v>'+v+'</v></c>';once(regions[0][0],chartSpan,chartSpan);once(strFromU8(book[SHEET]),cellSpan,cellSpan)});
+ return {path,book,values,cats,name:names[0]};
+}
+function once(raw,old,next){const at=raw.indexOf(old);req(at>=0&&raw.indexOf(old,at+old.length)<0);return raw.slice(0,at)+next+raw.slice(at+old.length)}
+function chartEdit(original,model,i,value,packBook,unpackBook){
+ req(Number.isInteger(i)&&i>=0&&i<3&&ci(value));
+ if(value===model.values[i])return original;
+ const old=model.values[i],raw=strFromU8(original[CHART]),matches=[...raw.matchAll(/<c:numCache>[\s\S]*?<\/c:numCache>/g)];req(matches.length===1);
+ const m=matches[0],span=v=>'<c:pt idx="'+i+'"><c:v>'+v+'</c:v></c:pt>';
+ const chart=raw.slice(0,m.index)+once(m[0],span(old),span(value))+raw.slice(m.index+m[0].length);
+ const cell=v=>'<c r="B'+(i+2)+'" s="1"><v>'+v+'</v></c>',sheet=once(strFromU8(model.book[SHEET]),cell(old),cell(value));
+ const book=packBook({...model.book,[SHEET]:strToU8(sheet)});
+ const next={...original,[CHART]:strToU8(chart),[BOOK]:book};
+ const verified=inspectChart(next,unpackBook);req(verified.values.every((v,j)=>v===(j===i?value:model.values[j])));
+ return next;
+}
+export function isChartEdit(original,current){
+ return !!original&&!!current&&(!sameBytes(original[CHART],current[CHART])||!sameBytes(original[BOOK],current[BOOK]))&&!!original[CHART]&&!!original[BOOK];
+}
+function chartSession(original,current,unpackBook,packBook){
+ req(sameSet(Object.keys(original),Object.keys(current))&&Object.keys(original).every(n=>n===CHART||n===BOOK||sameBytes(original[n],current[n])));
+ const model=inspectChart(original,unpackBook),now=inspectChart(current,unpackBook);
+ const changed=model.values.map((v,i)=>v!==now.values[i]?i:-1).filter(i=>i>=0);
+ req(changed.length<=1);
+ if(!changed.length)req(sameBytes(original[CHART],current[CHART])&&sameBytes(original[BOOK],current[BOOK]));
+ else{const expected=chartEdit(original,model,changed[0],now.values[changed[0]],packBook,unpackBook);req(sameBytes(expected[CHART],current[CHART])&&sameBytes(expected[BOOK],current[BOOK]))}
+ return {model,now,changed};
+}
+export function chartTargets(original,current,path,unpackBook,packBook){
+ try{const {now,changed}=chartSession(original,current,unpackBook,packBook);if(now.path!==path)return [];return now.values.flatMap((value,i)=>changed.length&&changed[0]!==i?[]:[{kind:'chart',path,id:String(i),text:value,name:'Chart data · '+now.name+' · '+now.cats[i]}])}catch(_){return []}
+}
+export function editChartTarget(original,current,target,value,unpackBook,packBook){
+ const {model,now,changed}=chartSession(original,current,unpackBook,packBook),i=Number(target.id);
+ req(now.path===target.path&&Number.isInteger(i)&&i>=0&&i<3&&now.values[i]===target.text&&(!changed.length||changed[0]===i)&&ci(value));
+ return chartEdit(original,model,i,value,packBook,unpackBook);
+}

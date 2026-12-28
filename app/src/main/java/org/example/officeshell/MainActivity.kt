@@ -116,6 +116,69 @@ class MainActivity : ComponentActivity() {
             diagnosticsResult=R.string.office_debug_export_failed
         }
     }
+    private var documentSaveOperation=DocumentSaveOperation.idle()
+    private var documentSavePicker:ActivityResultLauncher<String>?=null
+    private var documentSaveCallback:((Uri?,()->Unit)->Unit)?=null
+    private var restoredDocumentSavePicker=false
+    private var documentSaveInterrupted by mutableStateOf(false)
+
+    private fun registerDocumentSavePicker(token:String,mime:String):ActivityResultLauncher<String>?{
+        val launcher=activityResultRegistry.register("document-save-$token",ActivityResultContracts.CreateDocument(mime)){uri->
+            receiveDocumentSaveResult(token,uri)
+        }
+        if(!documentSaveOperation.matchesPicker(token)){launcher.unregister();return null}
+        documentSavePicker=launcher
+        return launcher
+    }
+    private fun forgetDocumentSavePicker(){
+        documentSavePicker?.unregister()
+        documentSavePicker=null
+        documentSaveCallback=null
+    }
+    private fun receiveDocumentSaveResult(token:String,uri:Uri?){
+        val live=documentSaveCallback
+        val action=documentSaveOperation.select(token,uri!=null,live!=null)
+        if(action==DocumentSaveOperation.Action.IGNORE)return
+        restoredDocumentSavePicker=false
+        forgetDocumentSavePicker()
+        when(action){
+            DocumentSaveOperation.Action.CANCEL->{
+                documentSaveOperation=documentSaveOperation.finish(token)
+                // A live cancelled copy can retain its exact unsaved snapshot, as before.
+                live?.invoke(null){}
+            }
+            DocumentSaveOperation.Action.INTERRUPTED->{
+                documentSaveOperation=documentSaveOperation.finish(token)
+                documentSaveInterrupted=true
+            }
+            DocumentSaveOperation.Action.WRITE->{
+                documentSaveOperation=documentSaveOperation.writing(token)
+                if(live==null||uri==null){
+                    documentSaveOperation=documentSaveOperation.finish(token)
+                    documentSaveInterrupted=true
+                }else{
+                    live(uri){documentSaveOperation=documentSaveOperation.finish(token)}
+                }
+            }
+            DocumentSaveOperation.Action.IGNORE->Unit
+        }
+    }
+    private fun startDocumentSave(mime:String,name:String,callback:(Uri?,()->Unit)->Unit){
+        check(!documentSaveOperation.isBusy){"Another Save copy is pending"}
+        val token=UUID.randomUUID().toString().replace("-","")
+        documentSaveOperation=checkNotNull(documentSaveOperation.begin(token))
+        documentSaveCallback=callback
+        documentSaveInterrupted=false
+        try{
+            val launcher=registerDocumentSavePicker(token,mime)?:error("Save picker registration unavailable")
+            launcher.launch(name)
+        }catch(e:Exception){
+            forgetDocumentSavePicker()
+            documentSaveOperation=documentSaveOperation.finish(token)
+            throw e
+        }
+    }
+
     private fun enqueue(intent:Intent?) {
         val request=IncomingOpen.parse(intent) ?: return
         val uri=request.uri
@@ -144,6 +207,22 @@ class MainActivity : ComponentActivity() {
                 catch(_:Exception){forgetDiagnosticsPicker()}
             }
         }
+        // Only the random operation marker/phase is restored; a document snapshot is never bundled or replayed.
+        val savedCopyPhase=savedInstanceState?.getString("document_save_phase")
+        documentSaveOperation=DocumentSaveOperation.restore(savedCopyPhase,savedInstanceState?.getString("document_save_token"))
+        documentSaveInterrupted=savedInstanceState?.getBoolean("document_save_interrupted")==true
+        restoredDocumentSavePicker=documentSaveOperation.phase()==DocumentSaveOperation.Phase.PICKER
+        if(documentSaveOperation.phase()==DocumentSaveOperation.Phase.WRITING){
+            documentSaveOperation=DocumentSaveOperation.idle()
+            documentSaveInterrupted=true
+        }else if(restoredDocumentSavePicker){
+            // The CreateDocument result contract parses the same URI regardless of MIME.
+            // Re-register the exact key, but never launch an old request or recreate its stage.
+            val token=documentSaveOperation.token()
+            if(token!=null)try{registerDocumentSavePicker(token,"application/octet-stream")}catch(_:Exception){forgetDocumentSavePicker()}
+        }else if(savedCopyPhase!=null&&savedCopyPhase!=DocumentSaveOperation.Phase.IDLE.name){
+            documentSaveInterrupted=true
+        }
         // Recovery snapshots live in private noBackupFilesDir; never delete that directory on launch.
         // Each live session owns its staging file and explicitly closes it.
         if(savedInstanceState==null)enqueue(intent)
@@ -151,7 +230,11 @@ class MainActivity : ComponentActivity() {
             OfficeShell(incoming,window,diagnosticsVisible,diagnosticExport.isBusy,diagnosticsResult,
                 onShowDiagnostics={diagnosticsVisible=true},
                 onCloseDiagnostics={if(!diagnosticExport.isBusy){diagnosticsVisible=false;diagnosticsResult=null}},
-                onDiagnosticsExport=::startDiagnosticsExport,onClearDiagnosticsResult={diagnosticsResult=null})
+                onDiagnosticsExport=::startDiagnosticsExport,onClearDiagnosticsResult={diagnosticsResult=null},
+                documentSaveInterrupted=documentSaveInterrupted,
+                onDocumentSaveInterrupted={documentSaveInterrupted=true},
+                onDismissDocumentSaveInterrupted={documentSaveInterrupted=false},
+                onStartDocumentSave=::startDocumentSave)
         }
     }
     override fun onSaveInstanceState(outState:Bundle){
@@ -160,6 +243,9 @@ class MainActivity : ComponentActivity() {
         outState.putString("diagnostic_export_report",diagnosticExport.reportForSave())
         outState.putString("diagnostic_export_token",diagnosticsPickerToken)
         outState.putBoolean("diagnostic_export_visible",diagnosticsVisible)
+        outState.putString("document_save_phase",documentSaveOperation.phase().name)
+        outState.putString("document_save_token",documentSaveOperation.token())
+        outState.putBoolean("document_save_interrupted",documentSaveInterrupted)
     }
     override fun onPostResume(){
         super.onPostResume()
@@ -172,8 +258,17 @@ class MainActivity : ComponentActivity() {
             diagnosticsVisible=true
             diagnosticsResult=R.string.office_debug_export_interrupted
         }
+        // No pending result arrived on foreground recreation. Abandon the old key
+        // and surface a retry; a later old callback cannot consume a fresh copy.
+        if(restoredDocumentSavePicker){
+            restoredDocumentSavePicker=false
+            forgetDocumentSavePicker()
+            documentSaveOperation=DocumentSaveOperation.idle()
+            documentSaveInterrupted=true
+        }
     }
     override fun onDestroy(){
+        forgetDocumentSavePicker()
         forgetDiagnosticsPicker()
         diagnosticsScope.cancel()
         super.onDestroy()
@@ -189,7 +284,10 @@ private data class SaveSnapshot(val source:Uri, val bytes:ByteArray, val kind:Of
 private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.view.Window,
                         showDiagnostics:Boolean,diagnosticExportBusy:Boolean,diagnosticsResult:Int?,
                         onShowDiagnostics:()->Unit,onCloseDiagnostics:()->Unit,onDiagnosticsExport:(String)->Unit,
-                        onClearDiagnosticsResult:()->Unit) {
+                        onClearDiagnosticsResult:()->Unit,
+                        documentSaveInterrupted:Boolean,onDocumentSaveInterrupted:()->Unit,
+                        onDismissDocumentSaveInterrupted:()->Unit,
+                        onStartDocumentSave:(String,String,(Uri?,()->Unit)->Unit)->Unit) {
     val ctx = LocalContext.current
     val resolver = ctx.contentResolver
     val scope = rememberCoroutineScope()
@@ -480,12 +578,13 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
         if(failedSaveSnapshot?.bytes !== snapshot.bytes) failedSaveSnapshot?.bytes?.fill(0)
         failedSaveSnapshot=if(snapshot.craftConfirmation==null)snapshot else snapshot.copy(craftConfirmation=null)
     }
-    fun saveTo(uri:Uri?) {
-        val snapshot=saveSnapshot ?: return
+    fun saveTo(uri:Uri?,finished:()->Unit) {
+        val snapshot=saveSnapshot
+        if(snapshot==null){if(uri!=null)onDocumentSaveInterrupted();finished();return}
         saveSnapshot=null
         // Cancel/refusal keeps the exact verified stage for another Save copy.
-        if(uri==null){retainFailed(snapshot);return}
-        if(active?.session!==snapshot.owner){snapshot.craftConfirmation?.finish(false);snapshot.bytes.fill(0);message="Document changed; choose Save copy again.";return}
+        if(uri==null){retainFailed(snapshot);finished();return}
+        if(active?.session!==snapshot.owner){snapshot.craftConfirmation?.finish(false);snapshot.bytes.fill(0);message="Document changed; choose Save copy again.";finished();return}
         val diagnosticFormat=DiagnosticFormat.fromSession(snapshot.owner)
         OfficeDiagnostics.record(DiagnosticEvent.SAVE_REQUEST,diagnosticFormat)
         busy=true
@@ -538,7 +637,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
                 OfficeDiagnostics.record(DiagnosticEvent.SAVE_FAILURE,diagnosticFormat,"OTHER")
                 retainFailed(snapshot)
                 message="Save not verified: provider operation failed. Destination may be partial; original unchanged; working copy retained."
-            }finally{busy=false}
+            }finally{busy=false;finished()}
         }
     }
     // Separate read-only image document request. No ticket is persisted
@@ -621,14 +720,19 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
         if(pdfCraftController===owner)owner?.setParentBlocked(false)
         if(uri!=null)open(uri,explicitPicker=true)
     }
-    val textSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { saveTo(it) }
-    val docxSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DocxPolicy.MIME)) { saveTo(it) }
-    val xlsxSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OfficeKind.XLSX.mime)) { saveTo(it) }
-    val pptxSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OfficeKind.PPTX.mime)) { saveTo(it) }
-    val odtSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OfficeKind.ODT.mime)) { saveTo(it) }
-    val odsSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(OfficeKind.ODS.mime)) { saveTo(it) }
-    val pdfSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { saveTo(it) }
-    val epubSaver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(EpubSession.MIME)) { saveTo(it) }
+    // Each actual launch gets an Activity-owned unique operation key. The live
+    // snapshot and result callback never survive process reclamation.
+    class SaveLauncher(private val mime:String){
+        fun launch(name:String)=onStartDocumentSave(mime,name,::saveTo)
+    }
+    val textSaver=SaveLauncher("text/plain")
+    val docxSaver=SaveLauncher(DocxPolicy.MIME)
+    val xlsxSaver=SaveLauncher(OfficeKind.XLSX.mime)
+    val pptxSaver=SaveLauncher(OfficeKind.PPTX.mime)
+    val odtSaver=SaveLauncher(OfficeKind.ODT.mime)
+    val odsSaver=SaveLauncher(OfficeKind.ODS.mime)
+    val pdfSaver=SaveLauncher("application/pdf")
+    val epubSaver=SaveLauncher(EpubSession.MIME)
     fun launchPdfCopy(selected:Active,snapshot:SaveSnapshot){
         saveSnapshot=snapshot
         try{pdfSaver.launch("edited-${selected.name.substringBeforeLast('.')}.pdf")}
@@ -914,6 +1018,11 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
               }
             }
         }
+        if(documentSaveInterrupted)AlertDialog(
+            onDismissRequest=onDismissDocumentSaveInterrupted,
+            title={Text(stringResource(R.string.office_save_interrupted_title))},
+            text={Text(stringResource(R.string.office_save_interrupted_detail))},
+            confirmButton={TextButton(onClick=onDismissDocumentSaveInterrupted){Text(stringResource(R.string.office_close))}})
         if(showDiagnostics)OfficeDiagnosticDialog(busy=diagnosticExportBusy,exportResult=diagnosticsResult,
             onExport=onDiagnosticsExport,onClearExportResult=onClearDiagnosticsResult,onClose=onCloseDiagnostics)
         pendingRecoveryDelete?.let{entry->

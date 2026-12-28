@@ -38,7 +38,9 @@ object DeckExportPolicy {
   ZipFile(source).use{a->ZipFile(output).use{b->
    val original=a.entries().toList().map{it.name}.toSet()
    val structure=DeckProductPolicy.structure(a,b)
-   val refs=referenced(a);val noteRefs=NotesExportPolicy.referenced(a,refs)
+   val refs=referenced(a)
+   if(DeckChartExportPolicy.verifyIfChanged(a,b,refs,structure.change,source.absoluteFile.parentFile))return
+   val noteRefs=NotesExportPolicy.referenced(a,refs)
    var changes=if(structure.change)1 else 0
    for(n in original){
     if(n in structure.handled)continue
