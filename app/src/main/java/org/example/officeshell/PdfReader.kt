@@ -3,6 +3,7 @@ package org.example.officeshell
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -74,6 +75,25 @@ class PdfReadDocument private constructor(initial:PdfRenderer,val pageCount:Int)
                 PdfRenderedPage(pageInfo,result)
             }finally{bitmap?.recycle()}
         }
+
+    /** Exact display-region rendering with an independently bounded allocation. */
+    internal fun renderDetail(page:Int,plan:PdfDetailPolicy.Plan):Bitmap=withPage(page){p->
+        if(!PdfDetailPolicy.valid(plan)||p.width!=plan.pageWidth||p.height!=plan.pageHeight)
+            throw PdfReadFailure(PdfReadFailure.Kind.PAGE_FAILURE,"PDF detail geometry is invalid.")
+        var bitmap:Bitmap?=null
+        try{
+            val result=Bitmap.createBitmap(plan.rasterWidth,plan.rasterHeight,Bitmap.Config.ARGB_8888)
+            bitmap=result;result.eraseColor(Color.WHITE)
+            val matrix=Matrix().apply{
+                setScale(plan.scaleX,plan.scaleY)
+                postTranslate(plan.translateX,plan.translateY)
+            }
+            p.render(result,Rect(0,0,result.width,result.height),matrix,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            if(closed.get())throw PdfReadFailure(PdfReadFailure.Kind.CLOSED,"This PDF is closed.")
+            bitmap=null
+            result
+        }finally{bitmap?.recycle()}
+    }
 
     companion object {
         /** PdfRenderer owns the descriptor on successful construction. */

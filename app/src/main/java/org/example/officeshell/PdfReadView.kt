@@ -29,11 +29,17 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 private data class ReadBitmap(val page:Int,val bitmap:Bitmap,val info:PdfReadPageInfo)
+private data class DetailBitmap(val token:Any,val bitmap:Bitmap,val plan:PdfDetailPolicy.Plan)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,6 +62,8 @@ internal fun PdfReadView(reader:PdfReadDocument,page:Int,canNavigate:Boolean,onP
     var screen by remember(reader){mutableStateOf<PdfViewportPolicy.Size?>(null)}
     var positionInitialized by remember(page){mutableStateOf(false)}
     val active=rendered?.takeIf{it.page==page}
+    // Serialize detail raster allocation even across cancelled, non-interruptible renderer calls.
+    val detailMutex=remember(reader){Mutex()}
     // Render once per selected page/viewport using bounded immutable pixels.
     // Reclaim unpublished cancelled bitmaps, never recycle a displayed frame.
     val target=screen?.let{val wanted=(maxOf(it.width,it.height)*1.35f).roundToInt();when{wanted<=1024->1024;wanted<=1536->1536;else->2048}}
@@ -122,6 +130,41 @@ internal fun PdfReadView(reader:PdfReadDocument,page:Int,canNavigate:Boolean,onP
                     }
                     val description=stringResource(if(edited)R.string.office_pdf_edited_page else R.string.office_pdf_original_page,page+1)
                     val asImage=remember(image.bitmap){image.bitmap.asImageBitmap()}
+                    val detailPlan=PdfDetailPolicy.plan(image.info.width,image.info.height,image.bitmap.width,image.bitmap.height,
+                        base,viewport,clamped)
+                    // A fresh token on every image/reader/page/placement generation prevents ABA
+                    // publication after a navigation, resize, pan or subsequent return to the same zoom.
+                    val detailToken=remember(reader,page,image,detailPlan){Any()}
+                    val latestDetailToken by rememberUpdatedState(detailToken)
+                    var detail by remember(reader,page,image){mutableStateOf<DetailBitmap?>(null)}
+                    LaunchedEffect(detailToken){
+                        detail=null
+                        val plan=detailPlan?:return@LaunchedEffect
+                        delay(PdfDetailPolicy.SETTLE_MS)
+                        detailMutex.withLock{
+                            val pending=AtomicReference<Bitmap?>(null)
+                            var handed=false
+                            try{
+                                val bitmap=withContext(Dispatchers.IO){
+                                    currentCoroutineContext().ensureActive()
+                                    reader.renderDetail(page,plan).also{pending.set(it)}
+                                }
+                                currentCoroutineContext().ensureActive()
+                                if(latestDetailToken===detailToken){
+                                    detail=DetailBitmap(detailToken,bitmap,plan);handed=true
+                                }
+                            }catch(e:CancellationException){throw e}
+                            catch(e:PdfReadFailure){OfficeDiagnostics.pdfFailure(DiagnosticEvent.PDF_RENDER_FAILURE,e.kind.name)}
+                            catch(_:Exception){OfficeDiagnostics.pdfFailure(DiagnosticEvent.PDF_RENDER_FAILURE,"OTHER")}
+                            catch(_:OutOfMemoryError){OfficeDiagnostics.pdfFailure(DiagnosticEvent.PDF_RENDER_FAILURE,"MEMORY_LIMIT")}
+                            // A failed detail request leaves the original fit image visible.
+                            finally{if(!handed)pending.get()?.recycle()}
+                        }
+                    }
+                    // Previously displayed Bitmaps may still be owned by the graphics pipeline.
+                    // Drop the UI reference (GC), and recycle only never-published worker results.
+                    val visibleDetail=detail?.takeIf{it.token===detailToken}
+                    val detailImage=remember(visibleDetail){visibleDetail?.bitmap?.asImageBitmap()}
                     Canvas(Modifier.fillMaxSize()
                         .semantics{contentDescription=description}
                         .pointerInput(base,viewport,reader,page){
@@ -140,6 +183,11 @@ internal fun PdfReadView(reader:PdfReadDocument,page:Int,canNavigate:Boolean,onP
                         val dx=((size.width-w)/2f+clamped.x).roundToInt()
                         val dy=((size.height-h)/2f+clamped.y).roundToInt()
                         drawImage(asImage,dstOffset=IntOffset(dx,dy),dstSize=IntSize(w,h))
+                        val tile=visibleDetail?.plan
+                        if(tile!=null&&detailImage!=null&&PdfDetailPolicy.mayDisplay(
+                            visibleDetail.token,detailToken,tile,PdfDetailPolicy.Placement(dx,dy,w,h),size.width,size.height)){
+                            drawImage(detailImage,dstOffset=IntOffset(tile.left,tile.top),dstSize=IntSize(tile.width,tile.height))
+                        }
                     }
                     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
