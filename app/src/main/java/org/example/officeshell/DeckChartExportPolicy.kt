@@ -148,11 +148,15 @@ internal object DeckChartExportPolicy {
         require(kids(series).map{it.namespaceURI to it.localName}==listOf("idx","order","tx","cat","val").map{C to it})
         require(attr(one(series,C,"idx"),"val")=="0"&&attr(one(series,C,"order"),"val")=="0")
         val tx=one(one(series,C,"tx"),C,"strRef");val cat=one(one(series,C,"cat"),C,"strRef");val num=one(one(series,C,"val"),C,"numRef")
-        require(all(chart,C,"f").map(::ordinaryText)==listOf("Sheet1!\$B\$1","Sheet1!\$A\$2:\$A\$4","Sheet1!\$B\$2:\$B\$4"))
-        require(value(tx,C,"f")=="Sheet1!\$B\$1"&&value(cat,C,"f")=="Sheet1!\$A\$2:\$A\$4"&&value(num,C,"f")=="Sheet1!\$B\$2:\$B\$4")
         require(value(one(num,C,"numCache"),C,"formatCode")=="General")
         val labels=chartCache(tx,"str");val cats=chartCache(cat,"str");val vals=chartCache(num,"num")
-        require(labels.size==1&&cats.size==3&&vals.size==3);vals.forEach(::integer)
+        val count=vals.size
+        require(labels.size==1&&count in 2..50&&cats.size==count)
+        val last=count+1
+        val labelRef="Sheet1!\$B\$1";val catRef="Sheet1!\$A\$2:\$A\$$last";val valRef="Sheet1!\$B\$2:\$B\$$last"
+        require(all(chart,C,"f").map(::ordinaryText)==listOf(labelRef,catRef,valRef))
+        require(value(tx,C,"f")==labelRef&&value(cat,C,"f")==catRef&&value(num,C,"f")==valRef)
+        vals.forEach(::integer)
         require(names(inner)==INNER)
         contentType(inner,"xl/workbook.xml","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
         contentType(inner,SHEET,"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")
@@ -176,17 +180,22 @@ internal object DeckChartExportPolicy {
         require(kids(sheet).all{it.namespaceURI==S&&it.localName in setOf("dimension","sheetViews","sheetFormatPr","cols","sheetData","pageMargins")})
         noTags(sheet,setOf("f","sheetProtection","extLst"))
         val cells=all(sheet,S,"c");val by=cells.associateBy{attr(it,"r")}
-        require(cells.size==7&&by.keys==setOf("B1","A2","A3","A4","B2","B3","B4"))
+        val expected=(setOf("B1")+(2..last).flatMap{listOf("A$it","B$it")}).toSet()
+        require(attr(one(sheet,S,"dimension"),"ref")=="A1:B$last")
+        require(cells.size==2*count+1&&by.keys==expected)
         val rows=children(one(sheet,S,"sheetData"),S,"row")
-        require(rows.map{attr(it,"r")}==listOf("1","2","3","4")&&rows.flatMap{kids(it)}==cells)
+        require(rows.map{attr(it,"r")}==(1..last).map{it.toString()}&&rows.flatMap{kids(it)}==cells)
         require(rows.all{row->kids(row).all{plain(it,S,"c")&&attr(it,"r").substring(1)==attr(row,"r")}})
         val ss=root(inner,"xl/sharedStrings.xml");require(plain(ss,S,"sst"))
-        val shared=children(ss,S,"si");require(shared.size==4&&kids(ss).size==4&&shared.all{kids(it).size==1})
-        val strings=shared.map{value(it,S,"t")}
+        val shared=children(ss,S,"si")
+        require(shared.size in 1..last&&kids(ss).size==shared.size&&shared.all{kids(it).size==1}&&
+            attr(ss,"count")==last.toString()&&attr(ss,"uniqueCount")==shared.size.toString())
+        val strings=shared.map{value(it,S,"t")};require(strings.toSet().size==strings.size)
+        val usedStrings=mutableSetOf<Int>()
         fun raw(addr:String):String{val cell=by.getValue(addr);require(kids(cell).size==1);return value(cell,S,"v")}
-        fun string(addr:String):String{require(attr(by.getValue(addr),"t")=="s");val i=raw(addr).toIntOrNull()?:throw IllegalArgumentException("Invalid chart shared string");require(i in strings.indices);return strings[i]}
-        require(listOf(string("B1"))==labels&&(2..4).map{string("A$it")}==cats)
-        for(i in 0..2){val addr="B"+(i+2);require(attrs(by.getValue(addr))==mapOf("r" to addr,"s" to "1")&&raw(addr)==vals[i])}
+        fun string(addr:String):String{require(attr(by.getValue(addr),"t")=="s");val index=raw(addr);val i=index.toIntOrNull()?:throw IllegalArgumentException("Invalid chart shared string");require(i in strings.indices&&index==i.toString());usedStrings.add(i);return strings[i]}
+        require(listOf(string("B1"))==labels&&(2..last).map{string("A$it")}==cats&&usedStrings==strings.indices.toSet())
+        for(i in vals.indices){val addr="B"+(i+2);require(attrs(by.getValue(addr))==mapOf("r" to addr,"s" to "1")&&raw(addr)==vals[i])}
         return Parsed(chartRaw,sheetRaw,vals)
     }
     private fun replaceExact(value:String,old:String,new:String):String{
@@ -222,6 +231,7 @@ internal object DeckChartExportPolicy {
             require(names(wa)==INNER&&names(wb)==INNER)
             require(INNER.all{it==SHEET||bytes(wa,it).contentEquals(bytes(wb,it))}){"Unrelated embedded workbook part changed"}
             val old=inspect(a,wa,slides);val next=inspect(b,wb,slides)
+            require(old.values.size==next.values.size){"Chart data range may not change"}
             val changed=old.values.indices.filter{old.values[it]!=next.values[it]}
             require(changed.size==1){"Exactly one chart data value may change"}
             val i=changed.unique()

@@ -76,4 +76,54 @@ class DeckChartExportPolicyTest {
             try{DeckExportPolicy.verify(a,b);fail("unsupported profile $idx passed")}catch(_:IllegalArgumentException){}
         }
     }}
+    /** Expand the existing deterministic synthetic one-chart package in memory; no new fixture bytes tracked. */
+    private fun resized(src:File,count:Int):ByteArray{
+        val p=read(src);val last=count+1
+        fun points(n:Int,f:(Int)->String)= (0 until n).joinToString(""){i->"<c:pt idx=\"$i\"><c:v>${f(i)}</c:v></c:pt>"}
+        val xml=p.getValue(chart).toString(Charsets.UTF_8)
+        val cat=Regex("<c:strCache><c:ptCount val=\"3\"/>.*?</c:strCache>").find(xml)!!.value
+        val numeric=Regex("<c:numCache>.*?</c:numCache>").find(xml)!!.value
+        val newCats="<c:strCache><c:ptCount val=\"$count\"/>"+points(count){"Category ${it+1}"}+"</c:strCache>"
+        val newNums="<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"$count\"/>"+points(count){(it+1).toString()}+"</c:numCache>"
+        p[chart]=xml.replace(cat,newCats).replace(numeric,newNums)
+            .replace("Sheet1!\$A\$2:\$A\$4","Sheet1!\$A\$2:\$A\$$last")
+            .replace("Sheet1!\$B\$2:\$B\$4","Sheet1!\$B\$2:\$B\$$last").toByteArray()
+        val x=nested(p.getValue(book))
+        val raw=x.getValue(sheet).toString(Charsets.UTF_8)
+        val rows="<row r=\"1\" spans=\"1:2\"><c r=\"B1\" t=\"s\"><v>$count</v></c></row>"+
+            (0 until count).joinToString(""){i-> val r=i+2; "<row r=\"$r\" spans=\"1:2\"><c r=\"A$r\" s=\"1\" t=\"s\"><v>$i</v></c><c r=\"B$r\" s=\"1\"><v>${i+1}</v></c></row>"}
+        x[sheet]=raw.replace("A1:B4","A1:B$last").replace(Regex("<sheetData>.*?</sheetData>"),"<sheetData>$rows</sheetData>").toByteArray()
+        val ss=x.getValue("xl/sharedStrings.xml").toString(Charsets.UTF_8)
+        x["xl/sharedStrings.xml"]=ss.replace("count=\"4\" uniqueCount=\"4\"","count=\"$last\" uniqueCount=\"$last\"")
+            .replace(Regex("<si>.*</si>"),(0 until count).joinToString(""){i->"<si><t>Category ${i+1}</t></si>"}+"<si><t>Series</t></si>").toByteArray()
+        p[book]=pack(x)
+        return pack(p)
+    }
+    @Test fun variableSeriesRangesAndBounds(){fixture{a,b->
+        val original=a.readBytes()
+        for(count in listOf(2,5,10,50)){
+            a.writeBytes(original);a.writeBytes(resized(a,count))
+            val p=read(a);change(p,count-1,count,-42);b.writeBytes(pack(p));DeckExportPolicy.verify(a,b)
+        }
+        for(count in listOf(1,51)){
+            a.writeBytes(original);a.writeBytes(resized(a,count))
+            val p=read(a);change(p,0,1,7);b.writeBytes(pack(p));assertThrows(IllegalArgumentException::class.java){DeckExportPolicy.verify(a,b)}
+        }
+    }}
+    @Test fun variableFormulaCountDimensionAndSharedIndexRefusals(){fixture{a,b->
+        val original=a.readBytes();a.writeBytes(resized(a,10));val ten=a.readBytes()
+        val mutations=listOf<(MutableMap<String,ByteArray>)->Unit>(
+            {replace(it,chart,"Sheet1!\$B\$2:\$B\$11","Sheet1!\$B\$2:\$B\$10")},
+            {replace(it,chart,"<c:ptCount val=\"10\"/>","<c:ptCount val=\"9\"/>")},
+            {val inner=nested(it.getValue(book));replace(inner,sheet,"A1:B11","A1:B12");it[book]=pack(inner)},
+            {val inner=nested(it.getValue(book));replace(inner,"xl/sharedStrings.xml","uniqueCount=\"11\"","uniqueCount=\"10\"");it[book]=pack(inner)},
+            {val inner=nested(it.getValue(book));replace(inner,sheet,"<c r=\"A11\" s=\"1\" t=\"s\"><v>9</v></c>","<c r=\"A11\" s=\"1\" t=\"s\"><v>8</v></c>");it[book]=pack(inner)}
+        )
+        for(fn in mutations){
+            a.writeBytes(ten);val p=read(a);fn(p);a.writeBytes(pack(p));val q=read(a);change(q,9,10,-9);b.writeBytes(pack(q))
+            assertThrows(IllegalArgumentException::class.java){DeckExportPolicy.verify(a,b)}
+        }
+        a.writeBytes(original)
+    }}
+
 }

@@ -237,9 +237,12 @@ function inspectChart(f,unpackBook){
  const ext=co(chart,C,'externalData');req(ext.getAttributeNS(R,'id')===books[0][1].getAttribute('Id')&&co(ext,C,'autoUpdate').getAttribute('val')==='0');
  req(exactList(chartReferences(chart,books[0][1].getAttribute('Id')),[ext]));const area=co(co(chart,C,'chart'),C,'plotArea');req(kids(area).every(e=>e.namespaceURI===C&&['layout','barChart','catAx','valAx'].includes(e.localName)));
  const bar=co(area,C,'barChart');req(co(bar,C,'barDir').getAttribute('val')==='col'&&co(bar,C,'grouping').getAttribute('val')==='clustered'&&all(chart,C,'ser').length===1);
+ req(kids(bar).every(e=>e.namespaceURI===C&&['barDir','grouping','ser','axId'].includes(e.localName))&&children(bar,C,'axId').length===2);
  const series=co(bar,C,'ser'),tx=co(co(series,C,'tx'),C,'strRef'),cat=co(co(series,C,'cat'),C,'strRef'),val=co(co(series,C,'val'),C,'numRef');
- req(exactList(all(chart,C,'f').map(ordinary),['Sheet1!$B$1','Sheet1!$A$2:$A$4','Sheet1!$B$2:$B$4'])&&ordinary(co(tx,C,'f'))==='Sheet1!$B$1'&&ordinary(co(cat,C,'f'))==='Sheet1!$A$2:$A$4'&&ordinary(co(val,C,'f'))==='Sheet1!$B$2:$B$4'&&ordinary(co(co(val,C,'numCache'),C,'formatCode'))==='General');
- const names=chartCache(tx,'str'),cats=chartCache(cat,'str'),values=chartCache(val,'num');req(names.length===1&&cats.length===3&&values.length===3&&values.every(ci));
+ req(exactList(kids(series).map(e=>e.namespaceURI===C?e.localName:''),['idx','order','tx','cat','val'])&&co(series,C,'idx').getAttribute('val')==='0'&&co(series,C,'order').getAttribute('val')==='0');
+ const names=chartCache(tx,'str'),cats=chartCache(cat,'str'),values=chartCache(val,'num'),n=values.length,last=n+1;req(n>=2&&n<=50&&names.length===1&&cats.length===n&&values.every(ci));
+ const formulas=['Sheet1!$B$1','Sheet1!$A$2:$A$'+last,'Sheet1!$B$2:$B$'+last];
+ req(exactList(all(chart,C,'f').map(ordinary),formulas)&&exactList([tx,cat,val].map(r=>ordinary(co(r,C,'f'))),formulas)&&ordinary(co(co(val,C,'numCache'),C,'formatCode'))==='General');
  const book=unpackBook(f[BOOK]);req(sameSet(Object.keys(book),BOOK_PARTS));
  chartContentType(book,'xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml');chartContentType(book,SHEET,'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');
  const wr=chartRels(book),expected=['worksheet|worksheets/sheet1.xml','theme|theme/theme1.xml','styles|styles.xml','sharedStrings|sharedStrings.xml'];
@@ -248,11 +251,16 @@ function inspectChart(f,unpackBook){
  const sd=co(co(wb,S,'sheets'),S,'sheet');req(sd.getAttribute('name')==='Sheet1'&&['','visible'].includes(sd.getAttribute('state')||'')&&wr.some(([n,r])=>n==='xl/_rels/workbook.xml.rels'&&r.getAttribute('Id')===sd.getAttributeNS(R,'id')&&r.getAttribute('Target')==='worksheets/sheet1.xml'));
  const xfs=children(co(xml(book,'xl/styles.xml').documentElement,S,'cellXfs'),S,'xf');req(xfs.length===2&&xfs[1].getAttribute('numFmtId')==='0');
  const ws=xml(book,SHEET).documentElement;req(ws.namespaceURI===S&&ws.localName==='worksheet'&&kids(ws).every(e=>e.namespaceURI===S&&['dimension','sheetViews','sheetFormatPr','cols','sheetData','pageMargins'].includes(e.localName))&&![...ws.getElementsByTagName('*')].some(e=>['f','sheetProtection','extLst'].includes(e.localName)));
- const cells=all(ws,S,'c'),by=new Map(cells.map(e=>[e.getAttribute('r'),e]));req(cells.length===7&&sameSet([...by.keys()],['B1','A2','A3','A4','B2','B3','B4']));
- const rows=children(co(ws,S,'sheetData'),S,'row');req(exactList(rows.map(r=>r.getAttribute('r')),['1','2','3','4'])&&exactList(rows.flatMap(kids),cells)&&rows.every(row=>kids(row).every(e=>e.namespaceURI===S&&e.localName==='c'&&e.getAttribute('r').slice(1)===row.getAttribute('r'))));const ss=xml(book,'xl/sharedStrings.xml').documentElement,items=children(ss,S,'si');req(ss.namespaceURI===S&&ss.localName==='sst'&&items.length===4&&kids(ss).length===4&&items.every(e=>kids(e).length===1));const shared=items.map(si=>ordinary(co(si,S,'t')));
+ req(co(ws,S,'dimension').getAttribute('ref')==='A1:B'+last);
+ const categoryAddrs=Array.from({length:n},(_,i)=>'A'+(i+2)),valueAddrs=Array.from({length:n},(_,i)=>'B'+(i+2));
+ const cells=all(ws,S,'c'),by=new Map(cells.map(e=>[e.getAttribute('r'),e]));req(cells.length===2*n+1&&sameSet([...by.keys()],['B1',...categoryAddrs,...valueAddrs]));
+ const rows=children(co(ws,S,'sheetData'),S,'row');req(exactList(rows.map(r=>r.getAttribute('r')),Array.from({length:last},(_,i)=>String(i+1)))&&exactList(rows.flatMap(kids),cells)&&rows.every(row=>kids(row).every(e=>e.namespaceURI===S&&e.localName==='c'&&e.getAttribute('r').slice(1)===row.getAttribute('r'))));
+ const ss=xml(book,'xl/sharedStrings.xml').documentElement,items=children(ss,S,'si');req(ss.namespaceURI===S&&ss.localName==='sst'&&items.length>=1&&items.length<=last&&kids(ss).length===items.length&&items.every(e=>kids(e).length===1)&&ss.getAttribute('count')===String(last)&&ss.getAttribute('uniqueCount')===String(items.length));
+ const shared=items.map(si=>ordinary(co(si,S,'t')));req(new Set(shared).size===shared.length);
  function raw(addr){const cell=by.get(addr);req(kids(cell).length===1);return ordinary(co(cell,S,'v'))}
- function string(addr){const v=raw(addr);req(by.get(addr).getAttribute('t')==='s'&&/^[0-3]$/.test(v));return shared[Number(v)]}
- req(string('B1')===names[0]&&exactList(['A2','A3','A4'].map(string),cats));
+ const used=new Set();
+ function string(addr){const v=raw(addr);req(by.get(addr).getAttribute('t')==='s'&&/^(0|[1-9][0-9]?)$/.test(v)&&Number(v)<shared.length);used.add(Number(v));return shared[Number(v)]}
+ req(string('B1')===names[0]&&exactList(categoryAddrs.map(string),cats)&&used.size===shared.length);
  values.forEach((v,i)=>{const addr='B'+(i+2),e=by.get(addr);req(plainAttrs(e,['r','s'])&&e.getAttribute('s')==='1'&&raw(addr)===v)});
  const rawChart=strFromU8(f[CHART]),regions=[...rawChart.matchAll(/<c:numCache>[\s\S]*?<\/c:numCache>/g)];req(regions.length===1);
  values.forEach((v,i)=>{const chartSpan='<c:pt idx="'+i+'"><c:v>'+v+'</c:v></c:pt>',cellSpan='<c r="B'+(i+2)+'" s="1"><v>'+v+'</v></c>';once(regions[0][0],chartSpan,chartSpan);once(strFromU8(book[SHEET]),cellSpan,cellSpan)});
@@ -260,7 +268,7 @@ function inspectChart(f,unpackBook){
 }
 function once(raw,old,next){const at=raw.indexOf(old);req(at>=0&&raw.indexOf(old,at+old.length)<0);return raw.slice(0,at)+next+raw.slice(at+old.length)}
 function chartEdit(original,model,i,value,packBook,unpackBook){
- req(Number.isInteger(i)&&i>=0&&i<3&&ci(value));
+ req(Number.isInteger(i)&&i>=0&&i<model.values.length&&ci(value));
  if(value===model.values[i])return original;
  const old=model.values[i],raw=strFromU8(original[CHART]),matches=[...raw.matchAll(/<c:numCache>[\s\S]*?<\/c:numCache>/g)];req(matches.length===1);
  const m=matches[0],span=v=>'<c:pt idx="'+i+'"><c:v>'+v+'</c:v></c:pt>';
@@ -277,6 +285,7 @@ export function isChartEdit(original,current){
 function chartSession(original,current,unpackBook,packBook){
  req(sameSet(Object.keys(original),Object.keys(current))&&Object.keys(original).every(n=>n===CHART||n===BOOK||sameBytes(original[n],current[n])));
  const model=inspectChart(original,unpackBook),now=inspectChart(current,unpackBook);
+ req(model.values.length===now.values.length);
  const changed=model.values.map((v,i)=>v!==now.values[i]?i:-1).filter(i=>i>=0);
  req(changed.length<=1);
  if(!changed.length)req(sameBytes(original[CHART],current[CHART])&&sameBytes(original[BOOK],current[BOOK]));
@@ -288,6 +297,6 @@ export function chartTargets(original,current,path,unpackBook,packBook){
 }
 export function editChartTarget(original,current,target,value,unpackBook,packBook){
  const {model,now,changed}=chartSession(original,current,unpackBook,packBook),i=Number(target.id);
- req(now.path===target.path&&Number.isInteger(i)&&i>=0&&i<3&&now.values[i]===target.text&&(!changed.length||changed[0]===i)&&ci(value));
+ req(now.path===target.path&&Number.isInteger(i)&&i>=0&&i<now.values.length&&now.values[i]===target.text&&(!changed.length||changed[0]===i)&&ci(value));
  return chartEdit(original,model,i,value,packBook,unpackBook);
 }

@@ -6,7 +6,7 @@ historical={'app.js':'aa88a882720043dc9de596e12cfacc62ee7a4305f3153a2cc243062ba3
 for n,h in historical.items():
  b=(src/n).read_bytes();assert hashlib.sha256(b).hexdigest()==h,n
 product=pathlib.Path(__file__).resolve().parent/'product-wrapper'
-expected={'app.js': '0e445fc4740b243e40e4fb77252f9770c9c992aa371ca8c67b82738ba01e7547', 'deck-edit.js': '32964760513cfc1e148591c1185e110b0f4713e09427c078ae3a985027442ba2', 'index.html': '8e520b83e800ba6fc9019b47f13e6baa70f5fea1c77a67287bb52538a58e55a2', 'style.css': '90e5c832476b3bb20c3d298afeb10a53b925965da742ccf45ec6ea8e53652e13'}
+expected={'app.js': '0e445fc4740b243e40e4fb77252f9770c9c992aa371ca8c67b82738ba01e7547', 'deck-edit.js': 'd7d34896ad76bc4c4d043c58ee91286c2b1e0014814093293fd964bd371c0392', 'index.html': '8e520b83e800ba6fc9019b47f13e6baa70f5fea1c77a67287bb52538a58e55a2', 'style.css': '90e5c832476b3bb20c3d298afeb10a53b925965da742ccf45ec6ea8e53652e13'}
 for n,h in expected.items():
  p=product/n;b=p.read_bytes();assert hashlib.sha256(b).hexdigest()==h,n;assert not (out/n).exists(),n
  (out/n).write_bytes(b)
