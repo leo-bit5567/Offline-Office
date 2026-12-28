@@ -2,7 +2,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
-    <application android:allowBackup="false" android:label="Offline Office" android:icon="@mipmap/ic_office_launcher"
+    <application android:allowBackup="false" android:label="${officeAppLabel}" android:icon="@mipmap/ic_office_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true" android:localeConfig="@xml/office_locales" android:usesCleartextTraffic="false">
         <provider

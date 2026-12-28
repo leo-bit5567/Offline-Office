@@ -10,13 +10,17 @@ android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        // Distinct owner build identity; never overwrite the earlier QA/preview app.
+        // The complete-app acceptance build has a distinct identity so it cannot
+        // overwrite an existing owner installation or its private recovery files.
         val ownerBuild = providers.gradleProperty("officeOwnerBuild").map { it == "true" }.orElse(false).get()
-        applicationId = if (ownerBuild) "org.example.officeshell.office" else "org.example.officeshell.office.qa"
+        val fullAppTest = providers.gradleProperty("officeFullAppTest").map { it == "true" }.orElse(false).get()
+        check(!(ownerBuild && fullAppTest)) { "Choose one application identity" }
+        applicationId = when { fullAppTest -> "org.example.officeshell.office.fulltest"; ownerBuild -> "org.example.officeshell.office"; else -> "org.example.officeshell.office.qa" }
+        manifestPlaceholders["officeAppLabel"] = if (fullAppTest) "Offline Office (Full test)" else "Offline Office"
         minSdk = 31
         targetSdk = 36
-        versionCode = if (ownerBuild) 100 else 9
-        versionName = if (ownerBuild) "1.0.0" else "0.9.0-ui-development"
+        versionCode = when { fullAppTest -> 101; ownerBuild -> 100; else -> 9 }
+        versionName = when { fullAppTest -> "1.0.1-full-test"; ownerBuild -> "1.0.0"; else -> "0.9.0-ui-development" }
         providers.gradleProperty("officeAbi").orNull?.let { abi -> ndk { abiFilters.add(abi) } }
     }
     buildFeatures { compose = true }
