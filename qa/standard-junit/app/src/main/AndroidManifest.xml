@@ -20,6 +20,7 @@
    <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER"/></intent-filter>
   </provider>
  </application>
+ <instrumentation android:name="qa.officeshell.labqa.DiagnosticsExportSelfTargetRunner" android:targetPackage="qa.officeshell.labqa.junit" android:functionalTest="true" android:label="Offline Office diagnostics export lifecycle self-targeted QA"/>
  <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner" android:targetPackage="org.example.officeshell.office.qa" android:functionalTest="true" android:label="Offline Office AndroidJUnitRunner QA"/>
  <instrumentation android:name="qa.officeshell.labqa.OwnerBuildJUnitRunner" android:targetPackage="org.example.officeshell.office" android:functionalTest="true" android:label="Offline Office owner-build AndroidJUnitRunner"/>
 </manifest>

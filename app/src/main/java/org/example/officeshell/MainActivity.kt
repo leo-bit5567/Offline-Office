@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -40,12 +41,81 @@ import org.example.officeshell.recovery.TabSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 
 class MainActivity : ComponentActivity() {
     private val incoming=mutableStateListOf<IncomingOpen>()
+    private val diagnosticsScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var diagnosticExport by mutableStateOf(DiagnosticsExportState.idle())
+    private var diagnosticsVisible by mutableStateOf(false)
+    private var diagnosticsResult by mutableStateOf<Int?>(null)
+    private var restoredDiagnosticsPicker=false
+    private var diagnosticsPickerToken:String?=null
+    private var diagnosticsPicker:ActivityResultLauncher<String>?=null
+
+    // Activity-owned registry key is stable for this operation across recreation. A new
+    // operation gets a fresh key, so a late result from an abandoned picker cannot write it.
+    private fun registerDiagnosticsPicker(token:String):ActivityResultLauncher<String>?{
+        val launcher=activityResultRegistry.register("diagnostic-export-$token",ActivityResultContracts.CreateDocument("text/plain")){uri->
+            receiveDiagnosticsResult(token,uri)
+        }
+        // Register may deliver a pending result synchronously on restoration.
+        if(diagnosticsPickerToken!=token){launcher.unregister();return null}
+        diagnosticsPicker=launcher
+        return launcher
+    }
+    private fun forgetDiagnosticsPicker(){
+        diagnosticsPickerToken=null
+        diagnosticsPicker?.unregister()
+        diagnosticsPicker=null
+    }
+    private fun receiveDiagnosticsResult(token:String,uri:Uri?){
+        if(!DiagnosticsExportState.isCurrentToken(diagnosticsPickerToken,token))return
+        restoredDiagnosticsPicker=false
+        forgetDiagnosticsPicker()
+        val selection=diagnosticExport.select(uri!=null)
+        if(selection.action==DiagnosticsExportState.Action.IGNORE)return
+        diagnosticExport=selection.next
+        if(selection.action==DiagnosticsExportState.Action.CANCEL){
+            diagnosticsResult=null
+            return
+        }
+        diagnosticsVisible=true
+        val report=selection.report
+        if(selection.action!=DiagnosticsExportState.Action.WRITE||uri==null||report==null){
+            diagnosticsResult=R.string.office_debug_export_interrupted
+            return
+        }
+        diagnosticsScope.launch{
+            val bytes=report.toByteArray(Charsets.UTF_8)
+            try{
+                val result=withContext(Dispatchers.IO){SafDocumentCopy.write(applicationContext,null,uri,bytes)}
+                diagnosticsResult=if(result.status==SafCopyGate.Status.VERIFIED)R.string.office_debug_exported else R.string.office_debug_export_failed
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){diagnosticsResult=R.string.office_debug_export_failed}
+            finally{bytes.fill(0);diagnosticExport=DiagnosticsExportState.idle()}
+        }
+    }
+    private fun startDiagnosticsExport(report:String){
+        if(diagnosticExport.isBusy)return
+        val staged=diagnosticExport.stage(report)
+        if(staged==null){diagnosticsResult=R.string.office_debug_export_failed;return}
+        diagnosticExport=staged
+        diagnosticsResult=null
+        val token=UUID.randomUUID().toString().replace("-","")
+        diagnosticsPickerToken=token
+        try{
+            val launcher=registerDiagnosticsPicker(token)?:error("Picker registration unavailable")
+            launcher.launch("Offline-Office-diagnostics.txt")
+        }catch(_:Exception){
+            forgetDiagnosticsPicker()
+            diagnosticExport=DiagnosticsExportState.idle()
+            diagnosticsResult=R.string.office_debug_export_failed
+        }
+    }
     private fun enqueue(intent:Intent?) {
         val request=IncomingOpen.parse(intent) ?: return
         val uri=request.uri
@@ -58,10 +128,55 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OfficeDiagnostics.initialize(applicationContext)
+        diagnosticExport=DiagnosticsExportState.restore(savedInstanceState?.getString("diagnostic_export_phase"),savedInstanceState?.getString("diagnostic_export_report"))
+        diagnosticsVisible=savedInstanceState?.getBoolean("diagnostic_export_visible")==true
+        restoredDiagnosticsPicker=diagnosticExport.phase()==DiagnosticsExportState.Phase.PICKER
+        if(diagnosticExport.phase()==DiagnosticsExportState.Phase.WRITING){
+            // A prior write may have changed its selected destination. Never replay it or claim success.
+            diagnosticExport=DiagnosticsExportState.idle()
+            diagnosticsVisible=true
+            diagnosticsResult=R.string.office_debug_export_interrupted
+        }else if(restoredDiagnosticsPicker){
+            diagnosticsVisible=true
+            savedInstanceState?.getString("diagnostic_export_token")?.takeIf{DiagnosticsExportState.validToken(it)}?.let{token->
+                diagnosticsPickerToken=token
+                try{registerDiagnosticsPicker(token)}
+                catch(_:Exception){forgetDiagnosticsPicker()}
+            }
+        }
         // Recovery snapshots live in private noBackupFilesDir; never delete that directory on launch.
         // Each live session owns its staging file and explicitly closes it.
         if(savedInstanceState==null)enqueue(intent)
-        setContent { OfficeShell(incoming,window) }
+        setContent {
+            OfficeShell(incoming,window,diagnosticsVisible,diagnosticExport.isBusy,diagnosticsResult,
+                onShowDiagnostics={diagnosticsVisible=true},
+                onCloseDiagnostics={if(!diagnosticExport.isBusy){diagnosticsVisible=false;diagnosticsResult=null}},
+                onDiagnosticsExport=::startDiagnosticsExport,onClearDiagnosticsResult={diagnosticsResult=null})
+        }
+    }
+    override fun onSaveInstanceState(outState:Bundle){
+        super.onSaveInstanceState(outState)
+        outState.putString("diagnostic_export_phase",diagnosticExport.phase().name)
+        outState.putString("diagnostic_export_report",diagnosticExport.reportForSave())
+        outState.putString("diagnostic_export_token",diagnosticsPickerToken)
+        outState.putBoolean("diagnostic_export_visible",diagnosticsVisible)
+    }
+    override fun onPostResume(){
+        super.onPostResume()
+        // A restored Activity can resume without a matching picker result (e.g. task recovery).
+        // Do not leave a staged operation disabled indefinitely or replay it without a fresh choice.
+        if(restoredDiagnosticsPicker){
+            restoredDiagnosticsPicker=false
+            forgetDiagnosticsPicker()
+            diagnosticExport=DiagnosticsExportState.idle()
+            diagnosticsVisible=true
+            diagnosticsResult=R.string.office_debug_export_interrupted
+        }
+    }
+    override fun onDestroy(){
+        forgetDiagnosticsPicker()
+        diagnosticsScope.cancel()
+        super.onDestroy()
     }
 }
 private data class Active(val name: String, val source: Uri, val session: DocumentSession)
@@ -71,7 +186,10 @@ private data class SaveSnapshot(val source:Uri, val bytes:ByteArray, val kind:Of
                                 val craft:Boolean=false,val craftConfirmation:PdfCraftSaveConfirmation?=null)
 
 @Composable
-private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.view.Window) {
+private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.view.Window,
+                        showDiagnostics:Boolean,diagnosticExportBusy:Boolean,diagnosticsResult:Int?,
+                        onShowDiagnostics:()->Unit,onCloseDiagnostics:()->Unit,onDiagnosticsExport:(String)->Unit,
+                        onClearDiagnosticsResult:()->Unit) {
     val ctx = LocalContext.current
     val resolver = ctx.contentResolver
     val scope = rememberCoroutineScope()
@@ -79,7 +197,6 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
     var appearance by remember{mutableStateOf(appearanceStore.load())}
     var active by remember { mutableStateOf<Active?>(null) }
     var focusMode by remember(active?.session){mutableStateOf(active?.session is PdfSession)}
-    var showDiagnostics by remember{mutableStateOf(false)}
     var text by remember { mutableStateOf("") }
     val textHistory=remember{TextEditHistory()}
     var undoAvailable by remember{mutableStateOf(false)}
@@ -754,7 +871,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
                 recoveries=recoveries.map{r->RecoveryRow(r.id,r.name,OfficeFormat.detect(r.name,if(r.kind==NativeRecoveryIndex.Kind.TEXT)Family.TEXT else if(r.kind==NativeRecoveryIndex.Kind.EPUB)Family.EPUB else Family.OFFICE))},
                 onRecover={restoreRecovery(it)},onDiscardRecovery={id->pendingRecoveryDelete=recoveries.firstOrNull{it.id==id}},modifier=Modifier.fillMaxSize(),onForgetRecent={forgetRecent(it)},
                 appearance=appearance,onAppearance={appearance=it;appearanceStore.save(it)},
-                onNewOffice={choose(newOffice=it)},noticesContent={back->OfflineNotices(onBack=back)},onDiagnostics={showDiagnostics=true})
+                onNewOffice={choose(newOffice=it)},noticesContent={back->OfflineNotices(onBack=back)},onDiagnostics=onShowDiagnostics)
             else OfficeWorkspace(current.name,OfficeFormat.detect(current.name,current.session.family),
                 session?.editable==true || docxController?.ready==true || epub!=null || pdfPrepared!=null ||
                     pdfCraftController?.ready==true || failedSaveSnapshot?.let{it.craft&&it.owner===pdf&&it.revision==editRevision}==true,
@@ -766,7 +883,7 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
                 onRedo=if(session?.editable==true)({textHistory.redo(text)?.let{next->text=next;undoAvailable=textHistory.canUndo;redoAvailable=textHistory.canRedo;noteEdit()}})else null,
                 canRedo=redoAvailable,
                 onOpenSaved=verifiedCopy?.takeIf{it.owner===current.session}?.let{copy->{choose(recentUri=copy.uri)}},
-                focusMode=focusMode,onFocusModeChange={focusMode=it},onDiagnostics={showDiagnostics=true},
+                focusMode=focusMode,onFocusModeChange={focusMode=it},onDiagnostics=onShowDiagnostics,
                 editorOwnsError=(docxController?.phase==WebEditorPhase.FAILED&&docxController?.detail==message)||(pdfCraftController?.phase==WebEditorPhase.FAILED&&pdfCraftController?.detail==message)) {
                 if(docx!=null) key(docx) {
                     DocxEditor(docx,Modifier.fillMaxWidth().weight(1f),{ docxController=it },{ message=it },::fromDocx,onDirty={noteEdit()})
@@ -797,7 +914,8 @@ private fun OfficeShell(incoming:MutableList<IncomingOpen>,systemWindow:android.
               }
             }
         }
-        if(showDiagnostics)OfficeDiagnosticDialog(onClose={showDiagnostics=false})
+        if(showDiagnostics)OfficeDiagnosticDialog(busy=diagnosticExportBusy,exportResult=diagnosticsResult,
+            onExport=onDiagnosticsExport,onClearExportResult=onClearDiagnosticsResult,onClose=onCloseDiagnostics)
         pendingRecoveryDelete?.let{entry->
             AlertDialog(onDismissRequest={pendingRecoveryDelete=null},title={Text(stringResource(R.string.office_discard_recovery_question))},
                 text={Text(stringResource(R.string.office_discard_recovery_detail,entry.name))},

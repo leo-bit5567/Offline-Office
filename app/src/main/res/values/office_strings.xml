@@ -163,6 +163,7 @@
   <string name="office_debug_copied">Diagnostic report copied.</string>
   <string name="office_debug_exported">Diagnostic report saved and verified.</string>
   <string name="office_debug_export_failed">Report export was not verified. Try a different local destination.</string>
+  <string name="office_debug_export_interrupted">Export was interrupted and could not be verified. Export again to a new local file.</string>
   <string name="office_debug_clear_question">Clear local diagnostic log?</string>
   <string name="office_debug_clear_help">This removes the recorded diagnostic events only. Your documents and recovery copies are not affected.</string>
   <string name="office_close">Close</string>

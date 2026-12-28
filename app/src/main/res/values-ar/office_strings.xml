@@ -167,6 +167,7 @@
   <string name="office_debug_copied">تم نسخ تقرير التشخيص.</string>
   <string name="office_debug_exported">تم حفظ تقرير التشخيص والتحقق منه.</string>
   <string name="office_debug_export_failed">لم يتم التحقق من تصدير التقرير. جرّب وجهة محلية أخرى.</string>
+  <string name="office_debug_export_interrupted">توقف التصدير ولم يمكن التحقق منه. أعد التصدير إلى ملف محلي جديد.</string>
   <string name="office_debug_clear_question">هل تريد مسح سجل التشخيص المحلي؟</string>
   <string name="office_debug_clear_help">سيحذف هذا أحداث التشخيص المسجّلة فقط. لن تتأثر مستنداتك أو نسخ الاسترداد.</string>
   <string name="office_close">إغلاق</string>

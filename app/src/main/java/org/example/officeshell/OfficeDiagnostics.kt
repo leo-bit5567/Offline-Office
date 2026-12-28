@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.webkit.WebView
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,9 +19,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -164,55 +159,38 @@ internal object OfficeDiagnostics {
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OfficeDiagnosticDialog(onClose:()->Unit){
+internal fun OfficeDiagnosticDialog(busy:Boolean,exportResult:Int?,onExport:(String)->Unit,onClearExportResult:()->Unit,onClose:()->Unit){
     val ctx=LocalContext.current
-    val scope=rememberCoroutineScope()
     var report by remember{mutableStateOf(OfficeDiagnostics.report(ctx))}
-    var pending by remember{mutableStateOf<ByteArray?>(null)}
-    var working by remember{mutableStateOf(false)}
-    var result by remember{mutableStateOf<Int?>(null)}
+    var notice by remember{mutableStateOf<Int?>(null)}
     var confirmClear by remember{mutableStateOf(false)}
-    val latestPending by rememberUpdatedState(pending)
-    DisposableEffect(Unit){onDispose{latestPending?.fill(0)}}
-    val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
-        val bytes=pending;pending=null
-        if(uri==null||bytes==null){bytes?.fill(0);return@rememberLauncherForActivityResult}
-        working=true
-        scope.launch{
-            try{
-                val r=withContext(Dispatchers.IO){SafDocumentCopy.write(ctx.applicationContext,null,uri,bytes)}
-                result=if(r.status==SafCopyGate.Status.VERIFIED)R.string.office_debug_exported else R.string.office_debug_export_failed
-            }catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(_:Exception){result=R.string.office_debug_export_failed}
-            finally{bytes.fill(0);working=false}
-        }
-    }
-    Dialog(onDismissRequest={if(!working&&pending==null)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false)){
+    Dialog(onDismissRequest={if(!busy)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface){
             Box(Modifier.fillMaxSize().systemBarsPadding(),contentAlignment=Alignment.TopCenter){
                 Column(Modifier.widthIn(max=900.dp).fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(stringResource(R.string.office_debug_title),style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-                        TextButton(onClick=onClose,enabled=!working&&pending==null,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_close))}
+                        TextButton(onClick=onClose,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_close))}
                     }
                     Text(stringResource(R.string.office_debug_privacy),style=MaterialTheme.typography.bodyMedium)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        OutlinedButton(onClick={report=OfficeDiagnostics.report(ctx);result=null},enabled=!working&&pending==null,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_refresh))}
+                        OutlinedButton(onClick={report=OfficeDiagnostics.report(ctx);notice=null;onClearExportResult()},enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_refresh))}
                         FilledTonalButton(onClick={
-                            result=try{
+                            onClearExportResult()
+                            notice=try{
                                 val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Offline Office diagnostics",report))
                                 R.string.office_debug_copied
                             }catch(_:Exception){R.string.office_debug_copy_failed}
-                        },enabled=!working&&pending==null,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_copy))}
+                        },enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_copy))}
                         Button(onClick={
-                            pending=report.toByteArray(Charsets.UTF_8)
-                            try{export.launch("Offline-Office-diagnostics.txt")}catch(_:Exception){pending?.fill(0);pending=null;result=R.string.office_debug_export_failed}
-                        },enabled=!working&&pending==null,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_export))}
-                        TextButton(onClick={confirmClear=true},enabled=!working&&pending==null,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_clear))}
+                            notice=null
+                            onExport(report)
+                        },enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_export))}
+                        TextButton(onClick={confirmClear=true},enabled=!busy,modifier=Modifier.heightIn(min=48.dp)){Text(stringResource(R.string.office_debug_clear))}
                     }
-                    result?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                    if(working)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    (exportResult?:notice)?.let{Text(stringResource(it),color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                     Surface(Modifier.fillMaxWidth().weight(1f),color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.large){
                         Text(report,Modifier.verticalScroll(rememberScrollState()).padding(12.dp),style=MaterialTheme.typography.bodyMedium.copy(textDirection=TextDirection.Ltr))
                     }
@@ -221,6 +199,6 @@ internal fun OfficeDiagnosticDialog(onClose:()->Unit){
         }
     }
     if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.office_debug_clear_question))},
-        text={Text(stringResource(R.string.office_debug_clear_help))},confirmButton={TextButton(onClick={OfficeDiagnostics.clear();report=OfficeDiagnostics.report(ctx);confirmClear=false;result=null}){Text(stringResource(R.string.office_debug_clear))}},
+        text={Text(stringResource(R.string.office_debug_clear_help))},confirmButton={TextButton(onClick={OfficeDiagnostics.clear();report=OfficeDiagnostics.report(ctx);confirmClear=false;notice=null;onClearExportResult()}){Text(stringResource(R.string.office_debug_clear))}},
         dismissButton={TextButton(onClick={confirmClear=false}){Text(stringResource(R.string.office_cancel))}})
 }
